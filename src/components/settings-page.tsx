@@ -1,0 +1,121 @@
+"use client";
+import {
+  Alert,
+  Box,
+  Chip,
+  CircularProgress,
+  FormControlLabel,
+  Paper,
+  Switch,
+  Typography,
+} from "@mui/material";
+import { useAgency } from "./use-agency";
+export default function SettingsPage({
+  data,
+}: {
+  data: ReturnType<typeof useAgency>;
+}) {
+  if (data.loading)
+    return (
+      <Box sx={{ display: "grid", placeItems: "center", flex: 1 }}>
+        <CircularProgress aria-label="Loading settings" />
+      </Box>
+    );
+  return (
+    <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+      <Paper variant="outlined" sx={{ maxWidth: 900, p: 3 }}>
+        <Typography component="h2" variant="h2" sx={{ mb: 2 }}>
+          Automation
+        </Typography>
+        <Alert severity="info" sx={{ mb: 3 }}>
+          Gmail and Facebook Page are not connected yet. These switches save
+          your preferences for future integrations. No messages are being read
+          or sent.
+        </Alert>
+        {data.error && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {data.error}
+          </Alert>
+        )}
+        <FormControlLabel
+          sx={{
+            m: 0,
+            width: "100%",
+            display: "flex",
+            justifyContent: "space-between",
+          }}
+          labelPlacement="start"
+          control={
+            <Switch
+              checked={data.settings.enabled}
+              disabled={data.busy}
+              onChange={(_, checked) =>
+                void data.saveSettings({ ...data.settings, enabled: checked })
+              }
+            />
+          }
+          label={
+            <Box>
+              <Typography sx={{ fontWeight: 600 }}>
+                Allow automations
+              </Typography>
+              <Typography color="text.secondary">
+                Turn off to pause all channels.
+              </Typography>
+            </Box>
+          }
+        />
+        {(
+          [
+            { key: "gmail", label: "Gmail automation" },
+            { key: "facebook", label: "Facebook Page automation" },
+          ] as const
+        ).map((channel) => (
+          <Box
+            key={channel.key}
+            sx={{
+              borderTop: "1px solid",
+              borderColor: "divider",
+              mt: 3,
+              pt: 3,
+            }}
+          >
+            <FormControlLabel
+              sx={{
+                m: 0,
+                width: "100%",
+                display: "flex",
+                justifyContent: "space-between",
+              }}
+              labelPlacement="start"
+              control={
+                <Switch
+                  checked={data.settings[channel.key]}
+                  disabled={data.busy || !data.settings.enabled}
+                  onChange={(_, checked) =>
+                    void data.saveSettings({
+                      ...data.settings,
+                      [channel.key]: checked,
+                    })
+                  }
+                />
+              }
+              label={
+                <Box>
+                  <Typography sx={{ fontWeight: 600 }}>
+                    {channel.label}
+                  </Typography>
+                  <Chip
+                    variant="outlined"
+                    label="Not connected"
+                    sx={{ mt: 1 }}
+                  />
+                </Box>
+              }
+            />
+          </Box>
+        ))}
+      </Paper>
+    </Box>
+  );
+}

@@ -1,0 +1,124 @@
+import { test, expect, type Page } from "@playwright/test";
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/session", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({
+          json: { mode: "demo", authenticated: false, configured: false },
+        })
+      : route.continue(),
+  );
+});
+async function open(page: Page, name: string) {
+  await page.getByRole("button", { name: "Open page menu" }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name, exact: true, level: 1 }),
+  ).toBeVisible();
+}
+test("clients can be added, viewed, edited, searched, and deleted with persistence", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await open(page, "Clients");
+  await expect(page.getByText("0 clients", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add client", exact: true }).click();
+  await page.getByLabel("Name", { exact: false }).fill("Sample Client");
+  await page.getByLabel("Email", { exact: true }).fill("client@example.com");
+  await page.getByLabel("Phone", { exact: true }).fill("09123456789");
+  await page.getByLabel("Address", { exact: true }).fill("Pasig");
+  await page
+    .getByLabel("Notes", { exact: true })
+    .fill("Requested a follow-up.");
+  await page.getByRole("button", { name: "Save client", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await open(page, "Clients");
+  await page.getByRole("row").filter({ hasText: "Sample Client" }).click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Client details" })
+      .getByText("Pasig", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel("Phone", { exact: true }).fill("09999999999");
+  await page.getByRole("button", { name: "Save client", exact: true }).click();
+  await expect(page.locator("tbody")).toContainText("09999999999");
+  await page
+    .getByRole("textbox", { name: "Search clients" })
+    .fill("not present");
+  await expect(page.getByText("No clients match your search.")).toBeVisible();
+  await page.getByRole("textbox", { name: "Search clients" }).fill("Sample");
+  await page.getByRole("row").filter({ hasText: "Sample Client" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Keep client", exact: true }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Delete client", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await open(page, "Clients");
+  await expect(page.getByText("0 clients", { exact: true })).toBeVisible();
+});
+test("automation settings start off, persist changes, and clearly show disconnected integrations", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await open(page, "Settings");
+  await expect(
+    page.getByText(/No messages are being read or sent/),
+  ).toBeVisible();
+  await expect(page.getByText("Not connected", { exact: true })).toHaveCount(2);
+  const master = page.getByRole("switch", { name: /Allow automations/ });
+  const gmail = page.getByRole("switch", { name: /Gmail automation/ });
+  const facebook = page.getByRole("switch", {
+    name: /Facebook Page automation/,
+  });
+  await expect(master).not.toBeChecked();
+  await expect(gmail).toBeDisabled();
+  await master.check();
+  await expect(gmail).toBeEnabled();
+  await gmail.check();
+  await facebook.check();
+  await page.reload();
+  await open(page, "Settings");
+  await expect(master).toBeChecked();
+  await expect(gmail).toBeChecked();
+  await expect(facebook).toBeChecked();
+  await master.uncheck();
+  await expect(gmail).toBeDisabled();
+  await page.reload();
+  await open(page, "Settings");
+  await expect(master).not.toBeChecked();
+});
+test("clients and settings fit tablet viewport; API requires authentication", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto("/");
+  for (const name of ["Clients", "Settings"]) {
+    await open(page, name);
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollHeight <= innerHeight &&
+          document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+    await page.screenshot({
+      path: `test-results/tablet-${name.toLowerCase()}.png`,
+    });
+  }
+  expect((await request.get("/api/agency")).status()).toBe(401);
+  expect(
+    (
+      await request.post("/api/agency", {
+        data: {
+          type: "settings",
+          settings: { enabled: true, gmail: true, facebook: true },
+        },
+      })
+    ).status(),
+  ).toBe(401);
+});

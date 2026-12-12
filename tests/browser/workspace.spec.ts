@@ -2,6 +2,16 @@ import { test, expect, type Page } from "@playwright/test";
 import * as XLSX from "xlsx";
 import { readFile } from "node:fs/promises";
 import { sampleCandidates } from "../../src/lib/sample";
+// Exercise demo workflows independently of any local Neon credentials.
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/session", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({
+          json: { mode: "demo", authenticated: false, configured: false },
+        })
+      : route.continue(),
+  );
+});
 async function candidatesPage(page: Page) {
   await page.goto("/");
   await expect(
@@ -27,7 +37,7 @@ test("simple navigation, four stats, paginated table, candidate view and edit", 
   await expect(page.locator("main section")).toHaveCount(4);
   await expect(page.getByRole("table")).toHaveCount(0);
   await page.getByRole("button", { name: "Open page menu" }).click();
-  await expect(page.getByRole("menuitem")).toHaveCount(2);
+  await expect(page.getByRole("menuitem")).toHaveCount(4);
   await page.getByRole("menuitem", { name: "Candidates", exact: true }).click();
   await expect(page.locator("tbody tr")).toHaveCount(10);
   await page.getByRole("button", { name: "Go to next page" }).click();
@@ -206,9 +216,15 @@ test("tablet and PC layouts have large controls and no page overflow", async ({
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBeTruthy();
-    expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBeTruthy();
-    expect((await page.locator('main').boundingBox())!.height).toBe(height);
-    await expect(page.getByRole('button', {name:'Go to next page'})).toBeInViewport();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollHeight <= innerHeight,
+      ),
+    ).toBeTruthy();
+    expect((await page.locator("main").boundingBox())!.height).toBe(height);
+    await expect(
+      page.getByRole("button", { name: "Go to next page" }),
+    ).toBeInViewport();
     const textSize = await page
       .locator("tbody td")
       .first()

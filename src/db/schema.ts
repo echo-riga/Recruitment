@@ -8,6 +8,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import type { Activity } from "@/lib/model";
+import type { AutomationSettings } from "@/lib/agency";
 export const candidates = pgTable(
   "candidates",
   {
@@ -38,4 +39,21 @@ export const activities = pgTable("activities", {
     .notNull()
     .defaultNow(),
   data: jsonb("data").$type<Activity>().notNull(),
+});
+export const clients = pgTable(
+  "clients",
+  {
+    id: uuid("id").primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    address: text("address").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [index("client_name_idx").on(t.name)],
+);
+export const appSettings = pgTable("app_settings", {
+  id: text("id").primaryKey(),
+  value: jsonb("value").$type<AutomationSettings>().notNull(),
 });

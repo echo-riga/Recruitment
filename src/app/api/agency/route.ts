@@ -1,0 +1,76 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { eq } from "drizzle-orm";
+import { authenticated } from "@/lib/auth";
+import { getDb } from "@/db";
+import { clients, appSettings } from "@/db/schema";
+import {
+  clientSchema,
+  automationSchema,
+  defaultAutomation,
+} from "@/lib/agency";
+export async function GET() {
+  if (!(await authenticated()))
+    return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  try {
+    const db = getDb();
+    const [records, settings] = await Promise.all([
+      db.select().from(clients).orderBy(clients.name),
+      db.select().from(appSettings).where(eq(appSettings.id, "automation")),
+    ]);
+    return NextResponse.json(
+      { clients: records, settings: settings[0]?.value ?? defaultAutomation },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch {
+    return NextResponse.json(
+      {
+        error:
+          "Unable to load clients and settings. Check the database connection and migrations.",
+      },
+      { status: 503 },
+    );
+  }
+}
+const input = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("save-client"), client: clientSchema }),
+  z.object({ type: z.literal("delete-client"), id: z.string().uuid() }),
+  z.object({ type: z.literal("settings"), settings: automationSchema }),
+]);
+export async function POST(req: NextRequest) {
+  if (!(await authenticated()))
+    return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  if (req.headers.get("origin") !== req.nextUrl.origin)
+    return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
+  try {
+    const body = input.parse(await req.json());
+    const db = getDb();
+    if (body.type === "save-client") {
+      const client = { ...body.client, updatedAt: new Date().toISOString() };
+      await db
+        .insert(clients)
+        .values(client)
+        .onConflictDoUpdate({ target: clients.id, set: client });
+    } else if (body.type === "delete-client")
+      await db.delete(clients).where(eq(clients.id, body.id));
+    else
+      await db
+        .insert(appSettings)
+        .values({ id: "automation", value: body.settings })
+        .onConflictDoUpdate({
+          target: appSettings.id,
+          set: { value: body.settings },
+        });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof z.ZodError
+            ? "Please check the client information or settings."
+            : "Unable to save changes. Please try again.",
+      },
+      { status: 400 },
+    );
+  }
+}

@@ -37,6 +37,8 @@ import {
   Download,
   LogOut,
   X,
+  ContactRound,
+  Settings,
 } from "lucide-react";
 import {
   emptyFilters,
@@ -51,10 +53,16 @@ import { useRecruitment } from "./use-recruitment";
 import CandidateDialog, { createCandidate } from "./candidate-dialog";
 import FilterDialog from "./filter-dialog";
 import ImportDialog from "./import-dialog";
+import ClientsPage from "./clients-page";
+import SettingsPage from "./settings-page";
+import { useAgency } from "./use-agency";
 
 export default function Workspace() {
   const data = useRecruitment();
-  const [page, setPage] = useState<"Dashboard" | "Candidates">("Dashboard"),
+  const agency = useAgency(data.mode, data.signedIn);
+  const [page, setPage] = useState<
+      "Dashboard" | "Candidates" | "Clients" | "Settings"
+    >("Dashboard"),
     [navAnchor, setNavAnchor] = useState<HTMLElement | null>(null),
     [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null),
     [search, setSearch] = useState(""),
@@ -234,6 +242,24 @@ export default function Workspace() {
           </ListItemIcon>
           Candidates
         </MenuItem>
+        <MenuItem
+          selected={page === "Clients"}
+          onClick={() => changePage("Clients")}
+        >
+          <ListItemIcon>
+            <ContactRound size={22} />
+          </ListItemIcon>
+          Clients
+        </MenuItem>
+        <MenuItem
+          selected={page === "Settings"}
+          onClick={() => changePage("Settings")}
+        >
+          <ListItemIcon>
+            <Settings size={22} />
+          </ListItemIcon>
+          Settings
+        </MenuItem>
         {data.mode === "live" && (
           <MenuItem
             onClick={() => {
@@ -288,7 +314,11 @@ export default function Workspace() {
             {data.error}
           </Alert>
         )}
-        {page === "Dashboard" ? (
+        {page === "Clients" ? (
+          <ClientsPage data={agency} />
+        ) : page === "Settings" ? (
+          <SettingsPage data={agency} />
+        ) : page === "Dashboard" ? (
           <Box
             sx={{
               display: "grid",
@@ -651,17 +681,23 @@ export default function Workspace() {
         />
       )}
       <Snackbar
-        open={!!data.notice}
+        open={!!data.notice || !!agency.notice}
         autoHideDuration={4500}
-        onClose={() => data.setNotice("")}
+        onClose={() => {
+          data.setNotice("");
+          agency.setNotice("");
+        }}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
       >
         <Alert
           severity="success"
           variant="filled"
-          onClose={() => data.setNotice("")}
+          onClose={() => {
+            data.setNotice("");
+            agency.setNotice("");
+          }}
         >
-          {data.notice}
+          {agency.notice || data.notice}
         </Alert>
       </Snackbar>
     </>

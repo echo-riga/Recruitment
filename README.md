@@ -15,9 +15,11 @@ Open http://localhost:3000. With no `DATABASE_URL`, the application runs in clea
 
 ## Features
 
-- A fixed floating menu in the top-left switches between Dashboard and Candidates. No sidebar or extra workspace pages.
+- A fixed floating menu in the top-left switches between Dashboard, Candidates, Clients, and Settings.
 - Dashboard contains only four statistics: total candidates, licensed advisors, in progress, and passed examination.
 - Candidates contains one searchable, paginated table, ordered by name, with 10/25/50 rows per page.
+- Clients contains a separate searchable, paginated contact list: name, email, phone, address, and notes. Add, view, edit, and delete use dialogs. This initial contact schema can be expanded once the agency supplies its client requirements.
+- Settings saves an overall automation preference plus Gmail and Facebook Page preferences. All default to off. These are future integration preferences only: no Gmail/Facebook credentials, message retrieval, or automatic replies are implemented. Turning a switch on does not connect a service or send messages.
 - Filters, candidate details, add/edit forms, and delete confirmation all use MUI dialogs. Table rows open the full record. The delete operation persists in both demo and live mode.
 - Eight recruitment filters, AND/OR matching, age range, individually removable criteria, clear all, and result counts.
 - Missing exam/debriefing/status values remain Unknown. Birth date takes precedence over a supplied age.

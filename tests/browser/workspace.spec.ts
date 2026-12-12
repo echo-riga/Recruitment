@@ -36,12 +36,14 @@ for (const touch of [false, true]) {
     test("MUI calendar saves a selected birth date and dropdown selection", async ({
       page,
     }) => {
+      await page.clock.setFixedTime(new Date("2026-12-12T04:00:00Z"));
       await candidatesPage(page);
       await page
         .getByRole("button", { name: "Add candidate", exact: true })
         .click();
       await page.getByLabel("First name", { exact: false }).fill("Calendar");
       await page.getByLabel("Last name", { exact: false }).fill("Test");
+      await page.getByLabel("Age", { exact: true }).fill("30");
       await page.getByRole("button", { name: "Choose birth date" }).click();
       await expect(
         page.getByRole("radio", {
@@ -49,10 +51,12 @@ for (const touch of [false, true]) {
           exact: true,
         }),
       ).toBeDisabled();
-      await page.getByRole("radio", { name: "2000", exact: true }).click();
-      await page.getByRole("radio", { name: "January", exact: true }).click();
-      await page.getByRole("gridcell", { name: "15", exact: true }).click();
+      await page.getByRole("radio", { name: "2005", exact: true }).click();
+      await page.getByRole("radio", { name: "February", exact: true }).click();
+      await page.getByRole("gridcell", { name: "1", exact: true }).click();
       await page.getByRole("button", { name: "OK", exact: true }).click();
+      await expect(page.getByLabel("Age", { exact: true })).toHaveValue("21");
+      await expect(page.getByLabel("Age", { exact: true })).not.toBeEditable();
       await page
         .getByRole("combobox", { name: "Exam result", exact: true })
         .click();
@@ -66,7 +70,7 @@ for (const touch of [false, true]) {
         .fill("Calendar Test");
       await page.getByRole("row").filter({ hasText: "Calendar Test" }).click();
       await expect(
-        page.getByRole("dialog").getByText("2000-01-15", { exact: true }),
+        page.getByRole("dialog").getByText("2005-02-01", { exact: true }),
       ).toBeVisible();
       await expect(
         page.getByRole("dialog").getByText("Passed", { exact: true }),

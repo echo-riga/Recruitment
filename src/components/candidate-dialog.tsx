@@ -179,7 +179,13 @@ export default function CandidateDialog({
                       key={f}
                       label={labels[f]}
                       required={f === "firstName" || f === "lastName"}
-                      value={draft[f] ?? ""}
+                      value={
+                        f === "age"
+                          ? dateError
+                            ? ""
+                            : (getAge(draft) ?? "")
+                          : (draft[f] ?? "")
+                      }
                       onChange={(e) =>
                         setDraft({
                           ...draft,
@@ -193,7 +199,7 @@ export default function CandidateDialog({
                       }
                       select={!!options}
                       type={
-                        f === "age"
+                        f === "age" && !draft.birthDate
                           ? "number"
                           : f === "email"
                             ? "email"
@@ -202,13 +208,16 @@ export default function CandidateDialog({
                       multiline={f === "notes"}
                       minRows={f === "notes" ? 3 : undefined}
                       slotProps={{
+                        input: { readOnly: f === "age" && birthDate !== null },
                         htmlInput:
                           f === "age" ? { min: 18, max: 100 } : undefined,
                       }}
                       sx={f === "notes" ? { gridColumn: "1 / -1" } : undefined}
                       helperText={
                         f === "age"
-                          ? "Calculated from birth date when available."
+                          ? draft.birthDate
+                            ? "Calculated from birth date."
+                            : "Enter age if birth date is not recorded."
                           : undefined
                       }
                     >

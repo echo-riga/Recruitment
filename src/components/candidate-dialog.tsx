@@ -11,7 +11,11 @@ import {
   IconButton,
   TextField,
   Typography,
+  MenuItem,
 } from "@mui/material";
+import { DatePicker } from "@mui/x-date-pickers/DatePicker";
+import type { DateValidationError } from "@mui/x-date-pickers/models";
+import dayjs, { type Dayjs } from "dayjs";
 import { X, Pencil, Trash2 } from "lucide-react";
 import {
   fields,
@@ -58,6 +62,10 @@ export default function CandidateDialog({
     [editing, setEditing] = useState(isNew),
     [confirming, setConfirming] = useState(false),
     [validation, setValidation] = useState("");
+  const [birthDate, setBirthDate] = useState<Dayjs | null>(
+    candidate.birthDate ? dayjs(candidate.birthDate) : null,
+  );
+  const [dateError, setDateError] = useState<DateValidationError>(null);
   const title = isNew
     ? "Add candidate"
     : editing
@@ -66,6 +74,10 @@ export default function CandidateDialog({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setValidation("");
+    if (dateError || (birthDate && !birthDate.isValid())) {
+      setValidation("Choose a valid birth date that is not in the future.");
+      return;
+    }
     const result = candidateSchema.safeParse(draft);
     if (!result.success) {
       setValidation(
@@ -113,6 +125,42 @@ export default function CandidateDialog({
             >
               {editing ? (
                 fields.map((f) => {
+                  if (f === "birthDate")
+                    return (
+                      <DatePicker
+                        key={f}
+                        label="Birth date"
+                        value={birthDate}
+                        onChange={(value) => {
+                          setBirthDate(value);
+                          if (!value) setDraft({ ...draft, birthDate: "" });
+                          else if (value.isValid())
+                            setDraft({
+                              ...draft,
+                              birthDate: value.format("YYYY-MM-DD"),
+                            });
+                        }}
+                        onError={setDateError}
+                        disableFuture
+                        closeOnSelect={false}
+                        format="MM/DD/YYYY"
+                        openTo="year"
+                        views={["year", "month", "day"]}
+                        slotProps={{
+                          textField: {
+                            fullWidth: true,
+                            error: !!dateError,
+                            helperText: dateError
+                              ? "Enter a valid date that is not in the future."
+                              : "Month / day / year",
+                          },
+                          openPickerButton: {
+                            "aria-label": "Choose birth date",
+                          },
+                          actionBar: { actions: ["clear", "cancel", "accept"] },
+                        }}
+                      />
+                    );
                   const options =
                     f === "exam"
                       ? ["Unknown", "Passed", "Failed"]
@@ -145,20 +193,15 @@ export default function CandidateDialog({
                       }
                       select={!!options}
                       type={
-                        f === "birthDate"
-                          ? "date"
-                          : f === "age"
-                            ? "number"
-                            : f === "email"
-                              ? "email"
-                              : "text"
+                        f === "age"
+                          ? "number"
+                          : f === "email"
+                            ? "email"
+                            : "text"
                       }
                       multiline={f === "notes"}
                       minRows={f === "notes" ? 3 : undefined}
                       slotProps={{
-                        inputLabel:
-                          f === "birthDate" ? { shrink: true } : undefined,
-                        select: options ? { native: true } : undefined,
                         htmlInput:
                           f === "age" ? { min: 18, max: 100 } : undefined,
                       }}
@@ -170,9 +213,9 @@ export default function CandidateDialog({
                       }
                     >
                       {options?.map((v) => (
-                        <option key={v} value={v}>
+                        <MenuItem key={v} value={v}>
                           {v === "Unknown" ? "Not recorded" : v}
-                        </option>
+                        </MenuItem>
                       ))}
                     </TextField>
                   );
@@ -226,6 +269,10 @@ export default function CandidateDialog({
                     if (isNew) onClose();
                     else {
                       setDraft(candidate);
+                      setBirthDate(
+                        candidate.birthDate ? dayjs(candidate.birthDate) : null,
+                      );
+                      setDateError(null);
                       setValidation("");
                       setEditing(false);
                     }

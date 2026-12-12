@@ -21,6 +21,7 @@ Open http://localhost:3000. With no `DATABASE_URL`, the application runs in clea
 - Clients contains a separate searchable, paginated contact list: name, email, phone, address, and notes. Add, view, edit, and delete use dialogs. This initial contact schema can be expanded once the agency supplies its client requirements.
 - Settings saves an overall automation preference plus Gmail and Facebook Page preferences. All default to off. These are future integration preferences only: no Gmail/Facebook credentials, message retrieval, or automatic replies are implemented. Turning a switch on does not connect a service or send messages.
 - Filters, candidate details, add/edit forms, and delete confirmation all use MUI dialogs. Table rows open the full record. The delete operation persists in both demo and live mode.
+- Birth dates use the MUI X responsive date picker with year/month/day selection and future-date validation. Dropdowns use MUI select menus across candidate forms, filters, and spreadsheet mapping. Dates are stored as calendar dates (`YYYY-MM-DD`).
 - Eight recruitment filters, AND/OR matching, age range, individually removable criteria, clear all, and result counts.
 - Missing exam/debriefing/status values remain Unknown. Birth date takes precedence over a supplied age.
 - The Candidates **More actions** menu keeps spreadsheet features out of the main workflow. `.xlsx` and CSV imports use a dialog with worksheet selection, preview, editable column mapping, validation, duplicate/update review, and explicit confirmation.

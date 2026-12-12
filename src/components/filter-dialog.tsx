@@ -11,6 +11,7 @@ import {
   IconButton,
   TextField,
   Typography,
+  MenuItem,
 } from "@mui/material";
 import { X } from "lucide-react";
 import {
@@ -86,13 +87,13 @@ export default function FilterDialog({
               setDraft({ ...draft, mode: e.target.value as Filters["mode"] })
             }
             slotProps={{
-              select: { native: true },
+              select: { displayEmpty: true },
               inputLabel: { shrink: true },
             }}
             sx={{ mb: 3 }}
           >
-            <option value="AND">Match all filters</option>
-            <option value="OR">Match any filter</option>
+            <MenuItem value="AND">Match all filters</MenuItem>
+            <MenuItem value="OR">Match any filter</MenuItem>
           </TextField>
           <Box
             sx={{
@@ -136,13 +137,13 @@ export default function FilterDialog({
                 label={labels[k]}
                 select
                 slotProps={{
-                  select: { native: true },
+                  select: { displayEmpty: true },
                   inputLabel: { shrink: true },
                 }}
                 value={draft[k]}
                 onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}
               >
-                <option value="">Any</option>
+                <MenuItem value="">Any</MenuItem>
                 {(k === "exam"
                   ? ["Passed", "Failed", "Unknown"]
                   : k === "debriefing"
@@ -154,9 +155,9 @@ export default function FilterDialog({
                         "Unknown",
                       ]
                 ).map((v) => (
-                  <option key={v} value={v}>
+                  <MenuItem key={v} value={v}>
                     {v === "Unknown" ? "Not recorded" : v}
-                  </option>
+                  </MenuItem>
                 ))}
               </TextField>
             ))}

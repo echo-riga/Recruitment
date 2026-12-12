@@ -25,6 +25,56 @@ async function candidatesPage(page: Page) {
   ).toBeVisible();
 }
 
+for (const touch of [false, true]) {
+  test.describe(touch ? "Touch calendar" : "PC calendar", () => {
+    test.use({
+      hasTouch: touch,
+      viewport: touch
+        ? { width: 768, height: 1024 }
+        : { width: 1440, height: 1000 },
+    });
+    test("MUI calendar saves a selected birth date and dropdown selection", async ({
+      page,
+    }) => {
+      await candidatesPage(page);
+      await page
+        .getByRole("button", { name: "Add candidate", exact: true })
+        .click();
+      await page.getByLabel("First name", { exact: false }).fill("Calendar");
+      await page.getByLabel("Last name", { exact: false }).fill("Test");
+      await page.getByRole("button", { name: "Choose birth date" }).click();
+      await expect(
+        page.getByRole("radio", {
+          name: String(new Date().getFullYear() + 1),
+          exact: true,
+        }),
+      ).toBeDisabled();
+      await page.getByRole("radio", { name: "2000", exact: true }).click();
+      await page.getByRole("radio", { name: "January", exact: true }).click();
+      await page.getByRole("gridcell", { name: "15", exact: true }).click();
+      await page.getByRole("button", { name: "OK", exact: true }).click();
+      await page
+        .getByRole("combobox", { name: "Exam result", exact: true })
+        .click();
+      await page.getByRole("option", { name: "Passed", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Save candidate", exact: true })
+        .click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page
+        .getByRole("textbox", { name: "Search candidates" })
+        .fill("Calendar Test");
+      await page.getByRole("row").filter({ hasText: "Calendar Test" }).click();
+      await expect(
+        page.getByRole("dialog").getByText("2000-01-15", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("dialog").getByText("Passed", { exact: true }),
+      ).toBeVisible();
+    });
+  });
+}
+
 test("simple navigation, four stats, paginated table, candidate view and edit", async ({
   page,
 }) => {
@@ -70,7 +120,10 @@ test("multi-factor filters apply from a modal and export every matching record",
   await candidatesPage(page);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Area of residence", { exact: true }).fill("Pasig");
-  await page.getByLabel("Exam result", { exact: true }).selectOption("Passed");
+  await page
+    .getByRole("combobox", { name: "Exam result", exact: true })
+    .click();
+  await page.getByRole("option", { name: "Passed", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("3 matching candidates");
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -192,7 +245,8 @@ test("reviewed CSV and multi-worksheet Excel imports remain available in a modal
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     buffer: XLSX.write(wb, { type: "buffer", bookType: "xlsx" }),
   });
-  await page.getByLabel("Worksheet").selectOption("1");
+  await page.getByRole("combobox", { name: "Worksheet", exact: true }).click();
+  await page.getByRole("option", { name: "Recruits", exact: true }).click();
   await expect(page.getByRole("dialog").locator("tbody")).toContainText(
     "1995-10-20",
   );

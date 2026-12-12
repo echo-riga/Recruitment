@@ -17,6 +17,7 @@ import {
   TableRow,
   TextField,
   Typography,
+  MenuItem,
 } from "@mui/material";
 import { X, Upload } from "lucide-react";
 import { fields, labels, reviewImport, type Candidate } from "@/lib/model";
@@ -148,7 +149,7 @@ export default function ImportDialog({
               label="Worksheet"
               select
               slotProps={{
-                select: { native: true },
+                select: { displayEmpty: true },
                 inputLabel: { shrink: true },
               }}
               value={index}
@@ -160,9 +161,9 @@ export default function ImportDialog({
               sx={{ mb: 3 }}
             >
               {sheets.map((s, i) => (
-                <option key={i} value={i}>
+                <MenuItem key={i} value={i}>
                   {s.name}
-                </option>
+                </MenuItem>
               ))}
             </TextField>
             <Box
@@ -179,7 +180,7 @@ export default function ImportDialog({
                   required={f === "firstName" || f === "lastName"}
                   select
                   slotProps={{
-                    select: { native: true },
+                    select: { displayEmpty: true },
                     inputLabel: { shrink: true },
                   }}
                   value={mapping[f] ?? ""}
@@ -187,11 +188,11 @@ export default function ImportDialog({
                     setMapping({ ...mapping, [f]: e.target.value })
                   }
                 >
-                  <option value="">Do not import</option>
+                  <MenuItem value="">Do not import</MenuItem>
                   {sheet.headers.map((h, i) => (
-                    <option key={i} value={i}>
+                    <MenuItem key={i} value={i}>
                       {h}
-                    </option>
+                    </MenuItem>
                   ))}
                 </TextField>
               ))}

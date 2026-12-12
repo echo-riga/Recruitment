@@ -1,0 +1,270 @@
+import { test, expect, type Page } from "@playwright/test";
+import * as XLSX from "xlsx";
+import { readFile } from "node:fs/promises";
+import { sampleCandidates } from "../../src/lib/sample";
+async function candidatesPage(page: Page) {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Dashboard", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Open page menu" }).click();
+  await page.getByRole("menuitem", { name: "Candidates", exact: true }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Candidates", exact: true }),
+  ).toBeVisible();
+}
+
+test("simple navigation, four stats, paginated table, candidate view and edit", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Dashboard" }),
+  ).toBeVisible();
+  await expect(page.locator("main section")).toHaveCount(4);
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await page.getByRole("button", { name: "Open page menu" }).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(2);
+  await page.getByRole("menuitem", { name: "Candidates", exact: true }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(10);
+  await page.getByRole("button", { name: "Go to next page" }).click();
+  await expect(page.getByText("11–20 of 24")).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "Search candidates" })
+    .fill("Isabella");
+  await page.getByRole("row").filter({ hasText: "Isabella Reyes" }).click();
+  const details = page.getByRole("dialog", { name: "Candidate details" });
+  await expect(
+    details.getByText("Business Administration", { exact: true }),
+  ).toBeVisible();
+  await details.getByRole("button", { name: "Edit", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "Notes", exact: true })
+    .fill("Updated in browser test");
+  await page.getByRole("button", { name: "Save candidate" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("row").filter({ hasText: "Isabella Reyes" }).click();
+  await expect(
+    page.getByRole("dialog").getByText("Updated in browser test"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  expect(errors).toEqual([]);
+});
+
+test("multi-factor filters apply from a modal and export every matching record", async ({
+  page,
+}) => {
+  await candidatesPage(page);
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByLabel("Area of residence", { exact: true }).fill("Pasig");
+  await page.getByLabel("Exam result", { exact: true }).selectOption("Passed");
+  await expect(page.getByRole("status")).toContainText("3 matching candidates");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("tbody tr")).toHaveCount(3);
+  for (const [label, format] of [
+    ["Export Excel", "xlsx"],
+    ["Export CSV", "csv"],
+  ] as const) {
+    await page.getByRole("button", { name: "More actions" }).click();
+    const pending = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: label }).click();
+    const download = await pending;
+    const bytes = await readFile((await download.path())!);
+    if (format === "xlsx") {
+      const wb = XLSX.read(bytes, { type: "buffer" });
+      expect(
+        XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]),
+      ).toHaveLength(3);
+    } else expect(bytes.toString("utf8").split("\r\n")).toHaveLength(4);
+  }
+  await page
+    .getByRole("button", { name: "Clear filters", exact: true })
+    .click();
+  await expect(page.getByText("24 candidates", { exact: true })).toBeVisible();
+});
+
+test("add and delete use dialogs; deleting the last record persists", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(
+    (c) =>
+      localStorage.setItem(
+        "rdfs-demo-v1",
+        JSON.stringify({ candidates: [c], activities: [] }),
+      ),
+    sampleCandidates[0],
+  );
+  await candidatesPage(page);
+  await page.getByRole("button", { name: "Add candidate" }).click();
+  await page.getByLabel("First name", { exact: false }).fill("Test");
+  await page.getByLabel("Last name", { exact: false }).fill("Advisor");
+  await page.getByLabel("Email", { exact: true }).fill("advisor@example.com");
+  await page.getByRole("button", { name: "Save candidate" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("row").filter({ hasText: "Test Advisor" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Keep candidate" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Candidate details" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Delete candidate", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("row").filter({ hasText: "Isabella Reyes" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Delete candidate", exact: true })
+    .click();
+  await expect(page.getByText("0 candidates", { exact: true })).toBeVisible();
+  await candidatesPage(page);
+  await expect(page.getByText("0 candidates", { exact: true })).toBeVisible();
+});
+
+test("reviewed CSV and multi-worksheet Excel imports remain available in a modal", async ({
+  page,
+}) => {
+  await candidatesPage(page);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Import spreadsheet" }).click();
+  const csv =
+    "First name,Last name,Email,Area of residence,Exam result,Age\nTest,Candidate,test@example.com,Cebu,Passed,30\nMiguel,Santos,sample2@example.com,Cebu,,\nIsabella,Reyes,,,Passed,30\nInvalid,Age,bad@example.com,Cebu,Passed,200";
+  await page.getByLabel("Upload candidate spreadsheet").setInputFiles({
+    name: "test.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(csv),
+  });
+  await page.getByRole("button", { name: "Review records" }).click();
+  await expect(
+    page.locator("tbody tr").filter({ hasText: "New candidate" }),
+  ).toHaveCount(1);
+  await expect(
+    page.locator("tbody tr").filter({ hasText: "Possible duplicate" }),
+  ).toHaveCount(1);
+  await expect(
+    page.locator("tbody tr").filter({ hasText: "Invalid record" }),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "Confirm import" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Search candidates" }).fill("Miguel");
+  await expect(page.locator("tbody")).toContainText("Cebu");
+  await expect(page.locator("tbody")).toContainText("Passed");
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([["Other information"], ["Not candidates"]]),
+    "Notes",
+  );
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ["First name", "Last name", "Email", "Birth date"],
+      [
+        "Excel",
+        "Candidate",
+        "excel@example.com",
+        new Date(Date.UTC(1995, 9, 20)),
+      ],
+    ]),
+    "Recruits",
+  );
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Import spreadsheet" }).click();
+  await page.getByLabel("Upload candidate spreadsheet").setInputFiles({
+    name: "recruits.xlsx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: XLSX.write(wb, { type: "buffer", bookType: "xlsx" }),
+  });
+  await page.getByLabel("Worksheet").selectOption("1");
+  await expect(page.getByRole("dialog").locator("tbody")).toContainText(
+    "1995-10-20",
+  );
+  await page.getByRole("button", { name: "Review records" }).click();
+  await page.getByRole("button", { name: "Confirm import" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("tablet and PC layouts have large controls and no page overflow", async ({
+  page,
+}) => {
+  for (const [width, height, name] of [
+    [1440, 1000, "pc"],
+    [1024, 768, "tablet-landscape"],
+    [768, 1024, "tablet-portrait"],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await candidatesPage(page);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBeTruthy();
+    expect((await page.locator('main').boundingBox())!.height).toBe(height);
+    await expect(page.getByRole('button', {name:'Go to next page'})).toBeInViewport();
+    const textSize = await page
+      .locator("tbody td")
+      .first()
+      .evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+    expect(textSize).toBeGreaterThanOrEqual(16);
+    expect(
+      (await page.getByRole("button", { name: "Add candidate" }).boundingBox())!
+        .height,
+    ).toBeGreaterThanOrEqual(48);
+    await page.screenshot({
+      path: `test-results/${name}-candidates.png`,
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Filter candidates" }),
+    ).toBeVisible();
+    await expect(page.locator(".MuiDialog-container")).toHaveCSS(
+      "opacity",
+      "1",
+    );
+    await expect(
+      page.getByRole("button", { name: "Apply filters" }),
+    ).toBeInViewport();
+    await page.screenshot({
+      path: `test-results/${name}-filters.png`,
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  }
+});
+
+test("database API denies unsigned read, write, and delete requests", async ({
+  request,
+}) => {
+  expect((await request.get("/api/data")).status()).toBe(401);
+  expect(
+    (
+      await request.post("/api/data", {
+        data: { type: "filter", criteria: "all", count: 0 },
+      })
+    ).status(),
+  ).toBe(401);
+  expect(
+    (
+      await request.post("/api/data", {
+        data: { type: "delete", id: sampleCandidates[0].id },
+      })
+    ).status(),
+  ).toBe(401);
+  expect(
+    (
+      await request.post("/api/session", {
+        headers: { Origin: "https://other.example" },
+        data: { email: "x", password: "y" },
+      })
+    ).status(),
+  ).toBe(403);
+});

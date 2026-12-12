@@ -1,0 +1,669 @@
+"use client";
+import { useMemo, useState, type MouseEvent } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Fab,
+  IconButton,
+  InputAdornment,
+  ListItemIcon,
+  Menu,
+  MenuItem,
+  Paper,
+  Snackbar,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TablePagination,
+  TableRow,
+  TextField,
+  Typography,
+} from "@mui/material";
+import {
+  Menu as MenuIcon,
+  LayoutDashboard,
+  Users,
+  Filter,
+  Plus,
+  MoreVertical,
+  Search,
+  Upload,
+  Download,
+  LogOut,
+  X,
+} from "lucide-react";
+import {
+  emptyFilters,
+  filterCandidates,
+  getAge,
+  labels,
+  type Candidate,
+  type Filters,
+} from "@/lib/model";
+import { exportRecords } from "@/lib/spreadsheets";
+import { useRecruitment } from "./use-recruitment";
+import CandidateDialog, { createCandidate } from "./candidate-dialog";
+import FilterDialog from "./filter-dialog";
+import ImportDialog from "./import-dialog";
+
+export default function Workspace() {
+  const data = useRecruitment();
+  const [page, setPage] = useState<"Dashboard" | "Candidates">("Dashboard"),
+    [navAnchor, setNavAnchor] = useState<HTMLElement | null>(null),
+    [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null),
+    [search, setSearch] = useState(""),
+    [filters, setFilters] = useState<Filters>({ ...emptyFilters }),
+    [filterOpen, setFilterOpen] = useState(false),
+    [importOpen, setImportOpen] = useState(false),
+    [selected, setSelected] = useState<{
+      candidate: Candidate;
+      isNew: boolean;
+    } | null>(null),
+    [pageIndex, setPageIndex] = useState(0),
+    [rowsPerPage, setRowsPerPage] = useState(10);
+  const activeFilters = Object.entries(filters).filter(
+    ([key, value]) => key !== "mode" && value,
+  );
+  const visible = useMemo(
+    () =>
+      filterCandidates(data.candidates, filters)
+        .filter((c) =>
+          `${c.firstName} ${c.lastName} ${c.email} ${c.residence}`
+            .toLowerCase()
+            .includes(search.toLowerCase().trim()),
+        )
+        .sort((a, b) =>
+          `${a.firstName} ${a.lastName}`.localeCompare(
+            `${b.firstName} ${b.lastName}`,
+          ),
+        ),
+    [data.candidates, filters, search],
+  );
+  const currentPage = Math.min(
+    pageIndex,
+    Math.max(0, Math.ceil(visible.length / rowsPerPage) - 1),
+  );
+  const openCandidate = (candidate: Candidate, isNew = false) => {
+    data.setError("");
+    setSelected({ candidate, isNew });
+  };
+  const changePage = (next: typeof page) => {
+    setPage(next);
+    setNavAnchor(null);
+  };
+  const exportFile = (format: "csv" | "xlsx") => {
+    setMoreAnchor(null);
+    void data.run(async () => {
+      await exportRecords(visible, format);
+      data.setNotice(`${visible.length} candidates exported.`);
+    });
+  };
+  const modalOpen = filterOpen || importOpen || !!selected;
+  if (data.mode === "loading")
+    return (
+      <Box
+        sx={{ height: "100dvh", display: "grid", placeItems: "center", p: 4 }}
+      >
+        {data.error ? (
+          <Alert severity="error">
+            {data.error}
+            <Button onClick={() => location.reload()}>Reload</Button>
+          </Alert>
+        ) : (
+          <Stack sx={{ alignItems: "center" }} spacing={3}>
+            <CircularProgress />
+            <Typography>Loading records…</Typography>
+          </Stack>
+        )}
+      </Box>
+    );
+  if (data.mode === "live" && !data.signedIn)
+    return (
+      <Box
+        sx={{ height: "100dvh", display: "grid", placeItems: "center", p: 3 }}
+      >
+        <Paper
+          variant="outlined"
+          sx={{
+            p: 4,
+            width: "100%",
+            maxWidth: 460,
+            maxHeight: "100%",
+            overflowY: "auto",
+          }}
+        >
+          <Typography variant="h1" sx={{ mb: 3 }}>
+            RDFS sign in
+          </Typography>
+          <Box
+            component="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const form = new FormData(e.currentTarget);
+              void data.login(
+                String(form.get("email")),
+                String(form.get("password")),
+              );
+            }}
+          >
+            <Stack spacing={3}>
+              <TextField
+                label="Email"
+                name="email"
+                type="email"
+                required
+                autoComplete="username"
+              />
+              <TextField
+                label="Password"
+                name="password"
+                type="password"
+                required
+                autoComplete="current-password"
+              />
+              {!data.configured && (
+                <Alert severity="warning">
+                  Administrator access has not been configured.
+                </Alert>
+              )}
+              {data.error && <Alert severity="error">{data.error}</Alert>}
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={data.busy || !data.configured}
+              >
+                Sign in
+              </Button>
+            </Stack>
+          </Box>
+        </Paper>
+      </Box>
+    );
+  return (
+    <>
+      <Fab
+        color="primary"
+        aria-label="Open page menu"
+        aria-haspopup="menu"
+        aria-expanded={!!navAnchor}
+        aria-controls={navAnchor ? "page-menu" : undefined}
+        onClick={(e: MouseEvent<HTMLButtonElement>) =>
+          setNavAnchor(navAnchor ? null : e.currentTarget)
+        }
+        sx={{
+          position: "fixed",
+          top: 24,
+          left: 24,
+          zIndex: 1100,
+          width: 56,
+          height: 56,
+          boxShadow: 2,
+        }}
+      >
+        {navAnchor ? <X size={26} /> : <MenuIcon size={26} />}
+      </Fab>
+      <Menu
+        id="page-menu"
+        anchorEl={navAnchor}
+        open={!!navAnchor}
+        onClose={() => setNavAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+        sx={{ "& .MuiPaper-root": { minWidth: 230, mt: 1 } }}
+      >
+        <MenuItem
+          selected={page === "Dashboard"}
+          onClick={() => changePage("Dashboard")}
+        >
+          <ListItemIcon>
+            <LayoutDashboard size={22} />
+          </ListItemIcon>
+          Dashboard
+        </MenuItem>
+        <MenuItem
+          selected={page === "Candidates"}
+          onClick={() => changePage("Candidates")}
+        >
+          <ListItemIcon>
+            <Users size={22} />
+          </ListItemIcon>
+          Candidates
+        </MenuItem>
+        {data.mode === "live" && (
+          <MenuItem
+            onClick={() => {
+              setNavAnchor(null);
+              void data.logout();
+            }}
+          >
+            <ListItemIcon>
+              <LogOut size={22} />
+            </ListItemIcon>
+            Sign out
+          </MenuItem>
+        )}
+      </Menu>
+      <Box
+        component="main"
+        sx={{
+          maxWidth: 1600,
+          mx: "auto",
+          px: { xs: 2, sm: 3, md: 5 },
+          pt: 3,
+          pb: 3,
+          height: "100dvh",
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+        }}
+      >
+        <Box
+          sx={{
+            minHeight: 56,
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 2,
+            ml: { xs: 9, sm: 10 },
+            mb: 4,
+          }}
+        >
+          <Typography component="h1" variant="h1">
+            {page}
+          </Typography>
+        </Box>
+        {data.error && !modalOpen && (
+          <Alert
+            severity="error"
+            onClose={() => data.setError("")}
+            sx={{ mb: 3 }}
+          >
+            {data.error}
+          </Alert>
+        )}
+        {page === "Dashboard" ? (
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "1fr",
+                sm: "1fr 1fr",
+                lg: "repeat(4,1fr)",
+              },
+              gap: 3,
+            }}
+          >
+            {[
+              { label: "Total candidates", value: data.candidates.length },
+              {
+                label: "Licensed advisors",
+                value: data.candidates.filter((c) => c.status === "Licensed")
+                  .length,
+              },
+              {
+                label: "In progress",
+                value: data.candidates.filter((c) => c.status === "In Progress")
+                  .length,
+              },
+              {
+                label: "Passed examination",
+                value: data.candidates.filter((c) => c.exam === "Passed")
+                  .length,
+              },
+            ].map((stat) => (
+              <Paper
+                key={stat.label}
+                variant="outlined"
+                component="section"
+                aria-label={stat.label}
+                sx={{ p: 3 }}
+              >
+                <Typography
+                  component="h2"
+                  sx={{ fontSize: 18, color: "text.secondary", mb: 2 }}
+                >
+                  {stat.label}
+                </Typography>
+                <Typography
+                  sx={{ fontSize: 44, fontWeight: 600, lineHeight: 1.2 }}
+                >
+                  {stat.value}
+                </Typography>
+              </Paper>
+            ))}
+          </Box>
+        ) : (
+          <Paper
+            variant="outlined"
+            sx={{
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+              flex: 1,
+              minHeight: 0,
+            }}
+          >
+            <Box
+              sx={{
+                p: 3,
+                borderBottom: "1px solid",
+                borderColor: "divider",
+                flexShrink: 0,
+                maxHeight: "45%",
+                overflowY: "auto",
+              }}
+            >
+              <Box
+                sx={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: 2,
+                }}
+              >
+                <TextField
+                  label="Search candidates"
+                  placeholder="Name, email, or residence"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPageIndex(0);
+                  }}
+                  sx={{ flex: "1 1 280px" }}
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <Search size={22} />
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
+                />
+                <Button
+                  variant="outlined"
+                  startIcon={<Filter size={21} />}
+                  onClick={() => {
+                    data.setError("");
+                    setFilterOpen(true);
+                  }}
+                >
+                  Filters
+                  {activeFilters.length ? ` (${activeFilters.length})` : ""}
+                </Button>
+                <Button
+                  variant="contained"
+                  startIcon={<Plus size={22} />}
+                  onClick={() => openCandidate(createCandidate(), true)}
+                >
+                  Add candidate
+                </Button>
+                <IconButton
+                  aria-label="More actions"
+                  aria-haspopup="menu"
+                  aria-expanded={!!moreAnchor}
+                  onClick={(e) => setMoreAnchor(e.currentTarget)}
+                >
+                  <MoreVertical size={24} />
+                </IconButton>
+              </Box>
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 1,
+                  mt: 2.5,
+                }}
+              >
+                <Typography color="text.secondary" sx={{ mr: 1 }}>
+                  {visible.length}{" "}
+                  {visible.length === 1 ? "candidate" : "candidates"}
+                </Typography>
+                {activeFilters.length > 0 && (
+                  <>
+                    <Typography color="text.secondary" sx={{ mr: 1 }}>
+                      {filters.mode === "AND"
+                        ? "Matching all filters"
+                        : "Matching any filter"}
+                    </Typography>
+                    {activeFilters.map(([key, value]) => (
+                      <Chip
+                        key={key}
+                        variant="outlined"
+                        label={`${labels[key]}: ${value === "Unknown" ? "Not recorded" : value}`}
+                        onDelete={() => {
+                          setFilters({ ...filters, [key]: "" });
+                          setPageIndex(0);
+                        }}
+                      />
+                    ))}
+                    <Button
+                      onClick={() => {
+                        setFilters({ ...emptyFilters });
+                        setPageIndex(0);
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  </>
+                )}
+              </Box>
+            </Box>
+            <TableContainer
+              sx={{
+                position: "relative",
+                flex: 1,
+                minHeight: 0,
+                overflow: "auto",
+              }}
+            >
+              <Table
+                stickyHeader
+                aria-label="Candidates"
+                sx={{
+                  width: "100%",
+                  tableLayout: "fixed",
+                  "& th, & td": { overflowWrap: "anywhere" },
+                }}
+              >
+                <TableHead>
+                  <TableRow>
+                    <TableCell sx={{ width: "25%" }}>Name</TableCell>
+                    <TableCell sx={{ width: "10%" }}>Age</TableCell>
+                    <TableCell>Residence</TableCell>
+                    <TableCell>Exam result</TableCell>
+                    <TableCell>Status</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {visible
+                    .slice(
+                      currentPage * rowsPerPage,
+                      (currentPage + 1) * rowsPerPage,
+                    )
+                    .map((c) => (
+                      <TableRow
+                        key={c.id}
+                        hover
+                        tabIndex={0}
+                        onClick={() => openCandidate(c)}
+                        onKeyDown={(e) => {
+                          if (
+                            e.target === e.currentTarget &&
+                            (e.key === "Enter" || e.key === " ")
+                          ) {
+                            e.preventDefault();
+                            openCandidate(c);
+                          }
+                        }}
+                        sx={{
+                          cursor: "pointer",
+                          "&:focus-visible": {
+                            outline: "2px solid",
+                            outlineColor: "primary.main",
+                            outlineOffset: -2,
+                          },
+                        }}
+                      >
+                        <TableCell sx={{ fontWeight: 600 }}>
+                          {c.firstName} {c.lastName}
+                        </TableCell>
+                        <TableCell>{getAge(c) ?? "—"}</TableCell>
+                        <TableCell>{c.residence || "Not recorded"}</TableCell>
+                        <TableCell>
+                          {c.exam === "Unknown" ? "Not recorded" : c.exam}
+                        </TableCell>
+                        <TableCell>
+                          {c.status === "Unknown" ? "Not recorded" : c.status}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  {!visible.length && (
+                    <TableRow>
+                      <TableCell
+                        colSpan={5}
+                        sx={{ py: 6, textAlign: "center" }}
+                      >
+                        {data.candidates.length
+                          ? "No candidates match your search or filters."
+                          : "No candidates yet. Use Add candidate to create a record."}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+            <TablePagination
+              component="div"
+              count={visible.length}
+              page={currentPage}
+              onPageChange={(_, next) => setPageIndex(next)}
+              rowsPerPage={rowsPerPage}
+              onRowsPerPageChange={(e) => {
+                setRowsPerPage(Number(e.target.value));
+                setPageIndex(0);
+              }}
+              rowsPerPageOptions={[10, 25, 50]}
+              sx={{
+                flexShrink: 0,
+                borderTop: "1px solid",
+                borderColor: "divider",
+                "& .MuiTablePagination-toolbar": {
+                  minHeight: 72,
+                  flexWrap: "wrap",
+                },
+              }}
+            />
+          </Paper>
+        )}
+      </Box>
+      <Menu
+        anchorEl={moreAnchor}
+        open={!!moreAnchor}
+        onClose={() => setMoreAnchor(null)}
+      >
+        <MenuItem
+          onClick={() => {
+            setMoreAnchor(null);
+            data.setError("");
+            setImportOpen(true);
+          }}
+        >
+          <ListItemIcon>
+            <Upload size={21} />
+          </ListItemIcon>
+          Import spreadsheet
+        </MenuItem>
+        <MenuItem
+          disabled={!visible.length || data.busy}
+          onClick={() => exportFile("xlsx")}
+        >
+          <ListItemIcon>
+            <Download size={21} />
+          </ListItemIcon>
+          Export Excel
+        </MenuItem>
+        <MenuItem
+          disabled={!visible.length || data.busy}
+          onClick={() => exportFile("csv")}
+        >
+          <ListItemIcon>
+            <Download size={21} />
+          </ListItemIcon>
+          Export CSV
+        </MenuItem>
+      </Menu>
+      {filterOpen && (
+        <FilterDialog
+          filters={filters}
+          candidates={data.candidates}
+          busy={data.busy}
+          error={data.error}
+          onClose={() => {
+            if (!data.busy) setFilterOpen(false);
+          }}
+          onApply={async (next) => {
+            if (
+              await data.logFilter(
+                next,
+                filterCandidates(data.candidates, next).length,
+              )
+            ) {
+              setFilters({ ...next });
+              setPageIndex(0);
+              setFilterOpen(false);
+            }
+          }}
+        />
+      )}
+      {selected && (
+        <CandidateDialog
+          key={selected.candidate.id}
+          candidate={selected.candidate}
+          isNew={selected.isNew}
+          busy={data.busy}
+          error={data.error}
+          onClose={() => {
+            if (!data.busy) setSelected(null);
+          }}
+          onSave={data.save}
+          onDelete={data.remove}
+        />
+      )}
+      {importOpen && (
+        <ImportDialog
+          candidates={data.candidates}
+          busy={data.busy}
+          error={data.error}
+          run={data.run}
+          onClose={() => {
+            if (!data.busy) setImportOpen(false);
+          }}
+          onImport={data.importRows}
+        />
+      )}
+      <Snackbar
+        open={!!data.notice}
+        autoHideDuration={4500}
+        onClose={() => data.setNotice("")}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert
+          severity="success"
+          variant="filled"
+          onClose={() => data.setNotice("")}
+        >
+          {data.notice}
+        </Alert>
+      </Snackbar>
+    </>
+  );
+}

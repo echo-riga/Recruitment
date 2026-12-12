@@ -1,0 +1,61 @@
+# RDFS — Agency recruitment workspace
+
+Next.js App Router, React Material UI (MUI), TypeScript, Drizzle ORM, and Neon PostgreSQL. The interface is designed for tablets and PCs, with large text, touch-friendly controls, and two pages. This is an agency recruitment tool; it does not integrate with Pru Life UK's internal systems.
+
+## Run locally
+
+Requires Node.js 20.9 or newer. On Windows PowerShell use `npm.cmd` if script execution policies block `npm`.
+
+```sh
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. With no `DATABASE_URL`, the application runs in clearly marked **demo mode**, using synthetic records stored in this browser's localStorage. No real authentication is claimed in demo mode. Clearing browser storage resets the demo. Do not use demo mode for confidential candidate data.
+
+## Features
+
+- A fixed floating menu in the top-left switches between Dashboard and Candidates. No sidebar or extra workspace pages.
+- Dashboard contains only four statistics: total candidates, licensed advisors, in progress, and passed examination.
+- Candidates contains one searchable, paginated table, ordered by name, with 10/25/50 rows per page.
+- Filters, candidate details, add/edit forms, and delete confirmation all use MUI dialogs. Table rows open the full record. The delete operation persists in both demo and live mode.
+- Eight recruitment filters, AND/OR matching, age range, individually removable criteria, clear all, and result counts.
+- Missing exam/debriefing/status values remain Unknown. Birth date takes precedence over a supplied age.
+- The Candidates **More actions** menu keeps spreadsheet features out of the main workflow. `.xlsx` and CSV imports use a dialog with worksheet selection, preview, editable column mapping, validation, duplicate/update review, and explicit confirmation.
+- Conservative identity matching: names alone are withheld for manual review. Conflicting identities and multiple matches are withheld. Matching names plus email, phone, or birth date permit updates. Blank incoming fields and Unknown values do not erase existing values. Ambiguous records can be corrected and reimported or edited in the directory.
+- Excel and CSV export of **all matching results**, including additional result search, independently of pagination. Exported formula-like strings are escaped.
+- Import, update, deletion, and applied-filter activity is still stored for traceability. There is no separate history screen in the simplified interface.
+- Live-mode administrator login, signed expiring HttpOnly cookies, server-side authorization, same-origin mutation checks, server-side validation and import revalidation. No public signup.
+
+Excel processing uses SheetJS 0.20.3 from its official distribution (the npm registry copy is outdated). Legacy `.xls` is not supported; save as `.xlsx` or `.csv`. Imports are limited to 5 MB, 2,000 rows, and 100 columns. CSV must use comma separators and a header row. Use the downloadable template. ISO dates (`YYYY-MM-DD`) and explicit Passed/Failed, Yes/No, and supported status labels give the most reliable imports. Phone and email formatting should be consistent across files.
+
+## Connect Neon
+
+1. Create a Neon PostgreSQL project and copy its connection string.
+2. Copy `.env.example` to `.env` and populate `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `SESSION_SECRET` (at least 32 random characters). Never prefix secrets with `NEXT_PUBLIC_`.
+3. Run `npm run db:migrate` to apply the included migration.
+4. Restart the app and sign in with the configured administrator. The live database starts empty; synthetic demo records are never silently copied to it.
+
+Drizzle uses Neon's HTTP driver and batches import writes with the import history event atomically. No filesystem or process memory is used for live persistence. Candidate reads and writes stay on the server. Real imports are revalidated against the database at confirmation time. Simultaneous imports or overlapping edits from multiple operators are not serialized; coordinate imports to avoid conflicting updates. This initial version uses one agency administrator account; individual staff accounts and per-user audit attribution are future work.
+
+## Deploy to Vercel
+
+Import this repository into Vercel as a Next.js project, set the four environment variables above, and deploy. Apply migrations from a trusted local/CI environment before first use; migrations intentionally do not run during `next build`. Vercel supplies HTTPS and the application uses secure cookies in production. A missing `DATABASE_URL` produces the sample demo, so configure it before using real records.
+
+Before a real agency rollout, obtain the company's approval for hosting and data handling, configure Neon backups/retention and Vercel firewall/rate limits for `/api/session`, and decide who may use the shared administrator credentials. This initial login is intended for a limited agency deployment; use a managed identity provider with individual accounts for wider rollout. Browser storage is used only in demo mode. Do not commit environment files or exports containing personal data.
+
+## Checks
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+`npm run db:generate` creates future migration files after schema changes. `npm run db:studio` opens the database browser.
+
+For browser checks, run the app on port 3000, then `npm run test:browser`. The configuration uses installed Microsoft Edge in headless mode. Tests cover the two-page navigation, pagination, filters, candidate add/edit/view/delete dialogs, deletion persistence, imports, exports, API access restrictions, and PC/tablet viewport sizes with readable text and large controls. Drizzle Kit's development-only dependency chain currently reports moderate esbuild advisories, so do not expose its development tooling publicly.
+
+## Later integrations
+
+Direct Google Sheets import and automatic synchronization are not implemented. Download Sheets as Excel/CSV for the current import flow. Gmail/Messenger, client CRM, automatic messaging, and automatic hiring decisions are outside this implementation.

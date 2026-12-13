@@ -16,7 +16,7 @@ import {
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type { DateValidationError } from "@mui/x-date-pickers/models";
 import dayjs, { type Dayjs } from "dayjs";
-import { X, Pencil, Trash2 } from "lucide-react";
+import { X, Pencil, Trash2, FileText, Upload } from "lucide-react";
 import {
   fields,
   labels,
@@ -237,12 +237,27 @@ export default function CandidateDialog({
                 })
               ) : (
                 <>
-                  <Typography variant="h2" sx={{ gridColumn: "1 / -1" }}>
-                    {candidate.firstName} {candidate.lastName}
-                  </Typography>
-                  <Button variant="outlined" onClick={onResume}>
-                    {hasResume ? "View résumé" : "Upload résumé"}
-                  </Button>
+                  <Box
+                    sx={{
+                      gridColumn: "1 / -1",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: 1,
+                    }}
+                  >
+                    <Typography variant="h2" sx={{ overflowWrap: "anywhere" }}>
+                      {candidate.firstName} {candidate.lastName}
+                    </Typography>
+                    <Button
+                      startIcon={hasResume ? <FileText /> : <Upload />}
+                      sx={{ minHeight: 48, px: 1.5, bgcolor: "#fff2f4" }}
+                      onClick={onResume}
+                    >
+                      {hasResume ? "View résumé" : "Upload résumé"}
+                    </Button>
+                  </Box>
                   {fields
                     .filter((f) => f !== "firstName" && f !== "lastName")
                     .map((f) => (

@@ -37,11 +37,15 @@ test("private résumé controls upload, replace and remove a file on tablet", as
     }),
   );
   let uploaded = false;
+  await page.setContent("<h1>Sample résumé</h1><p>Experience and education</p>");
+  const pdf = await page.pdf();
   await page.route("**/mock-file", (route) => {
     uploaded = route.request().method() === "PUT";
     return route.fulfill({ status: 200 });
   });
   await page.route("**/api/resume?*", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ contentType: "application/pdf", body: pdf });
     const body = route.request().postDataJSON();
     if (body.action === "start")
       return route.fulfill({ json: { url: "/mock-file", ticket: "test" } });
@@ -57,13 +61,11 @@ test("private résumé controls upload, replace and remove a file on tablet", as
   const dialog = page.getByRole("dialog");
   for (const ext of ["pdf", "docx"]) {
     uploaded = false;
-    await dialog
-      .getByLabel("Choose résumé file")
-      .setInputFiles({
-        name: "sample." + ext,
-        mimeType: "application/octet-stream",
-        buffer: Buffer.from("example"),
-      });
+    await dialog.getByLabel("Choose résumé file").setInputFiles({
+      name: "sample." + ext,
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from("example"),
+    });
     await dialog
       .getByRole("button", {
         name: ext === "pdf" ? "Upload résumé" : "Confirm replacement",
@@ -74,6 +76,25 @@ test("private résumé controls upload, replace and remove a file on tablet", as
     await expect(
       dialog.getByRole("link", { name: "Download " + ext.toUpperCase() }),
     ).toHaveAttribute("href", url + "&download=1");
+    if (ext === "pdf") {
+      await expect(dialog.getByTitle("Résumé preview")).toBeVisible();
+      await dialog.getByRole("button", { name: "Close résumé" }).click();
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page
+        .getByRole("cell", {
+          name: candidate.firstName + " " + candidate.lastName,
+          exact: true,
+        })
+        .click();
+      await dialog.getByRole("button", { name: "View résumé" }).click();
+      await expect(page.getByTitle("Résumé preview")).toBeVisible();
+      await page.getByRole("button", { name: "Close résumé" }).click();
+      await page
+        .getByRole("button", { name: "Close candidate details" })
+        .click();
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await open.click();
+    }
   }
   await dialog.getByRole("button", { name: "Remove", exact: true }).click();
   await dialog.getByRole("button", { name: "Remove résumé" }).click();

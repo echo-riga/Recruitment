@@ -60,6 +60,12 @@ npm run build
 
 For browser checks, run the app on port 3000, then `npm run test:browser`. The configuration uses installed Microsoft Edge in headless mode. Tests cover the two-page navigation, pagination, filters, candidate add/edit/view/delete dialogs, deletion persistence, imports, exports, API access restrictions, and PC/tablet viewport sizes with readable text and large controls. Drizzle Kit's development-only dependency chain currently reports moderate esbuild advisories, so do not expose its development tooling publicly.
 
+## Candidate résumés
+
+Apply the Drizzle migrations before deployment. In the Vercel project, open Storage, create a **Private** Blob store in Singapore, connect it to Production and redeploy. Keep its generated environment variables server-only. For local testing use a separate private store with a server-only BLOB_READ_WRITE_TOKEN.
+
+In Candidates, save the candidate first, then use the Résumé column to upload one PDF or DOCX up to 5 MB. Signed-in staff can open PDFs, download either format, replace the file or remove it. Remove the file before deleting a candidate. Demo mode has no uploads. Files are excluded from exports and Messenger. Temporary uploads expire after one day. If a replacement logs a cleanup warning, check the private store for unlinked files.
+
 ## Messenger test Page
 
 1. Apply the migrations. Set the four server-only Facebook variables in `.env.example` on the deployment. To enable AI extraction, also set the server-only `GROQ_API_KEY`; optionally set `GROQ_MODEL` (default `openai/gpt-oss-20b`). Use Node 22 or newer for native WebSocket support. Redeploy after changing credentials.

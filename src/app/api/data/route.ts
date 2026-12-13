@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticated } from "@/lib/auth";
 import { getDb } from "@/db";
-import { candidates, activities } from "@/db/schema";
+import { candidates, activities, resumes } from "@/db/schema";
+import { resumeExtension } from "@/lib/resume";
 import { candidateSchema, reviewImport, type Activity } from "@/lib/model";
 import { z } from "zod";
 import { desc, eq } from "drizzle-orm";
@@ -10,16 +11,26 @@ export async function GET() {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   try {
     const db = getDb();
-    const [records, history] = await Promise.all([
+    const [records, history, files] = await Promise.all([
       db.select().from(candidates),
       db
         .select()
         .from(activities)
         .orderBy(desc(activities.createdAt))
         .limit(250),
+      db.select().from(resumes),
     ]);
     return NextResponse.json(
-      { candidates: records, activities: history.map((a) => a.data) },
+      {
+        candidates: records,
+        activities: history.map((a) => a.data),
+        resumes: Object.fromEntries(
+          files.map((f) => [f.candidateId, resumeExtension(f.pathname)]),
+        ),
+        storageReady: !!(
+          process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID
+        ),
+      },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch {
@@ -80,6 +91,15 @@ export async function POST(req: NextRequest) {
     };
     let records = [] as z.infer<typeof candidateSchema>[];
     if (body.type === "delete") {
+      const [attached] = await db
+        .select()
+        .from(resumes)
+        .where(eq(resumes.candidateId, body.id));
+      if (attached)
+        return NextResponse.json(
+          { error: "Remove the résumé before deleting this candidate." },
+          { status: 409 },
+        );
       await db.batch([
         db.delete(candidates).where(eq(candidates.id, body.id)),
         db.insert(activities).values({ id: activity.id, data: activity }),

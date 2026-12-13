@@ -34,6 +34,12 @@ export const candidates = pgTable(
     index("candidate_email_idx").on(t.email),
   ],
 );
+export const resumes = pgTable("candidate_resumes", {
+  candidateId: uuid("candidate_id")
+    .primaryKey()
+    .references(() => candidates.id, { onDelete: "restrict" }),
+  pathname: text("pathname").notNull(),
+});
 export const activities = pgTable("activities", {
   id: uuid("id").primaryKey(),
   createdAt: timestamp("created_at", { withTimezone: true })

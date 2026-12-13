@@ -10,8 +10,16 @@ import {
 } from "@/lib/model";
 import { sampleCandidates } from "@/lib/sample";
 import { requestJson } from "@/lib/request";
+import {
+  resumeTypes,
+  maxResumeBytes,
+  resumeExtension,
+  type ResumeType,
+} from "@/lib/resume";
 export function useRecruitment() {
   const [candidates, setCandidates] = useState<Candidate[]>([]),
+    [resumes, setResumes] = useState<Record<string, ResumeType>>({}),
+    [storageReady, setStorageReady] = useState(false),
     [activities, setActivities] = useState<Activity[]>([]),
     [mode, setMode] = useState<"loading" | "demo" | "live">("loading"),
     [signedIn, setSignedIn] = useState(false),
@@ -25,8 +33,12 @@ export function useRecruitment() {
     const data = await requestJson<{
       candidates: Candidate[];
       activities: Activity[];
+      resumes?: Record<string, ResumeType>;
+      storageReady?: boolean;
     }>("/api/data", { cache: "no-store" });
     setCandidates(data.candidates);
+    setResumes(data.resumes ?? {});
+    setStorageReady(!!data.storageReady);
     setActivities(data.activities);
   };
   useEffect(() => {
@@ -199,14 +211,56 @@ export function useRecruitment() {
       await refresh();
       setSignedIn(true);
     }, "Signing in…");
+  const changeResume = (id: string, file?: File) =>
+    run(
+      async () => {
+        const url = "/api/resume?id=" + id;
+        const send = <T>(body: unknown) =>
+          requestJson<T>(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+        if (file) {
+          const extension = resumeExtension(file.name);
+          if (!extension || !file.size || file.size > maxResumeBytes)
+            throw new Error("Choose a PDF or DOCX file up to 5 MB.");
+          const start = await send<{ url: string; ticket: string }>({
+            action: "start",
+            extension,
+          });
+          const mime = resumeTypes[extension];
+          const result = await fetch(start.url, {
+            method: "PUT",
+            headers: {
+              "Content-Type": mime,
+              "x-content-type": mime,
+              "x-vercel-blob-access": "private",
+            },
+            body: file,
+            signal: AbortSignal.timeout(90000),
+          });
+          if (!result.ok) throw new Error("Upload failed. Please try again.");
+          await send({ action: "finish", ticket: start.ticket, extension });
+        } else await send({ action: "remove" });
+        await refresh();
+        setNotice(file ? "Résumé uploaded." : "Résumé removed.");
+      },
+      file ? "Uploading résumé…" : "Removing résumé…",
+    );
   const logout = async () =>
     run(async () => {
       await requestJson("/api/session", { method: "DELETE" });
       setSignedIn(false);
       setCandidates([]);
+      setResumes({});
+      setStorageReady(false);
       setActivities([]);
     }, "Signing out…");
   return {
+    resumes,
+    storageReady,
+    changeResume,
     candidates,
     mode,
     signedIn,

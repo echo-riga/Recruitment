@@ -49,6 +49,8 @@ export default function CandidateDialog({
   onClose,
   onSave,
   onDelete,
+  onResume,
+  hasResume,
 }: {
   candidate: Candidate;
   isNew: boolean;
@@ -57,6 +59,8 @@ export default function CandidateDialog({
   onClose: () => void;
   onSave: (c: Candidate) => Promise<boolean>;
   onDelete: (c: Candidate) => Promise<boolean>;
+  onResume: () => void;
+  hasResume: boolean;
 }) {
   const [draft, setDraft] = useState(candidate),
     [editing, setEditing] = useState(isNew),
@@ -236,6 +240,9 @@ export default function CandidateDialog({
                   <Typography variant="h2" sx={{ gridColumn: "1 / -1" }}>
                     {candidate.firstName} {candidate.lastName}
                   </Typography>
+                  <Button variant="outlined" onClick={onResume}>
+                    {hasResume ? "View résumé" : "Upload résumé"}
+                  </Button>
                   {fields
                     .filter((f) => f !== "firstName" && f !== "lastName")
                     .map((f) => (
@@ -330,10 +337,16 @@ export default function CandidateDialog({
       >
         <DialogTitle id="delete-title">Delete candidate?</DialogTitle>
         <DialogContent>
-          <Typography>
-            Delete {candidate.firstName} {candidate.lastName} from the candidate
-            list? This cannot be undone.
-          </Typography>
+          {hasResume ? (
+            <Typography>
+              Remove the résumé before deleting this candidate.
+            </Typography>
+          ) : (
+            <Typography>
+              Delete {candidate.firstName} {candidate.lastName} from the
+              candidate list? This cannot be undone.
+            </Typography>
+          )}
           {error && (
             <Alert severity="error" sx={{ mt: 2 }}>
               {error}
@@ -344,20 +357,31 @@ export default function CandidateDialog({
           <Button onClick={() => setConfirming(false)} disabled={busy}>
             Keep candidate
           </Button>
-          <Button
-            color="error"
-            variant="contained"
-            loading={busy}
-            disabled={busy}
-            onClick={async () => {
-              if (await onDelete(candidate)) {
+          {hasResume ? (
+            <Button
+              onClick={() => {
                 setConfirming(false);
-                onClose();
-              }
-            }}
-          >
-            Delete candidate
-          </Button>
+                onResume();
+              }}
+            >
+              View résumé
+            </Button>
+          ) : (
+            <Button
+              color="error"
+              variant="contained"
+              loading={busy}
+              disabled={busy}
+              onClick={async () => {
+                if (await onDelete(candidate)) {
+                  setConfirming(false);
+                  onClose();
+                }
+              }}
+            >
+              Delete candidate
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
     </>

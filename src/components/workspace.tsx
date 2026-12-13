@@ -52,6 +52,7 @@ import {
 import { exportRecords } from "@/lib/spreadsheets";
 import { useRecruitment } from "./use-recruitment";
 import CandidateDialog, { createCandidate } from "./candidate-dialog";
+import ResumeDialog from "./resume-dialog";
 import FilterDialog from "./filter-dialog";
 import ImportDialog from "./import-dialog";
 import ClientsPage from "./clients-page";
@@ -71,6 +72,7 @@ export default function Workspace() {
     [search, setSearch] = useState(""),
     [filters, setFilters] = useState<Filters>({ ...emptyFilters }),
     [filterOpen, setFilterOpen] = useState(false),
+    [resume, setResume] = useState<Candidate | null>(null),
     [importOpen, setImportOpen] = useState(false),
     [selected, setSelected] = useState<{
       candidate: Candidate;
@@ -129,7 +131,11 @@ export default function Workspace() {
       format === "xlsx" ? "Preparing Excel export…" : "Preparing CSV export…",
     );
   };
-  const modalOpen = filterOpen || importOpen || !!selected;
+  const modalOpen = filterOpen || importOpen || !!selected || !!resume;
+  const openResume = (c: Candidate) => {
+    data.setError("");
+    setResume(c);
+  };
   if (data.mode === "loading")
     return (
       <Box
@@ -610,6 +616,7 @@ export default function Workspace() {
                     <TableCell>Residence</TableCell>
                     <TableCell>Exam result</TableCell>
                     <TableCell>Status</TableCell>
+                    <TableCell sx={{ width: 110 }}>Résumé</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -653,11 +660,30 @@ export default function Workspace() {
                         <TableCell>
                           {c.status === "Unknown" ? "--" : c.status}
                         </TableCell>
+                        <TableCell sx={{ px: 0.5 }}>
+                          <Button
+                            disabled={data.busy}
+                            sx={{ minWidth: 0, px: 1 }}
+                            aria-label={
+                              (data.resumes[c.id] ? "View" : "Upload") +
+                              " résumé for " +
+                              c.firstName +
+                              " " +
+                              c.lastName
+                            }
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openResume(c);
+                            }}
+                          >
+                            {data.resumes[c.id] ? "View" : "Upload"}
+                          </Button>
+                        </TableCell>
                       </TableRow>
                     ))}
                   {!visible.length && (
                     <EmptyTableRow
-                      columns={5}
+                      columns={6}
                       message={
                         data.candidates.length
                           ? "No candidates match your search or filters."
@@ -752,8 +778,20 @@ export default function Workspace() {
           }}
         />
       )}
+      {resume && (
+        <ResumeDialog
+          candidate={resume}
+          data={data}
+          onClose={() => {
+            setResume(null);
+            data.setError("");
+          }}
+        />
+      )}
       {selected && (
         <CandidateDialog
+          onResume={() => openResume(selected.candidate)}
+          hasResume={!!data.resumes[selected.candidate.id]}
           key={selected.candidate.id}
           candidate={selected.candidate}
           isNew={selected.isNew}

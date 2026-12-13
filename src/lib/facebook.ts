@@ -16,7 +16,7 @@ export function configured() {
     process.env.FACEBOOK_VERIFY_TOKEN &&
     process.env.FACEBOOK_APP_SECRET &&
     process.env.FACEBOOK_PAGE_ACCESS_TOKEN &&
-    process.env.FACEBOOK_PAGE_ID?.match(/^\d+$/)
+    process.env.FACEBOOK_PAGE_ID?.trim().match(/^\d+$/)
   );
 }
 export function matches(a: string, b: string) {
@@ -54,7 +54,11 @@ export type Incoming = {
   manual: boolean;
   sender: string;
 };
-export function events(body: unknown, page: string): Incoming[] {
+export function events(
+  body: unknown,
+  page: string,
+  skipped: (reason: string) => void = () => {},
+): Incoming[] {
   const payload = z
     .object({
       object: z.literal("page"),
@@ -67,26 +71,46 @@ export function events(body: unknown, page: string): Incoming[] {
     })
     .safeParse(body);
   const result: Incoming[] = [];
-  if (!payload.success) return result;
+  if (!payload.success) {
+    skipped("unexpected payload");
+    return result;
+  }
   for (const entry of payload.data.entry) {
-    if (entry.id !== page) continue;
+    if (entry.id !== page) {
+      skipped("different Page ID");
+      continue;
+    }
+    if (!entry.messaging?.length) skipped("no messaging events");
     for (const raw of entry.messaging ?? []) {
       const e = eventSchema.safeParse(raw);
-      if (!e.success) continue;
-      const { sender, recipient, timestamp, message, postback } = e.data;
-      if (timestamp < Date.now() - 86400000 || timestamp > Date.now() + 300000)
+      if (!e.success) {
+        skipped("unexpected event format");
         continue;
+      }
+      const { sender, recipient, timestamp, message, postback } = e.data;
+      if (
+        timestamp < Date.now() - 86400000 ||
+        timestamp > Date.now() + 300000
+      ) {
+        skipped("outside reply window");
+        continue;
+      }
       const manual = !!message?.is_echo;
       if (
         manual
           ? sender.id !== page || !!message?.app_id
           : recipient.id !== page || sender.id === page
-      )
+      ) {
+        skipped(manual ? "app echo" : "unexpected sender or recipient");
         continue;
+      }
       const user = manual ? recipient.id : sender.id;
       const text =
         message?.quick_reply?.payload ?? postback?.payload ?? message?.text;
-      if (!manual && !text?.trim()) continue;
+      if (!manual && !text?.trim()) {
+        skipped("no text");
+        continue;
+      }
       result.push({
         id: page + ":" + user,
         sender: user,
@@ -155,12 +179,13 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
 export async function send(sender: string, reply: Reply) {
   const response = await fetch(
     "https://graph.facebook.com/v25.0/" +
-      process.env.FACEBOOK_PAGE_ID +
+      process.env.FACEBOOK_PAGE_ID?.trim() +
       "/messages",
     {
       method: "POST",
       headers: {
-        Authorization: "Bearer " + process.env.FACEBOOK_PAGE_ACCESS_TOKEN,
+        Authorization:
+          "Bearer " + process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim(),
         "Content-Type": "application/json",
       },
       signal: AbortSignal.timeout(5500),
@@ -179,12 +204,19 @@ export async function send(sender: string, reply: Reply) {
     },
   );
   if (!response.ok) {
-    console.error("Messenger reply failed", response.status);
+    const body = await response.json().catch(() => null);
+    console.error(
+      "Messenger reply failed",
+      response.status,
+      Number(body?.error?.code),
+      Number(body?.error?.error_subcode),
+    );
     throw new Error("Delivery failed");
   }
 }
 export async function receive(incoming: Incoming[]) {
-  if (!incoming.length) return;
+  if (!incoming.length) return 0;
+  let sent = 0;
   if (!process.env.DATABASE_URL) throw new Error("Missing database");
   const client = new Client({
     connectionString: process.env.DATABASE_URL,
@@ -209,9 +241,13 @@ export async function receive(incoming: Incoming[]) {
             ),
           )
           .returning({ id: threads.id });
-        if (claimed.length) await send(event.sender, reply);
+        if (claimed.length) {
+          await send(event.sender, reply);
+          sent++;
+        }
       });
     }
+    return sent;
   } finally {
     await client.end();
   }

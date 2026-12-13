@@ -17,20 +17,30 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!configured()) return new Response(null, { status: 503 });
+  if (!configured()) {
+    console.error("Messenger credentials incomplete");
+    return new Response(null, { status: 503 });
+  }
   const raw = Buffer.from(await request.arrayBuffer());
   if (
     !signed(
       raw,
       request.headers.get("x-hub-signature-256") ?? "",
-      process.env.FACEBOOK_APP_SECRET!,
+      process.env.FACEBOOK_APP_SECRET!.trim(),
     )
-  )
+  ) {
+    console.warn("Messenger webhook signature rejected");
     return new Response(null, { status: 403 });
+  }
   try {
-    await receive(
-      events(JSON.parse(raw.toString("utf8")), process.env.FACEBOOK_PAGE_ID!),
+    const incoming = events(
+      JSON.parse(raw.toString("utf8")),
+      process.env.FACEBOOK_PAGE_ID!.trim(),
+      (reason) => console.info("Messenger skipped event", reason),
     );
+    console.info("Messenger signed webhook", { accepted: incoming.length });
+    const sent = await receive(incoming);
+    console.info("Messenger completed", { sent });
     return new Response("EVENT_RECEIVED");
   } catch (error) {
     console.error(

@@ -153,6 +153,9 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
           event.text,
           record ? candidateSchema.parse(record) : undefined,
         );
+    // A repeated greeting must not displace the first greeting awaiting delivery.
+    if (!result.reply && result.state === state && state.stage === "menu")
+      return;
     if (result.candidate) {
       if (record)
         await tx

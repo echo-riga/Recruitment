@@ -89,26 +89,28 @@ test("partial details stay in a draft, then update one candidate", () => {
   const draft = respond({ stage: "intake" }, "age: 23, taga Pasig");
   assert.ok(!draft.candidate);
   const first = respond(draft.state, "Juan Dela Cruz po, BSIT graduate.");
-  assert.equal(first.candidate?.lastName, "Dela Cruz");
-  assert.equal(first.candidate?.age, 23);
-  assert.equal(first.candidate?.residence, "Pasig");
-  assert.equal(first.candidate?.degree, "BSIT");
+  assert.equal(first.state.draft?.lastName, "Dela Cruz");
+  assert.equal(first.state.draft?.age, 23);
+  assert.equal(first.state.draft?.residence, "Pasig");
+  assert.equal(first.state.draft?.degree, "BSIT");
   assert.doesNotMatch(first.reply!.text, /residence|degree/);
-  const more = respond(
+  const summary = respond(
     first.state,
     "09123456789, juan@example.com. Sa Makati ako nagwowork. Available lang ako weekends.",
     first.candidate,
   );
+  assert.equal(summary.state.stage, "review");
+  assert.equal(summary.candidate, undefined);
+  const more = respond(summary.state, "Yes, save it");
   assert.equal(more.state.stage, "complete");
-  assert.equal(more.candidate?.id, first.candidate?.id);
   assert.equal(more.candidate?.employment, "Makati");
   assert.equal(more.candidate?.notes, "Available lang ako weekends");
   assert.equal(more.candidate?.phone, "09123456789");
   assert.equal(more.candidate?.email, "juan@example.com");
-  assert.equal(
-    respond(more.state, "Update Age: 24", more.candidate).candidate?.age,
-    24,
-  );
+  const change = respond(more.state, "Update Age: 24", more.candidate);
+  const confirmed = respond(change.state, "Yes, save it", more.candidate);
+  assert.equal(confirmed.candidate?.age, 24);
+  assert.equal(confirmed.candidate?.id, more.candidate?.id);
 });
 test("age patterns, ambiguity and corrections", () => {
   for (const phrase of [
@@ -129,7 +131,76 @@ test("separate first and last names can arrive in any order", () => {
   const a = respond({ stage: "intake" }, "Last name: Santos");
   assert.equal(a.state.draft?.lastName, "Santos");
   const b = respond(a.state, "First name: Maria Ana");
-  assert.equal(b.candidate?.firstName, "Maria Ana");
+  assert.equal(b.state.draft?.firstName, "Maria Ana");
+});
+test("natural sentences and reversed labels from the Page conversation", () => {
+  const greeting = respond({ stage: "menu" }, "Hi");
+  assert.equal(respond(greeting.state, "Hi").reply, undefined);
+  const consent = respond(greeting.state, "Become an FA");
+  const first = respond(consent.state, "Yes, that’s okay");
+  assert.equal(first.state.asked, "firstName");
+  const name = respond(first.state, "John Doe is my name\nAge is 21");
+  assert.equal(name.state.asked, "residence");
+  const contact = respond(
+    name.state,
+    "demo@example.org\nBSIT degree\nPasig city\nOrtigas Pasig work location",
+  );
+  assert.equal(contact.state.asked, "phone");
+  const check = respond(
+    contact.state,
+    "09990000000\nCity of residence is pasig\nwork location is pasig",
+  );
+  assert.equal(check.candidate, undefined);
+  assert.equal(check.state.stage, "review");
+  assert.deepEqual(check.state.draft, {
+    firstName: "John",
+    lastName: "Doe",
+    age: 21,
+    email: "demo@example.org",
+    degree: "BSIT",
+    residence: "Pasig City",
+    employment: "Ortigas Pasig",
+    phone: "09990000000",
+  });
+  const edit = respond(check.state, "Change something");
+  const work = respond(edit.state, "Work location");
+  const review = respond(work.state, "Makati");
+  assert.equal(review.state.draft?.employment, "Makati");
+  assert.equal(
+    respond(review.state, "Yes, save it").candidate?.employment,
+    "Makati",
+  );
+});
+test("one short answer at a time, optional skips and private staff notes", () => {
+  let step = respond({ stage: "consent" }, "Opo");
+  for (const answer of [
+    "Name is Ana Cruz",
+    "22",
+    "pasig",
+    "Not working",
+    "BSIT",
+    "Skip for now",
+    "Skip for now",
+  ])
+    step = respond(step.state, answer);
+  assert.equal(step.state.stage, "review");
+  assert.equal(step.state.draft?.residence, "Pasig");
+  const saved = respond(step.state, "Yes, save it");
+  const existing = {
+    ...saved.candidate!,
+    notes: "private note",
+    exam: "Passed" as const,
+  };
+  const review = respond(saved.state, "Review my details", existing);
+  assert.doesNotMatch(review.reply!.text, /private note/);
+  const result = respond(review.state, "Yes", existing);
+  assert.equal(result.candidate?.notes, "private note");
+  assert.equal(result.candidate?.exam, "Passed");
+  const restart = respond(saved.state, "Start over", existing);
+  const fresh = respond(restart.state, "Yes, that’s okay", existing);
+  assert.equal(fresh.state.asked, "firstName");
+  assert.deepEqual(fresh.state.draft, {});
+  assert.equal(fresh.candidate, undefined);
 });
 test("Send API uses quick replies", async (t) => {
   t.mock.method(

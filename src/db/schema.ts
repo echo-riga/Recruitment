@@ -9,6 +9,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { Activity } from "@/lib/model";
 import type { AutomationSettings } from "@/lib/agency";
+import type { Thread, Reply } from "@/lib/messenger";
 export const candidates = pgTable(
   "candidates",
   {
@@ -56,4 +57,16 @@ export const clients = pgTable(
 export const appSettings = pgTable("app_settings", {
   id: text("id").primaryKey(),
   value: jsonb("value").$type<AutomationSettings>().notNull(),
+});
+export const messengerThreads = pgTable("messenger_threads", {
+  id: text("id").primaryKey(),
+  candidateId: uuid("candidate_id").references(() => candidates.id, {
+    onDelete: "cascade",
+  }),
+  state: jsonb("state").$type<Thread>().notNull(),
+  recent: jsonb("recent").$type<string[]>().notNull(),
+  pending: jsonb("pending").$type<{ mid: string; reply: Reply }>(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });

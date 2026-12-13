@@ -19,7 +19,7 @@ Open http://localhost:3000. With no `DATABASE_URL`, the application runs in clea
 - Dashboard contains only four statistics: total candidates, licensed advisors, in progress, and passed examination.
 - Candidates contains one searchable, paginated table, ordered by name, with 10/25/50 rows per page.
 - Clients contains a separate searchable, paginated contact list: name, email, phone, address, and notes. Add, view, edit, and delete use dialogs. This initial contact schema can be expanded once the agency supplies its client requirements.
-- Settings saves an overall automation preference plus Gmail and Facebook Page preferences. All default to off. These are future integration preferences only: no Gmail/Facebook credentials, message retrieval, or automatic replies are implemented. Turning a switch on does not connect a service or send messages.
+- Settings controls Messenger replies. Both the master switch and Facebook switch default to off. Gmail is a saved preference only.
 - Filters, candidate details, add/edit forms, and delete confirmation all use MUI dialogs. Table rows open the full record. The delete operation persists in both demo and live mode.
 - Birth dates use the MUI X responsive date picker with year/month/day selection and future-date validation. Dropdowns use MUI select menus across candidate forms, filters, and spreadsheet mapping. Dates are stored as calendar dates (`YYYY-MM-DD`).
 - Loading spinners stay inside the active buttons for sign-in, saves, deletions, imports, exports, and filters. Settings saves use a small inline indicator. No loading dialogs are shown. Clients/settings show inline loading states and retry controls on load failure. Requests time out after 30 seconds with a recovery message; pending changes disable their controls to prevent duplicate submissions.
@@ -60,6 +60,15 @@ npm run build
 
 For browser checks, run the app on port 3000, then `npm run test:browser`. The configuration uses installed Microsoft Edge in headless mode. Tests cover the two-page navigation, pagination, filters, candidate add/edit/view/delete dialogs, deletion persistence, imports, exports, API access restrictions, and PC/tablet viewport sizes with readable text and large controls. Drizzle Kit's development-only dependency chain currently reports moderate esbuild advisories, so do not expose its development tooling publicly.
 
+## Messenger test Page
+
+1. Apply the migrations. Set the four server-only Facebook variables in `.env.example` on the deployment. Use Node 22 or newer for native WebSocket support. Redeploy after changing credentials.
+2. In Meta Messenger API Settings, verify the public HTTPS URL ending in `/api/webhooks/facebook` with the same verify token. Subscribe the Page to `messages`, `messaging_postbacks`, and `message_echoes`. Disable overlapping Page auto-replies.
+3. Enable both automation switches. Test only with synthetic applicant details from an app-role account. The settings badge checks that credentials exist, not whether Meta has accepted them.
+4. Send Hi, choose Become an FA, and consent. Try sending “Age: 23, taga Pasig” and then “Name: Ana Cruz, BSIT graduate”. Refresh Candidates to see the saved record. Send Done to finish or Update followed by a correction. Stop, a human handoff, or a manual Page echo pauses responses until Menu.
+
+The webhook checks signatures and the Page ID. Neon transactions serialize updates by Page and sender. Each conversation retains its latest 128 message IDs for deduplication, draft answers until a full name is available, and a link to the candidate. Deleting the candidate removes its thread. Existing manually entered records are never matched by name. Review names, unmatched text in Notes and other inferred fields manually. The app processes new messages only and uses no AI service. Before public use, review the consent text, retention and deletion processes with the agency and complete Meta review.
+
 ## Later integrations
 
-Direct Google Sheets import and automatic synchronization are not implemented. Download Sheets as Excel/CSV for the current import flow. Gmail/Messenger, client CRM, automatic messaging, and automatic hiring decisions are outside this implementation.
+Direct Google Sheets import and automatic synchronization are not implemented. Download Sheets as Excel/CSV for the current import flow. Gmail automation and automatic hiring decisions are outside this implementation.

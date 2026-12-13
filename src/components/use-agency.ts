@@ -13,6 +13,7 @@ export function useAgency(
   signedIn: boolean,
 ) {
   const [clients, setClients] = useState<Client[]>([]),
+    [facebookConfigured, setFacebookConfigured] = useState(false),
     [settings, setSettings] = useState<AutomationSettings>(defaultAutomation),
     [busy, setBusy] = useState(false),
     [busyLabel, setBusyLabel] = useState(""),
@@ -24,6 +25,7 @@ export function useAgency(
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setFacebookConfigured(false);
     setLoadFailed(false);
     setError("");
     if (mode === "loading" || (mode === "live" && !signedIn)) {
@@ -56,9 +58,11 @@ export function useAgency(
           const data = await requestJson<{
             clients: Client[];
             settings: AutomationSettings;
+            facebookConfigured?: boolean;
           }>("/api/agency", { cache: "no-store" });
           if (!cancelled) {
             setClients(data.clients);
+            setFacebookConfigured(data.facebookConfigured === true);
             setSettings(automationSchema.parse(data.settings));
           }
         }
@@ -137,6 +141,7 @@ export function useAgency(
       setNotice("Settings saved.");
     }, "Saving settings…");
   return {
+    facebookConfigured,
     clients,
     settings,
     busy,

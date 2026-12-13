@@ -53,9 +53,9 @@ export default function SettingsPage({
           )}
         </Box>
         <Alert severity="info" sx={{ mb: 3 }}>
-          Gmail and Facebook Page are not connected yet. These switches save
-          your preferences for future integrations. No messages are being read
-          or sent.
+          {data.facebookConfigured
+            ? "After you subscribe the Page in Meta, turn on both Allow automations and Facebook Page automation to reply to Messenger inquiries and save candidate answers. Gmail is not connected."
+            : "Messenger setup is incomplete. These switches only save preferences until the integration is configured. Gmail is not connected."}
         </Alert>
         {data.error && (
           <Alert severity="error" sx={{ mb: 2 }}>
@@ -132,7 +132,11 @@ export default function SettingsPage({
                   </Typography>
                   <Chip
                     variant="outlined"
-                    label="Not connected"
+                    label={
+                      channel.key === "facebook" && data.facebookConfigured
+                        ? "Credentials configured"
+                        : "Not connected"
+                    }
                     sx={{ mt: 1 }}
                   />
                 </Box>

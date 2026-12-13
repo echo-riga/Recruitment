@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { authenticated } from "@/lib/auth";
+import { configured } from "@/lib/facebook";
 import { getDb } from "@/db";
 import { clients, appSettings } from "@/db/schema";
 import {
@@ -19,7 +20,11 @@ export async function GET() {
       db.select().from(appSettings).where(eq(appSettings.id, "automation")),
     ]);
     return NextResponse.json(
-      { clients: records, settings: settings[0]?.value ?? defaultAutomation },
+      {
+        clients: records,
+        settings: settings[0]?.value ?? defaultAutomation,
+        facebookConfigured: configured(),
+      },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch {

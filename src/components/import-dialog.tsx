@@ -224,7 +224,7 @@ export default function ImportDialog({
                   {sheet.rows.slice(0, 3).map((r, i) => (
                     <TableRow key={i}>
                       {sheet.headers.map((_, j) => (
-                        <TableCell key={j}>{r[j] || "—"}</TableCell>
+                        <TableCell key={j}>{r[j] || "--"}</TableCell>
                       ))}
                     </TableRow>
                   ))}

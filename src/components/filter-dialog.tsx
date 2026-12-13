@@ -156,7 +156,7 @@ export default function FilterDialog({
                       ]
                 ).map((v) => (
                   <MenuItem key={v} value={v}>
-                    {v === "Unknown" ? "Not recorded" : v}
+                    {v === "Unknown" ? "--" : v}
                   </MenuItem>
                 ))}
               </TextField>

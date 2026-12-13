@@ -25,6 +25,7 @@ const options = ["Become an FA", "General inquiry", "Talk to an advisor"];
 const menu: Reply = { text: "Hi! 👋 How can we help you today?", options };
 const names: Record<Field, string> = {
   firstName: "Name",
+  birthDate: "Birth date",
   age: "Age",
   residence: "Home city",
   employment: "Work location",
@@ -33,19 +34,27 @@ const names: Record<Field, string> = {
   email: "Email",
 };
 const consent: Reply = {
-  text: "We’d love to hear from you! May our team save your contact details, age, education and answers to review your application and follow up?",
+  text: "May our team save your contact details, birth date, age and education to review your application and follow up?",
   options: ["Yes, that’s okay", "No thanks"],
 };
 function review(thread: Thread): Result {
   const d = thread.draft ?? {};
-  const lines = keys
-    .filter((k) => d[k])
-    .map(
-      (k) =>
-        names[k] +
-        ": " +
-        (k === "firstName" ? d.firstName + " " + d.lastName : d[k]),
-    );
+  const values = {
+    ...d,
+    firstName: [d.firstName, d.lastName].filter(Boolean).join(" "),
+    birthDate: d.birthDate
+      ? new Date(d.birthDate + "T00:00:00Z").toLocaleDateString("en-US", {
+          month: "long",
+          day: "numeric",
+          year: "numeric",
+          timeZone: "UTC",
+        })
+      : "",
+    age: getAge({ birthDate: d.birthDate ?? "", age: d.age ?? null }),
+  };
+  const lines = keys.map(
+    (k) => names[k] + ": " + (values[k] === "" ? "--" : (values[k] ?? "--")),
+  );
   if (d.notes) lines.push("Other details: " + d.notes.slice(0, 300));
   return {
     state: { ...thread, stage: "review", asked: undefined, reviewing: true },
@@ -76,6 +85,7 @@ function publicFields(c: Candidate): Details {
   return {
     firstName: c.firstName,
     lastName: c.lastName,
+    birthDate: c.birthDate,
     age: getAge(c),
     email: c.email,
     phone: c.phone,
@@ -86,14 +96,13 @@ function publicFields(c: Candidate): Details {
 }
 function save(thread: Thread, existing?: Candidate): Result {
   const d = thread.draft!;
+  const birthDate = d.birthDate || existing?.birthDate || "";
   const candidate = candidateSchema.parse({
     id: crypto.randomUUID(),
     firstName: "",
     lastName: "",
     email: "",
     phone: "",
-    birthDate: "",
-    age: null,
     degree: "",
     residence: "",
     employment: "",
@@ -102,10 +111,11 @@ function save(thread: Thread, existing?: Candidate): Result {
     status: "In Progress",
     ...existing,
     ...d,
+    birthDate,
+    age: birthDate ? null : (d.age ?? existing?.age ?? null),
     notes: [existing?.notes, d.notes].filter(Boolean).join("\n").slice(0, 5000),
     updatedAt: new Date().toISOString(),
   });
-  if (existing?.birthDate) candidate.age = existing.age;
   return {
     candidate,
     state: { stage: "complete", consentAt: thread.consentAt },
@@ -223,7 +233,9 @@ export function respond(
       reply: {
         text: "Which detail would you like to change?",
         options: [
-          ...keys.map((k) => names[k]),
+          ...keys
+            .filter((k) => k !== "age" || !base.birthDate)
+            .map((k) => names[k]),
           ...(base.notes ? ["Remove extra notes"] : []),
         ],
       },
@@ -256,13 +268,14 @@ export function respond(
     if (thread.reviewing) return review(thread);
     return ask({ ...thread, skipped: [...(thread.skipped ?? []), expected] });
   }
-  const { details, clarify } = extract(
+  const { details, clarify, invalidDate } = extract(
     text,
     base,
     expected,
     !!thread.reviewing || thread.asked === "age",
   );
   const next: Thread = { ...thread, draft: details };
+  if (invalidDate) return ask(next, "birthDate", "Could you check that date? ");
   if (clarify)
     return ask(next, "age", "I want to make sure I got that right. ");
   if (thread.reviewing && details.firstName && details.lastName)

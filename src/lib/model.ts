@@ -1,4 +1,11 @@
 import { z } from "zod";
+// Use the agency's calendar day on both Vercel and the applicant's device.
+const manilaDate = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Manila",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 export const candidateSchema = z.object({
   id: z.string().uuid(),
   firstName: z.string().trim().min(1).max(100),
@@ -13,7 +20,7 @@ export const candidateSchema = z.object({
         (/^\d{4}-\d{2}-\d{2}$/.test(v) &&
           !isNaN(Date.parse(v)) &&
           new Date(v).toISOString().slice(0, 10) === v &&
-          v <= new Date().toISOString().slice(0, 10)),
+          v <= manilaDate.format(new Date())),
       "Invalid birth date",
     ),
   age: z.number().int().min(18).max(100).nullable(),
@@ -101,17 +108,14 @@ export const labels: Record<string, string> = {
   minAge: "Minimum age",
   maxAge: "Maximum age",
 };
-export function getAge(c: Candidate) {
+export function getAge(
+  c: Pick<Candidate, "age" | "birthDate">,
+  now = new Date(),
+) {
   if (!c.birthDate) return c.age;
-  const today = new Date();
-  const birth = new Date(c.birthDate + "T00:00:00");
-  let age = today.getFullYear() - birth.getFullYear();
-  if (
-    today.getMonth() < birth.getMonth() ||
-    (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())
-  )
-    age--;
-  return age;
+  const today = manilaDate.format(now);
+  const years = Number(today.slice(0, 4)) - Number(c.birthDate.slice(0, 4));
+  return years - Number(today.slice(5) < c.birthDate.slice(5));
 }
 export function filterCandidates(rows: Candidate[], f: Filters) {
   return rows.filter((c) => {

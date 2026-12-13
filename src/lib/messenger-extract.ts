@@ -1,9 +1,10 @@
-import { candidateSchema, type Candidate } from "./model";
+import { candidateSchema, getAge, type Candidate } from "./model";
 export type Details = Partial<
   Pick<
     Candidate,
     | "firstName"
     | "lastName"
+    | "birthDate"
     | "age"
     | "degree"
     | "email"
@@ -15,6 +16,8 @@ export type Details = Partial<
 >;
 export const questions = {
   firstName: "What’s your full name?",
+  birthDate:
+    "When were you born? For example, February 1, 2005 or 02/01/2005 (month/day/year).",
   age: "How old are you?",
   residence: "Which city or town do you live in?",
   employment: "Where do you work? Just the city or area is fine.",
@@ -27,7 +30,9 @@ export const keys = Object.keys(questions) as Field[];
 export function missing(d: Details, skipped: Field[] = []) {
   return keys.find(
     (k) =>
-      !skipped.includes(k) && (!d[k] || (k === "firstName" && !d.lastName)),
+      !skipped.includes(k) &&
+      !(k === "age" && d.birthDate) &&
+      (!d[k] || (k === "firstName" && !d.lastName)),
   );
 }
 function clean(s: string) {
@@ -60,6 +65,43 @@ const workLabel =
 const agePattern =
   /\b(?:(?:my )?age(?: ko)?(?: is| ay)?[\s:=.-]*|i am |i['’]m )(\d{1,3})\b(?!\s*(?:years? of|months?))(?:\s*(?:years? old|yrs? old|y\/o|yo)\b)?|\b(\d{1,3})\s*(?:years? old|yrs? old|y\/o|yo|age|na po ako|na ako|pala ako|anyos|taong gulang)\b/gi;
 
+const months =
+  "january february march april may june july august september october november december".split(
+    " ",
+  );
+// Read full dates before splitting on commas or looking for phone numbers.
+const datePattern =
+  /\b(?:(?:my )?(?:date of birth|birth\s*date|birthday|bday|dob|i was born|born)(?: ko)?(?: is| on| ay)?[\s:=-]+)?(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4}|[a-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}\s+[a-z]{3,9}\.?,?\s+\d{4})\b/gi;
+function birthDate(value: string) {
+  const parts = value
+    .toLowerCase()
+    .replace(/[.,]/g, "")
+    .replace(/(\d)(st|nd|rd|th)\b/, "$1")
+    .split(/[\s/-]+/);
+  const named = parts.findIndex((p) => /^[a-z]/.test(p));
+  let [month, day, year] = parts.map(Number);
+  if (named >= 0) {
+    month =
+      months.findIndex(
+        (m) =>
+          m === parts[named] ||
+          m.slice(0, 3) === parts[named] ||
+          (m === "september" && parts[named] === "sept"),
+      ) + 1;
+    if (!month) return;
+    day = Number(parts[1 - named]);
+  } else if (parts[0].length === 4) {
+    [year, month, day] = parts.map(Number);
+  } else if (month > 12 && day <= 12) {
+    [month, day] = [day, month];
+  }
+  const iso = [
+    year,
+    String(month).padStart(2, "0"),
+    String(day).padStart(2, "0"),
+  ].join("-");
+  return candidateSchema.shape.birthDate.safeParse(iso).success ? iso : "";
+}
 export function extract(
   text: string,
   current: Details,
@@ -73,6 +115,24 @@ export function extract(
   const ages = new Set<number>();
   const notes: string[] = [];
   let clarify = false;
+  let invalidDate = false;
+  const dates = new Set<string>();
+  text = text.replace(datePattern, (match, value: string) => {
+    const iso = birthDate(value);
+    if (iso === undefined) return match;
+    if (!iso) invalidDate = true;
+    else dates.add(iso);
+    return "\n";
+  });
+  if (dates.size > 1) invalidDate = true;
+  if (!invalidDate && dates.size === 1) d.birthDate = [...dates][0];
+  if (
+    expected === "birthDate" &&
+    /^\s*(?:\d{1,4}[-/]){1,2}\d{1,4}\s*$/.test(text)
+  ) {
+    invalidDate = true;
+    text = "";
+  }
   const parts = text
     .replace(/^(?:correction|update|actually)[: ]+/i, "")
     .split(
@@ -220,7 +280,9 @@ export function extract(
       notes.push(part);
   }
   const [age] = ages;
-  if (ages.size) {
+  if (d.birthDate) {
+    d.age = getAge({ birthDate: d.birthDate, age: null });
+  } else if (ages.size) {
     if (
       ages.size !== 1 ||
       age < 18 ||
@@ -234,5 +296,5 @@ export function extract(
     d.notes = [...new Set([...(d.notes?.split("\n") ?? []), ...notes])]
       .join("\n")
       .slice(0, 5000);
-  return { details: d, clarify };
+  return { details: d, clarify, invalidDate };
 }

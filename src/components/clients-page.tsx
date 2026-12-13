@@ -195,8 +195,8 @@ export default function ClientsPage({ data }: { data: Agency }) {
                   }}
                 >
                   <TableCell sx={{ fontWeight: 600 }}>{c.name}</TableCell>
-                  <TableCell>{c.email || "Not recorded"}</TableCell>
-                  <TableCell>{c.phone || "Not recorded"}</TableCell>
+                  <TableCell>{c.email || "--"}</TableCell>
+                  <TableCell>{c.phone || "--"}</TableCell>
                 </TableRow>
               ))}
               {!rows.length && (
@@ -345,7 +345,7 @@ function ClientDialog({
                         overflowWrap: "anywhere",
                       }}
                     >
-                      {client[field] || "Not recorded"}
+                      {client[field] || "--"}
                     </Typography>
                   </Box>
                 );

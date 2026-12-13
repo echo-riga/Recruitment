@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { extract, respond } from "../src/lib/messenger";
+import { getAge } from "../src/lib/model";
 import { events, send, signed } from "../src/lib/facebook";
 import { GET, POST } from "../src/app/api/webhooks/facebook/route";
 
@@ -94,11 +95,13 @@ test("partial details stay in a draft, then update one candidate", () => {
   assert.equal(first.state.draft?.residence, "Pasig");
   assert.equal(first.state.draft?.degree, "BSIT");
   assert.doesNotMatch(first.reply!.text, /residence|degree/);
-  const summary = respond(
+  const rest = respond(
     first.state,
     "09123456789, juan@example.com. Sa Makati ako nagwowork. Available lang ako weekends.",
     first.candidate,
   );
+  assert.equal(rest.state.asked, "birthDate");
+  const summary = respond(rest.state, "Skip for now");
   assert.equal(summary.state.stage, "review");
   assert.equal(summary.candidate, undefined);
   const more = respond(summary.state, "Yes, save it");
@@ -140,9 +143,11 @@ test("natural sentences and reversed labels from the Page conversation", () => {
   const first = respond(consent.state, "Yes, that’s okay");
   assert.equal(first.state.asked, "firstName");
   const name = respond(first.state, "John Doe is my name\nAge is 21");
-  assert.equal(name.state.asked, "residence");
+  assert.equal(name.state.asked, "birthDate");
+  const skip = respond(name.state, "Skip for now");
+  assert.equal(skip.state.asked, "residence");
   const contact = respond(
-    name.state,
+    skip.state,
     "demo@example.org\nBSIT degree\nPasig city\nOrtigas Pasig work location",
   );
   assert.equal(contact.state.asked, "phone");
@@ -175,6 +180,7 @@ test("one short answer at a time, optional skips and private staff notes", () =>
   let step = respond({ stage: "consent" }, "Opo");
   for (const answer of [
     "Name is Ana Cruz",
+    "Skip for now",
     "22",
     "pasig",
     "Not working",
@@ -201,6 +207,62 @@ test("one short answer at a time, optional skips and private staff notes", () =>
   assert.equal(fresh.state.asked, "firstName");
   assert.deepEqual(fresh.state.draft, {});
   assert.equal(fresh.candidate, undefined);
+});
+test("birth date replaces the age question, can be corrected and stays current in Manila", () => {
+  const start = respond({ stage: "intake" }, "Ana Cruz");
+  assert.equal(start.state.asked, "birthDate");
+  for (const value of [
+    "February 1, 2005",
+    "Feb 1st 2005",
+    "02/01/2005",
+    "2005-02-01",
+    "Birthday ko ay 1 Feb 2005",
+  ]) {
+    const step = respond(start.state, value);
+    assert.equal(step.state.draft?.birthDate, "2005-02-01", value);
+    assert.equal(step.state.asked, "residence");
+    assert.equal(step.state.draft?.notes, undefined);
+  }
+  const multi = respond(
+    { stage: "intake" },
+    "Ana Cruz, age 39, born February 1, 2005, taga Pasig",
+  );
+  assert.equal(multi.state.asked, "employment");
+  const review = respond(multi.state, "Review my details");
+  assert.match(review.reply!.text, /Birth date: February 1, 2005/);
+  assert.ok(
+    review.reply!.text.includes(
+      "Age: " + getAge({ birthDate: "2005-02-01", age: null }),
+    ),
+  );
+  const saved = respond(review.state, "Yes, save it").candidate!;
+  assert.equal(saved.birthDate, "2005-02-01");
+  assert.equal(getAge(saved, new Date("2026-01-31T15:59:59Z")), 20);
+  assert.equal(getAge(saved, new Date("2026-01-31T16:00:00Z")), 21);
+  const edit = respond(review.state, "Change something");
+  assert.ok(!edit.reply?.options?.includes("Age"));
+  const change = respond(edit.state, "Birth date");
+  const changed = respond(change.state, "2004-02-29");
+  assert.equal(changed.state.draft?.birthDate, "2004-02-29");
+  assert.equal(
+    changed.state.draft?.age,
+    getAge({ birthDate: "2004-02-29", age: null }),
+  );
+});
+test("invalid and future birth dates are rechecked without adding notes", () => {
+  const start = respond({ stage: "intake" }, "Ana Cruz");
+  for (const value of [
+    "02/29/2005",
+    "February 31, 2005",
+    "2099-12-01",
+    "01/02/03",
+  ]) {
+    const step = respond(start.state, value);
+    assert.equal(step.state.asked, "birthDate");
+    assert.match(step.reply!.text, /check that date/);
+    assert.equal(step.state.draft?.notes, undefined);
+    assert.ok(!step.state.draft?.birthDate);
+  }
 });
 test("Send API uses quick replies", async (t) => {
   t.mock.method(

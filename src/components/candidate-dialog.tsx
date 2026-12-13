@@ -219,13 +219,13 @@ export default function CandidateDialog({
                         f === "age"
                           ? draft.birthDate
                             ? "Calculated from birth date."
-                            : "Enter age if birth date is not recorded."
+                            : "Enter age if the birth date is unknown."
                           : undefined
                       }
                     >
                       {options?.map((v) => (
                         <MenuItem key={v} value={v}>
-                          {v === "Unknown" ? "Not recorded" : v}
+                          {v === "Unknown" ? "--" : v}
                         </MenuItem>
                       ))}
                     </TextField>
@@ -256,10 +256,10 @@ export default function CandidateDialog({
                           }}
                         >
                           {f === "age"
-                            ? (getAge(candidate) ?? "Not recorded")
+                            ? (getAge(candidate) ?? "--")
                             : candidate[f] === "Unknown"
-                              ? "Not recorded"
-                              : candidate[f] || "Not recorded"}
+                              ? "--"
+                              : candidate[f] || "--"}
                         </Typography>
                       </Box>
                     ))}

@@ -174,6 +174,8 @@ test("add and delete use dialogs; deleting the last record persists", async ({
   await page.getByRole("button", { name: "Save candidate" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("row").filter({ hasText: "Test Advisor" }).click();
+  await expect(page.getByRole("dialog")).toContainText("--");
+  await expect(page.getByRole("dialog")).not.toContainText("Not recorded");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("button", { name: "Keep candidate" }).click();
   await expect(

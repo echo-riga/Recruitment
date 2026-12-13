@@ -563,7 +563,7 @@ export default function Workspace() {
                       <Chip
                         key={key}
                         variant="outlined"
-                        label={`${labels[key]}: ${value === "Unknown" ? "Not recorded" : value}`}
+                        label={`${labels[key]}: ${value === "Unknown" ? "--" : value}`}
                         onDelete={() => {
                           setFilters({ ...filters, [key]: "" });
                           setPageIndex(0);
@@ -645,13 +645,13 @@ export default function Workspace() {
                         <TableCell sx={{ fontWeight: 600 }}>
                           {c.firstName} {c.lastName}
                         </TableCell>
-                        <TableCell>{getAge(c) ?? "—"}</TableCell>
-                        <TableCell>{c.residence || "Not recorded"}</TableCell>
+                        <TableCell>{getAge(c) ?? "--"}</TableCell>
+                        <TableCell>{c.residence || "--"}</TableCell>
                         <TableCell>
-                          {c.exam === "Unknown" ? "Not recorded" : c.exam}
+                          {c.exam === "Unknown" ? "--" : c.exam}
                         </TableCell>
                         <TableCell>
-                          {c.status === "Unknown" ? "Not recorded" : c.status}
+                          {c.status === "Unknown" ? "--" : c.status}
                         </TableCell>
                       </TableRow>
                     ))}

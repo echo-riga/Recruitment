@@ -39,7 +39,7 @@ const names: Record<Field, string> = {
   email: "Email",
 };
 const consent: Reply = {
-  text: "May our team use Groq AI to process your messages and save your contact details, birth date, age and education to review your application and follow up?",
+  text: "To make applying easier, you're chatting with our RDFS chatbot. We'll ask for details such as your contact information, birth date, age and education so an advisor can review them and follow up with you. May we save your details for your application?",
   options: ["Yes, that’s okay", "No thanks"],
 };
 function review(thread: Thread): Result {
@@ -195,10 +195,7 @@ export function respond(
     )
       return {
         state: thread,
-        reply: {
-          ...consent,
-          text: "Before we start, may our team use Groq AI to process your messages and save your answers for your application?",
-        },
+        reply: consent,
       };
     const start: Thread = {
       stage: "intake",

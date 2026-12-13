@@ -18,7 +18,7 @@ Open http://localhost:3000. With no `DATABASE_URL`, the application runs in clea
 - A fixed floating menu in the top-left switches between Dashboard, Candidates, Clients, and Settings.
 - Dashboard contains only four statistics: total candidates, licensed advisors, in progress, and passed examination.
 - Candidates contains one searchable, paginated table, ordered by name, with 10/25/50 rows per page.
-- Clients contains a separate searchable, filterable, paginated contact list: name, email, phone, address, and notes. Filters can match all or any selected fields. Add, view, edit, and delete use dialogs. This initial contact schema can be expanded once the agency supplies its client requirements.
+- Clients contains a separate searchable, filterable, paginated contact list: name, email, phone, address, and notes. Filters can match all or any selected fields. Add, view, edit, and delete use dialogs. More actions provides Excel/CSV import with mapping and review, plus export of all matching clients. Possible duplicates and invalid rows are skipped, and updates require a matching name and email or phone. This initial contact schema can be expanded once the agency supplies its client requirements.
 - Settings controls Messenger replies. Both the master switch and Facebook switch default to off. Gmail is a saved preference only.
 - Filters, candidate details, add/edit forms, and delete confirmation all use MUI dialogs. Table rows open the full record. The delete operation persists in both demo and live mode.
 - Birth dates use the MUI X responsive date picker with year/month/day selection and future-date validation. Dropdowns use MUI select menus across candidate forms, filters, and spreadsheet mapping. Dates are stored as calendar dates (`YYYY-MM-DD`).

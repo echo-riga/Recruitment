@@ -1,6 +1,6 @@
 "use client";
 import { EmptyTableRow } from "./empty-table-row";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent, type MouseEvent } from "react";
 import {
   Alert,
   Box,
@@ -13,6 +13,8 @@ import {
   IconButton,
   InputAdornment,
   MenuItem,
+  Menu,
+  ListItemIcon,
   Paper,
   Table,
   TableBody,
@@ -24,18 +26,22 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { Filter, Plus, Search, X } from "lucide-react";
-import { clientSchema, type Client } from "@/lib/agency";
+import {
+  Download,
+  Filter,
+  MoreVertical,
+  Plus,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
+import { clientFields, clientSchema, type Client } from "@/lib/agency";
+import { exportClients } from "@/lib/spreadsheets";
+import { paintLoadingState } from "@/lib/request";
 import { useAgency } from "./use-agency";
 import { LoadingState } from "./loading-feedback";
+import ClientImportDialog from "./client-import-dialog";
 type Agency = ReturnType<typeof useAgency>;
-const clientFields = {
-  name: "Name",
-  email: "Email",
-  phone: "Phone",
-  address: "Address",
-  notes: "Notes",
-} as const;
 type ClientField = keyof typeof clientFields;
 type ClientFilters = Record<ClientField, string> & { mode: "AND" | "OR" };
 const emptyClientFilters: ClientFilters = {
@@ -63,6 +69,8 @@ export default function ClientsPage({ data }: { data: Agency }) {
   const [search, setSearch] = useState(""),
     [filters, setFilters] = useState<ClientFilters>({ ...emptyClientFilters }),
     [filterOpen, setFilterOpen] = useState(false),
+    [importOpen, setImportOpen] = useState(false),
+    [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null),
     [page, setPage] = useState(0),
     [size, setSize] = useState(10),
     [selected, setSelected] = useState<{
@@ -176,6 +184,17 @@ export default function ClientsPage({ data }: { data: Agency }) {
               Filters{activeFilters.length ? ` (${activeFilters.length})` : ""}
             </Button>
             {addButton}
+            <IconButton
+              aria-label="More actions"
+              aria-haspopup="menu"
+              aria-expanded={!!moreAnchor}
+              loading={data.busy && data.busyLabel.includes("export")}
+              onClick={(e: MouseEvent<HTMLElement>) =>
+                setMoreAnchor(e.currentTarget)
+              }
+            >
+              <MoreVertical size={24} />
+            </IconButton>
           </Box>
           <Box
             sx={{
@@ -310,6 +329,54 @@ export default function ClientsPage({ data }: { data: Agency }) {
           }}
         />
       </Paper>
+      <Menu
+        anchorEl={moreAnchor}
+        open={!!moreAnchor}
+        onClose={() => setMoreAnchor(null)}
+      >
+        <MenuItem
+          onClick={() => {
+            setMoreAnchor(null);
+            data.setError("");
+            setImportOpen(true);
+          }}
+        >
+          <ListItemIcon>
+            <Upload size={21} />
+          </ListItemIcon>
+          Import spreadsheet
+        </MenuItem>
+        {(["xlsx", "csv"] as const).map((format) => (
+          <MenuItem
+            key={format}
+            disabled={data.busy}
+            onClick={() => {
+              setMoreAnchor(null);
+              void data.run(
+                async () => {
+                  await paintLoadingState();
+                  await exportClients(rows, format);
+                  data.setNotice(`${rows.length} clients exported.`);
+                },
+                `Preparing ${format === "xlsx" ? "Excel" : "CSV"} export…`,
+              );
+            }}
+          >
+            <ListItemIcon>
+              <Download size={21} />
+            </ListItemIcon>
+            Export {format === "xlsx" ? "Excel" : "CSV"}
+          </MenuItem>
+        ))}
+      </Menu>
+      {importOpen && (
+        <ClientImportDialog
+          data={data}
+          onClose={() => {
+            if (!data.busy) setImportOpen(false);
+          }}
+        />
+      )}
       {filterOpen && (
         <ClientFilterDialog
           filters={filters}

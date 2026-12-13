@@ -9,6 +9,7 @@ import {
   clientSchema,
   automationSchema,
   defaultAutomation,
+  reviewClientImport,
 } from "@/lib/agency";
 export async function GET() {
   if (!(await authenticated()))
@@ -41,6 +42,10 @@ const input = z.discriminatedUnion("type", [
   z.object({ type: z.literal("save-client"), client: clientSchema }),
   z.object({ type: z.literal("delete-client"), id: z.string().uuid() }),
   z.object({ type: z.literal("settings"), settings: automationSchema }),
+  z.object({
+    type: z.literal("import-clients"),
+    rows: z.array(z.record(z.string(), z.string().max(5000))).max(2000),
+  }),
 ]);
 export async function POST(req: NextRequest) {
   if (!(await authenticated()))
@@ -50,6 +55,32 @@ export async function POST(req: NextRequest) {
   try {
     const body = input.parse(await req.json());
     const db = getDb();
+    if (body.type === "import-clients") {
+      const existing = await db.select().from(clients);
+      const review = reviewClientImport(body.rows, existing);
+      const records = [
+        ...new Map(
+          review
+            .filter((p) => p.action === "Add" || p.action === "Update")
+            .map((p) => [p.client!.id, p.client!]),
+        ).values(),
+      ];
+      const queries = records.map((client) =>
+        db
+          .insert(clients)
+          .values(client)
+          .onConflictDoUpdate({ target: clients.id, set: client }),
+      );
+      if (queries.length) await db.batch([queries[0], ...queries.slice(1)]);
+      return NextResponse.json({
+        clients: await db.select().from(clients),
+        added: review.filter((p) => p.action === "Add").length,
+        updated: review.filter((p) => p.action === "Update").length,
+        skipped: review.filter(
+          (p) => p.action !== "Add" && p.action !== "Update",
+        ).length,
+      });
+    }
     if (body.type === "save-client") {
       const client = { ...body.client, updatedAt: new Date().toISOString() };
       await db

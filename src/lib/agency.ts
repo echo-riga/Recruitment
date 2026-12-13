@@ -9,6 +9,103 @@ export const clientSchema = z.object({
   updatedAt: z.string().datetime(),
 });
 export type Client = z.infer<typeof clientSchema>;
+export const clientFields = {
+  name: "Name",
+  email: "Email",
+  phone: "Phone",
+  address: "Address",
+  notes: "Notes",
+} as const;
+export const clientFieldKeys = Object.keys(
+  clientFields,
+) as (keyof typeof clientFields)[];
+
+export function reviewClientImport(
+  rows: Record<string, string>[],
+  existing: Client[],
+) {
+  const seen = [...existing];
+  return rows.map((row, index) => {
+    const parsed = clientSchema.safeParse({
+      id: crypto.randomUUID(),
+      name: row.name ?? "",
+      email: row.email ?? "",
+      phone: row.phone ?? "",
+      address: row.address ?? "",
+      notes: row.notes ?? "",
+      updatedAt: new Date().toISOString(),
+    });
+    if (!parsed.success)
+      return {
+        row: index + 2,
+        client: null,
+        action: "Invalid" as const,
+        details: parsed.error.issues
+          .map((issue) => `${String(issue.path[0])}: ${issue.message}`)
+          .join("; "),
+      };
+    const client = parsed.data;
+    const phone = client.phone.replace(/\D/g, "");
+    const matches = seen.filter(
+      (c) =>
+        c.name.toLowerCase() === client.name.toLowerCase() ||
+        (!!client.email &&
+          c.email.toLowerCase() === client.email.toLowerCase()) ||
+        (phone.length >= 7 && c.phone.replace(/\D/g, "") === phone),
+    );
+    if (matches.length > 1)
+      return {
+        row: index + 2,
+        client,
+        action: "Review" as const,
+        details: "Multiple possible matches; skipped.",
+      };
+    const match = matches[0];
+    if (match) {
+      const sameName = match.name.toLowerCase() === client.name.toLowerCase();
+      const strong =
+        (!!client.email &&
+          match.email.toLowerCase() === client.email.toLowerCase()) ||
+        (phone.length >= 7 && match.phone.replace(/\D/g, "") === phone);
+      if (!sameName || !strong)
+        return {
+          row: index + 2,
+          client,
+          action: "Review" as const,
+          details: "Possible duplicate or conflicting identity; skipped.",
+        };
+      const merged = {
+        ...match,
+        ...Object.fromEntries(
+          clientFieldKeys
+            .filter((key) => client[key] !== "")
+            .map((key) => [key, client[key]]),
+        ),
+        updatedAt: client.updatedAt,
+      };
+      const changes = clientFieldKeys
+        .filter((key) => merged[key] !== match[key])
+        .map(
+          (key) =>
+            `${clientFields[key]}: ${match[key] || "--"} → ${merged[key] || "--"}`,
+        );
+      seen[seen.findIndex((c) => c.id === match.id)] = merged;
+      return {
+        row: index + 2,
+        client: merged,
+        action: changes.length ? ("Update" as const) : ("Skip" as const),
+        details: changes.join("; ") || "No changes",
+      };
+    }
+    seen.push(client);
+    return {
+      row: index + 2,
+      client,
+      action: "Add" as const,
+      details: "New client",
+    };
+  });
+}
 export const automationSchema = z.object({
   enabled: z.boolean(),
   gmail: z.boolean(),

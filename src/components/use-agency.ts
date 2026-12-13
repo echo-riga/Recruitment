@@ -4,6 +4,7 @@ import {
   clientSchema,
   automationSchema,
   defaultAutomation,
+  reviewClientImport,
   type Client,
   type AutomationSettings,
 } from "@/lib/agency";
@@ -135,6 +136,38 @@ export function useAgency(
       );
       setNotice("Client deleted.");
     }, "Deleting client…");
+  const importClients = async (rows: Record<string, string>[]) =>
+    run(async () => {
+      if (mode === "live") {
+        const result = await requestJson<{
+          clients: Client[];
+          added: number;
+          updated: number;
+          skipped: number;
+        }>("/api/agency", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "import-clients", rows }),
+        });
+        setClients(clientSchema.array().parse(result.clients));
+        setNotice(
+          `Import complete: ${result.added} added, ${result.updated} updated, ${result.skipped} skipped.`,
+        );
+      } else {
+        const review = reviewClientImport(rows, clients);
+        const next = new Map(clients.map((client) => [client.id, client]));
+        for (const item of review)
+          if (
+            (item.action === "Add" || item.action === "Update") &&
+            item.client
+          )
+            next.set(item.client.id, item.client);
+        await persist({}, [...next.values()], settings);
+        setNotice(
+          `Import complete: ${review.filter((p) => p.action === "Add").length} added, ${review.filter((p) => p.action === "Update").length} updated, ${review.filter((p) => p.action !== "Add" && p.action !== "Update").length} skipped.`,
+        );
+      }
+    }, "Importing clients…");
   const saveSettings = async (next: AutomationSettings) =>
     run(async () => {
       await persist({ type: "settings", settings: next }, clients, next);
@@ -155,6 +188,8 @@ export function useAgency(
     setNotice,
     save,
     remove,
+    run,
+    importClients,
     saveSettings,
   };
 }

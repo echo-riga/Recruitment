@@ -5,12 +5,14 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   IconButton,
   InputAdornment,
+  MenuItem,
   Paper,
   Table,
   TableBody,
@@ -22,7 +24,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { Plus, Search, X } from "lucide-react";
+import { Filter, Plus, Search, X } from "lucide-react";
 import { clientSchema, type Client } from "@/lib/agency";
 import { useAgency } from "./use-agency";
 import { LoadingState } from "./loading-feedback";
@@ -34,8 +36,33 @@ const clientFields = {
   address: "Address",
   notes: "Notes",
 } as const;
+type ClientField = keyof typeof clientFields;
+type ClientFilters = Record<ClientField, string> & { mode: "AND" | "OR" };
+const emptyClientFilters: ClientFilters = {
+  name: "",
+  email: "",
+  phone: "",
+  address: "",
+  notes: "",
+  mode: "AND",
+};
+const fields = Object.keys(clientFields) as ClientField[];
+function filterClients(clients: Client[], filters: ClientFilters) {
+  const active = fields.filter((field) => filters[field].trim());
+  return clients.filter((client) => {
+    const matches = active.map((field) =>
+      client[field].toLowerCase().includes(filters[field].trim().toLowerCase()),
+    );
+    return (
+      !matches.length ||
+      (filters.mode === "AND" ? matches.every(Boolean) : matches.some(Boolean))
+    );
+  });
+}
 export default function ClientsPage({ data }: { data: Agency }) {
   const [search, setSearch] = useState(""),
+    [filters, setFilters] = useState<ClientFilters>({ ...emptyClientFilters }),
+    [filterOpen, setFilterOpen] = useState(false),
     [page, setPage] = useState(0),
     [size, setSize] = useState(10),
     [selected, setSelected] = useState<{
@@ -44,15 +71,16 @@ export default function ClientsPage({ data }: { data: Agency }) {
     } | null>(null);
   const rows = useMemo(
     () =>
-      data.clients
+      filterClients(data.clients, filters)
         .filter((c) =>
           `${c.name} ${c.email} ${c.phone} ${c.address}`
             .toLowerCase()
             .includes(search.trim().toLowerCase()),
         )
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [data.clients, search],
+    [data.clients, filters, search],
   );
+  const activeFilters = fields.filter((field) => filters[field].trim());
   const addButton = (
     <Button
       variant="contained"
@@ -140,11 +168,56 @@ export default function ClientsPage({ data }: { data: Agency }) {
                 },
               }}
             />
+            <Button
+              variant="outlined"
+              startIcon={<Filter size={21} />}
+              onClick={() => setFilterOpen(true)}
+            >
+              Filters{activeFilters.length ? ` (${activeFilters.length})` : ""}
+            </Button>
             {addButton}
           </Box>
-          <Typography color="text.secondary" sx={{ mt: 2 }}>
-            {rows.length} {rows.length === 1 ? "client" : "clients"}
-          </Typography>
+          <Box
+            sx={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 1,
+              mt: 2.5,
+            }}
+          >
+            <Typography color="text.secondary" sx={{ mr: 1 }}>
+              {rows.length} {rows.length === 1 ? "client" : "clients"}
+            </Typography>
+            {activeFilters.length > 0 && (
+              <>
+                <Typography color="text.secondary" sx={{ mr: 1 }}>
+                  {filters.mode === "AND"
+                    ? "Matching all filters"
+                    : "Matching any filter"}
+                </Typography>
+                {activeFilters.map((field) => (
+                  <Chip
+                    key={field}
+                    variant="outlined"
+                    label={`${clientFields[field]}: ${filters[field]}`}
+                    onDelete={() => {
+                      setFilters({ ...filters, [field]: "" });
+                      setPage(0);
+                    }}
+                  />
+                ))}
+                <Button
+                  onClick={() => {
+                    setFilters({ ...emptyClientFilters });
+                    setPage(0);
+                  }}
+                >
+                  Clear filters
+                </Button>
+              </>
+            )}
+          </Box>
           {data.error && !selected && (
             <Alert severity="error" sx={{ mt: 2 }}>
               {data.error}
@@ -204,7 +277,9 @@ export default function ClientsPage({ data }: { data: Agency }) {
                   columns={3}
                   message={
                     data.clients.length
-                      ? "No clients match your search."
+                      ? activeFilters.length
+                        ? "No clients match your search or filters."
+                        : "No clients match your search."
                       : "No clients yet"
                   }
                   action={!data.clients.length && addButton}
@@ -235,6 +310,18 @@ export default function ClientsPage({ data }: { data: Agency }) {
           }}
         />
       </Paper>
+      {filterOpen && (
+        <ClientFilterDialog
+          filters={filters}
+          clients={data.clients}
+          onClose={() => setFilterOpen(false)}
+          onApply={(next) => {
+            setFilters(next);
+            setPage(0);
+            setFilterOpen(false);
+          }}
+        />
+      )}
       {selected && (
         <ClientDialog
           key={selected.client.id}
@@ -247,6 +334,99 @@ export default function ClientsPage({ data }: { data: Agency }) {
         />
       )}
     </>
+  );
+}
+function ClientFilterDialog({
+  filters,
+  clients,
+  onClose,
+  onApply,
+}: {
+  filters: ClientFilters;
+  clients: Client[];
+  onClose: () => void;
+  onApply: (filters: ClientFilters) => void;
+}) {
+  const [draft, setDraft] = useState({ ...filters });
+  return (
+    <Dialog open onClose={onClose} aria-labelledby="client-filters-title">
+      <Box
+        component="form"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          onApply(draft);
+        }}
+        sx={{ display: "flex", flexDirection: "column", minHeight: 0 }}
+      >
+        <DialogTitle id="client-filters-title" sx={{ pr: 8 }}>
+          Filter clients
+          <IconButton
+            aria-label="Close filters"
+            onClick={onClose}
+            sx={{ position: "absolute", right: 12, top: 12 }}
+          >
+            <X />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <Typography color="text.secondary" sx={{ mb: 3 }}>
+            Choose one or more filters. Leave a field blank to include everyone.
+          </Typography>
+          <TextField
+            label="How to match"
+            select
+            value={draft.mode}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                mode: e.target.value as ClientFilters["mode"],
+              })
+            }
+            slotProps={{
+              select: { displayEmpty: true },
+              inputLabel: { shrink: true },
+            }}
+            sx={{ mb: 3 }}
+          >
+            <MenuItem value="AND">Match all filters</MenuItem>
+            <MenuItem value="OR">Match any filter</MenuItem>
+          </TextField>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+              gap: 3,
+            }}
+          >
+            {fields.map((field) => (
+              <TextField
+                key={field}
+                label={clientFields[field]}
+                value={draft[field]}
+                onChange={(e) =>
+                  setDraft({ ...draft, [field]: e.target.value })
+                }
+              />
+            ))}
+          </Box>
+          <Typography sx={{ mt: 3, fontWeight: 600 }} role="status">
+            {filterClients(clients, draft).length} matching clients
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            sx={{ mr: "auto" }}
+            onClick={() => setDraft({ ...emptyClientFilters })}
+          >
+            Clear filters
+          </Button>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="contained" type="submit">
+            Apply filters
+          </Button>
+        </DialogActions>
+      </Box>
+    </Dialog>
   );
 }
 function ClientDialog({

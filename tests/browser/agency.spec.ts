@@ -68,6 +68,26 @@ test("clients can be added, viewed, edited, searched, and deleted with persisten
   await page.getByLabel("Phone", { exact: true }).fill("09999999999");
   await page.getByRole("button", { name: "Save client", exact: true }).click();
   await expect(page.locator("tbody")).toContainText("09999999999");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const filters = page.getByRole("dialog", { name: "Filter clients" });
+  await filters.getByLabel("Address").fill("pasig");
+  await filters.getByLabel("Notes").fill("follow-up");
+  await expect(filters.getByRole("status")).toHaveText("1 matching clients");
+  await filters.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByRole("button", { name: "Filters (2)" })).toBeVisible();
+  await expect(page.locator("tbody")).toContainText("Sample Client");
+  await page.getByRole("button", { name: "Filters (2)" }).click();
+  await filters.getByLabel("Address").fill("Makati");
+  await expect(filters.getByRole("status")).toHaveText("0 matching clients");
+  await filters.getByLabel("How to match").click();
+  await page.getByRole("option", { name: "Match any filter" }).click();
+  await expect(filters.getByRole("status")).toHaveText("1 matching clients");
+  await filters.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByText("Matching any filter")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(
+    page.getByRole("button", { name: "Filters", exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("textbox", { name: "Search clients" })
     .fill("not present");

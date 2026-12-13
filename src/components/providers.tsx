@@ -11,15 +11,17 @@ const theme = createTheme({
   typography: {
     fontFamily: '"Roboto Variable", Arial, sans-serif',
     fontSize: 16,
-    h1: { fontSize: "2rem", fontWeight: 700 },
+    h1: { fontSize: "2.25rem", fontWeight: 700 },
     h2: { fontSize: "1.5rem", fontWeight: 600 },
-    button: { textTransform: "none", fontWeight: 600, fontSize: "1rem" },
+    button: { textTransform: "none", fontWeight: 600, fontSize: "1.125rem" },
   },
   shape: { borderRadius: 8 },
   components: {
     MuiButton: {
       defaultProps: { size: "large", disableElevation: true },
-      styleOverrides: { root: { minHeight: 48, paddingInline: 20 } },
+      styleOverrides: {
+        root: { minHeight: 56, paddingInline: 20, fontSize: "1.125rem" },
+      },
     },
     MuiIconButton: {
       styleOverrides: { root: { minHeight: 48, minWidth: 48 } },
@@ -27,7 +29,10 @@ const theme = createTheme({
     MuiTextField: { defaultProps: { fullWidth: true, variant: "outlined" } },
     MuiTableCell: {
       styleOverrides: {
-        root: { fontSize: "1rem", padding: "12px 18px" },
+        root: {
+          fontSize: "1.125rem",
+          padding: "14px clamp(12px, 1.5vw, 20px)",
+        },
         head: { fontWeight: 700, backgroundColor: "#f5f6f8" },
       },
     },
@@ -60,7 +65,9 @@ const theme = createTheme({
       },
     },
     MuiMenuItem: {
-      styleOverrides: { root: { minHeight: 52, fontSize: "1rem" } },
+      styleOverrides: {
+        root: { "&&": { minHeight: 56 }, fontSize: "1.125rem" },
+      },
     },
   },
 });

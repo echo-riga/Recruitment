@@ -1,4 +1,5 @@
 "use client";
+import { EmptyTableRow } from "./empty-table-row";
 import { useMemo, useState, type MouseEvent } from "react";
 import {
   Alert,
@@ -269,7 +270,7 @@ export default function Workspace() {
         open={!!navAnchor}
         onClose={() => setNavAnchor(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-        sx={{ "& .MuiPaper-root": { minWidth: 230, mt: 1 } }}
+        sx={{ "& .MuiPaper-root": { minWidth: 252, mt: 1 } }}
       >
         <MenuItem
           selected={page === "Dashboard"}
@@ -411,12 +412,12 @@ export default function Workspace() {
               >
                 <Typography
                   component="h2"
-                  sx={{ fontSize: 18, color: "text.secondary", mb: 2 }}
+                  sx={{ fontSize: 21, color: "text.secondary", mb: 2 }}
                 >
                   {stat.label}
                 </Typography>
                 <Typography
-                  sx={{ fontSize: 44, fontWeight: 600, lineHeight: 1.2 }}
+                  sx={{ fontSize: 52, fontWeight: 600, lineHeight: 1.2 }}
                 >
                   {stat.value}
                 </Typography>
@@ -551,6 +552,10 @@ export default function Workspace() {
                 sx={{
                   width: "100%",
                   tableLayout: "fixed",
+                  ...(!visible.length && {
+                    height: "100%",
+                    "& thead": { height: "1px" },
+                  }),
                   "& th, & td": { overflowWrap: "anywhere" },
                 }}
               >
@@ -607,29 +612,15 @@ export default function Workspace() {
                       </TableRow>
                     ))}
                   {!visible.length && (
-                    <TableRow>
-                      <TableCell
-                        colSpan={5}
-                        sx={{ py: 6, textAlign: "center" }}
-                      >
-                        {data.candidates.length ? (
-                          "No candidates match your search or filters."
-                        ) : (
-                          <Box
-                            sx={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              flexWrap: "wrap",
-                              gap: 1.5,
-                            }}
-                          >
-                            No candidates yet. Select {addButton} to create a
-                            record.
-                          </Box>
-                        )}
-                      </TableCell>
-                    </TableRow>
+                    <EmptyTableRow
+                      columns={5}
+                      message={
+                        data.candidates.length
+                          ? "No candidates match your search or filters."
+                          : "No candidates yet"
+                      }
+                      action={!data.candidates.length && addButton}
+                    />
                   )}
                 </TableBody>
               </Table>

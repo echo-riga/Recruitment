@@ -10,7 +10,9 @@ test.beforeEach(async ({ page }) => {
 });
 async function open(page: Page, name: string) {
   await page.getByRole("button", { name: "Open page menu" }).click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
+  const item = page.getByRole("menuitem", { name, exact: true });
+  await expect(item).toHaveCSS("height", "56px");
+  await item.click();
   await expect(
     page.getByRole("heading", { name, exact: true, level: 1 }),
   ).toBeVisible();
@@ -21,6 +23,23 @@ test("clients can be added, viewed, edited, searched, and deleted with persisten
   await page.goto("/");
   await open(page, "Clients");
   await expect(page.getByText("0 clients", { exact: true })).toBeVisible();
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [768, 1024],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const body = await page.locator("tbody").boundingBox();
+    const message = await page.getByText("No clients yet").boundingBox();
+    const button = await page.locator("tbody button").boundingBox();
+    const footer = await page.locator(".MuiTablePagination-root").boundingBox();
+    expect(button!.height).toBeGreaterThanOrEqual(64);
+    expect(
+      Math.abs(
+        (message!.y + button!.y + button!.height - body!.y - footer!.y) / 2,
+      ),
+    ).toBeLessThan(3);
+  }
   await page
     .getByRole("table", { name: "Clients" })
     .getByRole("button", { name: "Add client", exact: true })

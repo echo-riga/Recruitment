@@ -1,4 +1,5 @@
 "use client";
+import { EmptyTableRow } from "./empty-table-row";
 import { useMemo, useState, type FormEvent } from "react";
 import {
   Alert,
@@ -156,6 +157,10 @@ export default function ClientsPage({ data }: { data: Agency }) {
             aria-label="Clients"
             sx={{
               tableLayout: "fixed",
+              ...(!rows.length && {
+                height: "100%",
+                "& thead": { height: "1px" },
+              }),
               width: "100%",
               "& td, & th": { overflowWrap: "anywhere" },
             }}
@@ -195,25 +200,15 @@ export default function ClientsPage({ data }: { data: Agency }) {
                 </TableRow>
               ))}
               {!rows.length && (
-                <TableRow>
-                  <TableCell colSpan={3} sx={{ textAlign: "center", py: 6 }}>
-                    {data.clients.length ? (
-                      "No clients match your search."
-                    ) : (
-                      <Box
-                        sx={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          flexWrap: "wrap",
-                          gap: 1.5,
-                        }}
-                      >
-                        No clients yet. Select {addButton} to create a record.
-                      </Box>
-                    )}
-                  </TableCell>
-                </TableRow>
+                <EmptyTableRow
+                  columns={3}
+                  message={
+                    data.clients.length
+                      ? "No clients match your search."
+                      : "No clients yet"
+                  }
+                  action={!data.clients.length && addButton}
+                />
               )}
             </TableBody>
           </Table>

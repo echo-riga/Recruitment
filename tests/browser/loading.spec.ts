@@ -40,6 +40,13 @@ test("startup and background page loads always show readable progress", async ({
   });
   await page.goto("/");
   await expect(page.getByRole("status")).toContainText("Loading records");
+  const status = page.getByRole("status");
+  await expect(status).toHaveCSS("color", "rgb(181, 34, 54)");
+  const dots = status.locator("span");
+  await expect(dots).toHaveCount(3);
+  await expect(dots.first()).toHaveCSS("animation-name", "recordDot");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(dots.first()).toHaveCSS("animation-name", "none");
   session.release();
   await expect(page.getByRole("status")).toContainText("Loading records");
   records.release();

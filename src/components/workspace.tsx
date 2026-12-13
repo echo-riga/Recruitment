@@ -139,16 +139,38 @@ export default function Workspace() {
             <Button onClick={() => location.reload()}>Reload</Button>
           </Alert>
         ) : (
-          <Stack
+          <Typography
             role="status"
             aria-live="polite"
             aria-busy="true"
-            sx={{ alignItems: "center" }}
-            spacing={3}
+            color="primary"
+            sx={{
+              fontSize: "1.375rem",
+              fontWeight: 600,
+              "& span": {
+                display: "inline-block",
+                width: "0.24em",
+                height: "0.24em",
+                ml: "0.16em",
+                borderRadius: "50%",
+                bgcolor: "currentColor",
+                "@media (prefers-reduced-motion: no-preference)": {
+                  animation: "recordDot 1.2s ease-in-out infinite",
+                  "&:nth-of-type(2)": { animationDelay: "150ms" },
+                  "&:nth-of-type(3)": { animationDelay: "300ms" },
+                },
+              },
+              "@keyframes recordDot": {
+                "0%, 40%, 100%": { transform: "translateY(0)" },
+                "20%": { transform: "translateY(-0.32em)" },
+              },
+            }}
           >
-            <CircularProgress aria-label="Loading records" />
-            <Typography>Loading records…</Typography>
-          </Stack>
+            Loading records
+            <span aria-hidden="true" />
+            <span aria-hidden="true" />
+            <span aria-hidden="true" />
+          </Typography>
         )}
       </Box>
     );

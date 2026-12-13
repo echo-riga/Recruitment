@@ -8,9 +8,10 @@ import {
   candidates,
   messengerThreads as threads,
 } from "@/db/schema";
-import { respond, type Reply, type Thread } from "./messenger";
+import { ask, respond, type Reply, type Thread } from "./messenger";
 import { candidateSchema } from "./model";
-import { extractWithGroq } from "./groq";
+import { converseWithGroq } from "./groq";
+import { extract } from "./messenger-extract";
 
 export function configured() {
   return !!(
@@ -123,6 +124,60 @@ export function events(
   }
   return result;
 }
+export async function respondWithGroq(
+  state: Thread,
+  text: string,
+  existing?: ReturnType<typeof candidateSchema.parse>,
+) {
+  const fallback = respond(state, text, existing);
+  const command = text
+    .trim()
+    .toLowerCase()
+    .replace(/[.!]+$/, "")
+    .replace(/’/g, "'");
+  // Keep consent, confirmation, skip, handoff and other navigation deterministic.
+  if (
+    !state.consentAt ||
+    !state.aiConsent ||
+    state.stage !== "intake" ||
+    /^(start over|restart|menu|stop|cancel|no thanks|decline|ayoko|general inquiry|general question|talk to an advisor|human|advisor|agent|i have a question|become an fa|become a financial advisor|apply|fa|i want to apply|interested po|interested|hi|hello|hey|good morning|good afternoon|good evening|kumusta|kamusta|done|review my details|review|finish|change something|edit|change|no|not quite|keep going|skip|skip for now|later)( po)?$/.test(
+      command,
+    )
+  )
+    return fallback;
+  const checks = extract(
+    text,
+    state.draft ?? {},
+    state.asked,
+    !!state.reviewing || state.asked === "age",
+  );
+  if (checks.invalidDate || checks.clarify) return fallback;
+  const ai = await converseWithGroq(text, state);
+  if (!ai) return fallback;
+  const result = respond(state, text, existing, ai.details);
+  // The server owns review, save, and validation; never replace those replies.
+  if (result.state.stage !== "intake" || !result.reply) return result;
+  let next = result;
+  if (ai.nextField) {
+    const d = result.state.draft ?? {};
+    const field = ai.nextField;
+    const unavailable =
+      result.state.skipped?.includes(field) ||
+      (field === "age" && !!d.birthDate) ||
+      (!!d[field] && !(field === "firstName" && !d.lastName));
+    if (unavailable) return result;
+    next = ask(result.state, field);
+  } else {
+    next = { ...result, state: { ...result.state, asked: state.asked } };
+  }
+  next.reply = { ...next.reply!, text: ai.reply };
+  next.state.aiHistory = [
+    ...(state.aiHistory ?? []),
+    { user: text.slice(0, 1000), assistant: ai.reply },
+  ].slice(-4);
+  return next;
+}
+
 export async function processEvent(db: NeonDatabase, event: Incoming) {
   return db.transaction(async (tx) => {
     const { id, mid } = event;
@@ -147,31 +202,13 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
           .for("update")
       : [];
     const state: Thread = row?.state ?? { stage: "menu" };
-    let result = event.manual
+    const result = event.manual
       ? { state: { stage: "paused" as const } }
-      : respond(
+      : await respondWithGroq(
           state,
           event.text,
           record ? candidateSchema.parse(record) : undefined,
         );
-    // Only extraction steps after consent may send the current message to Groq.
-    if (
-      !event.manual &&
-      state.consentAt &&
-      state.aiConsent &&
-      state.stage === "intake" &&
-      result.state.draft &&
-      result.state.draft !== state.draft
-    ) {
-      const ai = await extractWithGroq(event.text, state.asked);
-      if (ai)
-        result = respond(
-          state,
-          event.text,
-          record ? candidateSchema.parse(record) : undefined,
-          ai,
-        );
-    }
     // A repeated greeting must not displace the first greeting awaiting delivery.
     if (!result.reply && result.state === state && state.stage === "menu")
       return;

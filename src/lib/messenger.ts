@@ -19,11 +19,15 @@ export type Thread = {
   reviewing?: boolean;
   greetedAt?: number;
   fresh?: boolean;
+  aiHistory?: { user: string; assistant: string }[];
 };
 export type Reply = { text: string; options?: string[] };
 type Result = { state: Thread; candidate?: Candidate; reply?: Reply };
 const options = ["Become an FA", "General inquiry", "Talk to an advisor"];
-const menu: Reply = { text: "Hi! 👋 How can we help you today?", options };
+const menu: Reply = {
+  text: "Hi! 👋 I'm the RDFS team's AI assistant. How can we help you today?",
+  options,
+};
 const names: Record<Field, string> = {
   firstName: "Name",
   birthDate: "Birth date",
@@ -65,7 +69,7 @@ function review(thread: Thread): Result {
     },
   };
 }
-function ask(thread: Thread, field?: Field, lead = ""): Result {
+export function ask(thread: Thread, field?: Field, lead = ""): Result {
   const d = thread.draft ?? {};
   const next = field ?? missing(d, thread.skipped);
   if (!next) return review(thread);
@@ -256,7 +260,7 @@ export function respond(
   }
   if (greeting)
     return thread.reviewing ? review(thread) : ask(thread, thread.asked);
-  if (text.endsWith("?"))
+  if (text.endsWith("?") && !aiDetails)
     return {
       state: thread,
       reply: {

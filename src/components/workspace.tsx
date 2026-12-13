@@ -56,7 +56,6 @@ import ImportDialog from "./import-dialog";
 import ClientsPage from "./clients-page";
 import SettingsPage from "./settings-page";
 import { useAgency } from "./use-agency";
-import { BusyOverlay } from "./loading-feedback";
 import { paintLoadingState } from "@/lib/request";
 
 export default function Workspace() {
@@ -179,6 +178,7 @@ export default function Workspace() {
                 type="email"
                 required
                 autoComplete="username"
+                disabled={data.busy}
               />
               <TextField
                 label="Password"
@@ -186,6 +186,7 @@ export default function Workspace() {
                 type="password"
                 required
                 autoComplete="current-password"
+                disabled={data.busy}
               />
               {!data.configured && (
                 <Alert severity="warning">
@@ -196,20 +197,20 @@ export default function Workspace() {
               <Button
                 type="submit"
                 variant="contained"
+                loading={data.busy}
                 disabled={data.busy || !data.configured}
               >
-                {data.busy ? "Signing in…" : "Sign in"}
+                Sign in
               </Button>
             </Stack>
           </Box>
         </Paper>
-        <BusyOverlay label={data.busyLabel} />
       </Box>
     );
   return (
     <>
-      <BusyOverlay label={data.busyLabel || agency.busyLabel} />
       <Fab
+        disabled={data.busy || agency.busy}
         color="primary"
         aria-label="Open page menu"
         aria-haspopup="menu"
@@ -276,13 +277,19 @@ export default function Workspace() {
         </MenuItem>
         {data.mode === "live" && (
           <MenuItem
+            disabled={data.busy}
             onClick={() => {
-              setNavAnchor(null);
-              void data.logout();
+              void data.logout().then((ok) => {
+                if (ok) setNavAnchor(null);
+              });
             }}
           >
             <ListItemIcon>
-              <LogOut size={22} />
+              {data.busyLabel === "Signing out…" ? (
+                <CircularProgress size={22} aria-label="Signing out" />
+              ) : (
+                <LogOut size={22} />
+              )}
             </ListItemIcon>
             Sign out
           </MenuItem>
@@ -434,6 +441,7 @@ export default function Workspace() {
                 />
                 <Button
                   variant="outlined"
+                  disabled={data.busy}
                   startIcon={<Filter size={21} />}
                   onClick={() => {
                     data.setError("");
@@ -445,6 +453,7 @@ export default function Workspace() {
                 </Button>
                 <Button
                   variant="contained"
+                  disabled={data.busy}
                   startIcon={<Plus size={22} />}
                   onClick={() => openCandidate(createCandidate(), true)}
                 >
@@ -452,6 +461,7 @@ export default function Workspace() {
                 </Button>
                 <IconButton
                   aria-label="More actions"
+                  loading={data.busy && data.busyLabel.includes("export")}
                   aria-haspopup="menu"
                   aria-expanded={!!moreAnchor}
                   onClick={(e) => setMoreAnchor(e.currentTarget)}
@@ -687,6 +697,7 @@ export default function Workspace() {
         <ImportDialog
           candidates={data.candidates}
           busy={data.busy}
+          busyLabel={data.busyLabel}
           error={data.error}
           run={data.run}
           onClose={() => {

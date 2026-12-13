@@ -299,6 +299,7 @@ function ClientDialog({
                 const field = key as keyof typeof clientFields;
                 return editing ? (
                   <TextField
+                    disabled={data.busy}
                     key={key}
                     label={label}
                     required={field === "name"}
@@ -362,8 +363,8 @@ function ClientDialog({
                 >
                   Cancel
                 </Button>
-                <Button variant="contained" type="submit" disabled={data.busy}>
-                  {data.busy ? "Saving…" : "Save client"}
+                <Button variant="contained" type="submit" loading={data.busy}>
+                  Save client
                 </Button>
               </>
             ) : (
@@ -409,6 +410,7 @@ function ClientDialog({
           <Button
             color="error"
             variant="contained"
+            loading={data.busy}
             disabled={data.busy}
             onClick={async () => {
               if (await data.remove(client)) {
@@ -417,7 +419,7 @@ function ClientDialog({
               }
             }}
           >
-            {data.busy ? "Deleting…" : "Delete client"}
+            Delete client
           </Button>
         </DialogActions>
       </Dialog>

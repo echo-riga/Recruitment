@@ -142,6 +142,7 @@ export default function CandidateDialog({
                         }}
                         onError={setDateError}
                         disableFuture
+                        disabled={busy}
                         closeOnSelect={false}
                         format="MM/DD/YYYY"
                         openTo="year"
@@ -177,6 +178,7 @@ export default function CandidateDialog({
                   return (
                     <TextField
                       key={f}
+                      disabled={busy}
                       label={labels[f]}
                       required={f === "firstName" || f === "lastName"}
                       value={
@@ -290,8 +292,8 @@ export default function CandidateDialog({
                 >
                   Cancel
                 </Button>
-                <Button type="submit" variant="contained" disabled={busy}>
-                  {busy ? "Saving…" : "Save candidate"}
+                <Button type="submit" variant="contained" loading={busy}>
+                  Save candidate
                 </Button>
               </>
             ) : (
@@ -345,6 +347,7 @@ export default function CandidateDialog({
           <Button
             color="error"
             variant="contained"
+            loading={busy}
             disabled={busy}
             onClick={async () => {
               if (await onDelete(candidate)) {
@@ -353,7 +356,7 @@ export default function CandidateDialog({
               }
             }}
           >
-            {busy ? "Deleting…" : "Delete candidate"}
+            Delete candidate
           </Button>
         </DialogActions>
       </Dialog>

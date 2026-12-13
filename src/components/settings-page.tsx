@@ -4,6 +4,7 @@ import {
   Button,
   Box,
   Chip,
+  CircularProgress,
   FormControlLabel,
   Paper,
   Switch,
@@ -29,9 +30,28 @@ export default function SettingsPage({
   return (
     <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
       <Paper variant="outlined" sx={{ maxWidth: 900, p: 3 }}>
-        <Typography component="h2" variant="h2" sx={{ mb: 2 }}>
-          Automation
-        </Typography>
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 2,
+            gap: 2,
+          }}
+        >
+          <Typography component="h2" variant="h2">
+            Automation
+          </Typography>
+          {data.busy && (
+            <Box
+              role="status"
+              sx={{ display: "flex", gap: 1, alignItems: "center" }}
+            >
+              <CircularProgress size={18} aria-label="Saving settings" />
+              <Typography color="text.secondary">Saving…</Typography>
+            </Box>
+          )}
+        </Box>
         <Alert severity="info" sx={{ mb: 3 }}>
           Gmail and Facebook Page are not connected yet. These switches save
           your preferences for future integrations. No messages are being read

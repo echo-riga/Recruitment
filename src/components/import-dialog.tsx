@@ -26,6 +26,7 @@ import { paintLoadingState } from "@/lib/request";
 export default function ImportDialog({
   candidates,
   busy,
+  busyLabel,
   error,
   run,
   onClose,
@@ -33,6 +34,7 @@ export default function ImportDialog({
 }: {
   candidates: Candidate[];
   busy: boolean;
+  busyLabel: string;
   error: string;
   run: (fn: () => Promise<void>, label?: string) => Promise<boolean>;
   onClose: () => void;
@@ -120,6 +122,7 @@ export default function ImportDialog({
               variant="contained"
               startIcon={<Upload size={20} />}
               disabled={busy}
+              loading={busy && busyLabel === "Reading spreadsheet…"}
             >
               Choose file
               <input
@@ -127,6 +130,7 @@ export default function ImportDialog({
                 aria-label="Upload candidate spreadsheet"
                 accept=".xlsx,.csv"
                 hidden
+                disabled={busy}
                 onChange={(e) => upload(e.target.files?.[0])}
               />
             </Button>
@@ -135,6 +139,8 @@ export default function ImportDialog({
             </Typography>
             <Button
               sx={{ mt: 2 }}
+              disabled={busy}
+              loading={busy && busyLabel === "Preparing template…"}
               onClick={() =>
                 void run(async () => {
                   await paintLoadingState();
@@ -308,12 +314,13 @@ export default function ImportDialog({
         {step === 2 && (
           <Button
             variant="contained"
+            loading={busy}
             disabled={busy || !rows.length}
             onClick={async () => {
               if (await onImport(rows, fileName)) onClose();
             }}
           >
-            {busy ? "Importing…" : "Confirm import"}
+            Confirm import
           </Button>
         )}
       </DialogActions>

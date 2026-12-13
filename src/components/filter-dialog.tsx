@@ -185,8 +185,8 @@ export default function FilterDialog({
           <Button onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="contained" type="submit" disabled={busy}>
-            {busy ? "Applying…" : "Apply filters"}
+          <Button variant="contained" type="submit" loading={busy}>
+            Apply filters
           </Button>
         </DialogActions>
       </Box>

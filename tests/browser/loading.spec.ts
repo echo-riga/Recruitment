@@ -91,21 +91,21 @@ test("sign-in, record retrieval, and sign-out identify the current action", asyn
   await page.getByLabel("Email", { exact: false }).fill("admin@example.com");
   await page.getByLabel("Password", { exact: false }).fill("test-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(
-    page.getByRole("dialog", { name: "Signing in…", exact: true }),
-  ).toBeVisible();
+  const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+  await expect(signIn.getByRole("progressbar")).toBeVisible();
+  await expect(signIn).toBeDisabled();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   login.release();
-  await expect(
-    page.getByRole("dialog", { name: "Loading your records…", exact: true }),
-  ).toBeVisible();
+  await expect(signIn.getByRole("progressbar")).toBeVisible();
   records.release();
   await expect(
     page.getByRole("heading", { name: "Dashboard", exact: true }),
   ).toBeVisible();
   await open(page, "Sign out");
   await expect(
-    page.getByRole("dialog", { name: "Signing out…", exact: true }),
+    page.getByRole("progressbar", { name: "Signing out" }),
   ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   logout.release();
   await expect(
     page.getByRole("heading", { name: "RDFS sign in" }),
@@ -158,9 +158,13 @@ test("candidate saving prevents duplicate submissions; failed deletion restores 
   await page
     .getByRole("button", { name: "Save candidate", exact: true })
     .click();
-  await expect(
-    page.getByRole("dialog", { name: "Saving candidate…", exact: true }),
-  ).toBeVisible();
+  const saveButton = page.getByRole("button", {
+    name: "Save candidate",
+    exact: true,
+  });
+  await expect(saveButton.getByRole("progressbar")).toBeVisible();
+  await expect(saveButton).toBeDisabled();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
   await page.keyboard.press("Enter");
   expect(posts).toBe(1);
   saving.release();
@@ -179,7 +183,9 @@ test("candidate saving prevents duplicate submissions; failed deletion restores 
     page.getByRole("button", { name: "Delete candidate", exact: true }),
   ).toBeEnabled();
   await expect(
-    page.getByRole("dialog", { name: "Deleting candidate…", exact: true }),
+    page
+      .getByRole("button", { name: "Delete candidate", exact: true })
+      .getByRole("progressbar"),
   ).toHaveCount(0);
 });
 test("settings save shows progress and failed initial loads can be retried", async ({
@@ -220,9 +226,11 @@ test("settings save shows progress and failed initial loads can be retried", asy
   fail = false;
   await page.getByRole("button", { name: "Retry loading" }).click();
   await page.getByRole("switch", { name: /Allow automations/ }).click();
+  await expect(page.getByRole("status")).toContainText("Saving");
   await expect(
-    page.getByRole("dialog", { name: "Saving settings…", exact: true }),
+    page.getByRole("progressbar", { name: "Saving settings" }),
   ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   saving.release();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(

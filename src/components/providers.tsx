@@ -9,7 +9,7 @@ const theme = createTheme({
     text: { primary: "#20242b", secondary: "#525b68" },
   },
   typography: {
-    fontFamily: "Arial, Helvetica, sans-serif",
+    fontFamily: '"Roboto Variable", Arial, sans-serif',
     fontSize: 16,
     h1: { fontSize: "2rem", fontWeight: 700 },
     h2: { fontSize: "1.5rem", fontWeight: 600 },

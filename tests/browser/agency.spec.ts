@@ -21,7 +21,10 @@ test("clients can be added, viewed, edited, searched, and deleted with persisten
   await page.goto("/");
   await open(page, "Clients");
   await expect(page.getByText("0 clients", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Add client", exact: true }).click();
+  await page
+    .getByRole("table", { name: "Clients" })
+    .getByRole("button", { name: "Add client", exact: true })
+    .click();
   await page.getByLabel("Name", { exact: false }).fill("Sample Client");
   await page.getByLabel("Email", { exact: true }).fill("client@example.com");
   await page.getByLabel("Phone", { exact: true }).fill("09123456789");
@@ -31,6 +34,9 @@ test("clients can be added, viewed, edited, searched, and deleted with persisten
     .fill("Requested a follow-up.");
   await page.getByRole("button", { name: "Save client", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Add client", exact: true }),
+  ).toHaveCount(1);
   await page.reload();
   await open(page, "Clients");
   await page.getByRole("row").filter({ hasText: "Sample Client" }).click();

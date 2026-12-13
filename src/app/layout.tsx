@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/roboto";
 import "./globals.css";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v16-appRouter";
 import Providers from "@/components/providers";

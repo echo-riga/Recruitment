@@ -102,6 +102,16 @@ export default function Workspace() {
     data.setError("");
     setSelected({ candidate, isNew });
   };
+  const addButton = (
+    <Button
+      variant="contained"
+      disabled={data.busy}
+      startIcon={<Plus size={22} />}
+      onClick={() => openCandidate(createCandidate(), true)}
+    >
+      Add candidate
+    </Button>
+  );
   const changePage = (next: typeof page) => {
     setPage(next);
     setNavAnchor(null);
@@ -244,7 +254,7 @@ export default function Workspace() {
           onClick={() => changePage("Dashboard")}
         >
           <ListItemIcon>
-            <LayoutDashboard size={22} />
+            <LayoutDashboard color="#2563cc" size={22} />
           </ListItemIcon>
           Dashboard
         </MenuItem>
@@ -253,7 +263,7 @@ export default function Workspace() {
           onClick={() => changePage("Candidates")}
         >
           <ListItemIcon>
-            <Users size={22} />
+            <Users color="#7044bb" size={22} />
           </ListItemIcon>
           Candidates
         </MenuItem>
@@ -262,7 +272,7 @@ export default function Workspace() {
           onClick={() => changePage("Clients")}
         >
           <ListItemIcon>
-            <ContactRound size={22} />
+            <ContactRound color="#00796b" size={22} />
           </ListItemIcon>
           Clients
         </MenuItem>
@@ -271,7 +281,7 @@ export default function Workspace() {
           onClick={() => changePage("Settings")}
         >
           <ListItemIcon>
-            <Settings size={22} />
+            <Settings color="#b65c06" size={22} />
           </ListItemIcon>
           Settings
         </MenuItem>
@@ -288,7 +298,7 @@ export default function Workspace() {
               {data.busyLabel === "Signing out…" ? (
                 <CircularProgress size={22} aria-label="Signing out" />
               ) : (
-                <LogOut size={22} />
+                <LogOut color="#b52236" size={22} />
               )}
             </ListItemIcon>
             Sign out
@@ -451,14 +461,7 @@ export default function Workspace() {
                   Filters
                   {activeFilters.length ? ` (${activeFilters.length})` : ""}
                 </Button>
-                <Button
-                  variant="contained"
-                  disabled={data.busy}
-                  startIcon={<Plus size={22} />}
-                  onClick={() => openCandidate(createCandidate(), true)}
-                >
-                  Add candidate
-                </Button>
+                {addButton}
                 <IconButton
                   aria-label="More actions"
                   loading={data.busy && data.busyLabel.includes("export")}
@@ -587,9 +590,22 @@ export default function Workspace() {
                         colSpan={5}
                         sx={{ py: 6, textAlign: "center" }}
                       >
-                        {data.candidates.length
-                          ? "No candidates match your search or filters."
-                          : "No candidates yet. Use Add candidate to create a record."}
+                        {data.candidates.length ? (
+                          "No candidates match your search or filters."
+                        ) : (
+                          <Box
+                            sx={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              flexWrap: "wrap",
+                              gap: 1.5,
+                            }}
+                          >
+                            No candidates yet. Select {addButton} to create a
+                            record.
+                          </Box>
+                        )}
                       </TableCell>
                     </TableRow>
                   )}
@@ -633,7 +649,7 @@ export default function Workspace() {
           }}
         >
           <ListItemIcon>
-            <Upload size={21} />
+            <Upload color="#2563cc" size={21} />
           </ListItemIcon>
           Import spreadsheet
         </MenuItem>
@@ -642,7 +658,7 @@ export default function Workspace() {
           onClick={() => exportFile("xlsx")}
         >
           <ListItemIcon>
-            <Download size={21} />
+            <Download color="#00796b" size={21} />
           </ListItemIcon>
           Export Excel
         </MenuItem>
@@ -651,7 +667,7 @@ export default function Workspace() {
           onClick={() => exportFile("csv")}
         >
           <ListItemIcon>
-            <Download size={21} />
+            <Download color="#00796b" size={21} />
           </ListItemIcon>
           Export CSV
         </MenuItem>

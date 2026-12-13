@@ -52,6 +52,28 @@ export default function ClientsPage({ data }: { data: Agency }) {
         .sort((a, b) => a.name.localeCompare(b.name)),
     [data.clients, search],
   );
+  const addButton = (
+    <Button
+      variant="contained"
+      startIcon={<Plus size={22} />}
+      onClick={() =>
+        open(
+          {
+            id: crypto.randomUUID(),
+            name: "",
+            email: "",
+            phone: "",
+            address: "",
+            notes: "",
+            updatedAt: new Date().toISOString(),
+          },
+          true,
+        )
+      }
+    >
+      Add client
+    </Button>
+  );
   const current = Math.min(
     page,
     Math.max(0, Math.ceil(rows.length / size) - 1),
@@ -117,26 +139,7 @@ export default function ClientsPage({ data }: { data: Agency }) {
                 },
               }}
             />
-            <Button
-              variant="contained"
-              startIcon={<Plus size={22} />}
-              onClick={() =>
-                open(
-                  {
-                    id: crypto.randomUUID(),
-                    name: "",
-                    email: "",
-                    phone: "",
-                    address: "",
-                    notes: "",
-                    updatedAt: new Date().toISOString(),
-                  },
-                  true,
-                )
-              }
-            >
-              Add client
-            </Button>
+            {addButton}
           </Box>
           <Typography color="text.secondary" sx={{ mt: 2 }}>
             {rows.length} {rows.length === 1 ? "client" : "clients"}
@@ -194,9 +197,21 @@ export default function ClientsPage({ data }: { data: Agency }) {
               {!rows.length && (
                 <TableRow>
                   <TableCell colSpan={3} sx={{ textAlign: "center", py: 6 }}>
-                    {data.clients.length
-                      ? "No clients match your search."
-                      : "No clients yet. Select Add client to create a record."}
+                    {data.clients.length ? (
+                      "No clients match your search."
+                    ) : (
+                      <Box
+                        sx={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexWrap: "wrap",
+                          gap: 1.5,
+                        }}
+                      >
+                        No clients yet. Select {addButton} to create a record.
+                      </Box>
+                    )}
                   </TableCell>
                 </TableRow>
               )}

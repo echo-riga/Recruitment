@@ -25,9 +25,9 @@ import {
   TableRow,
   TextField,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
 import {
-  Menu as MenuIcon,
   LayoutDashboard,
   Users,
   Filter,
@@ -37,7 +37,6 @@ import {
   Upload,
   Download,
   LogOut,
-  X,
   ContactRound,
   Settings,
 } from "lucide-react";
@@ -60,6 +59,7 @@ import { useAgency } from "./use-agency";
 import { paintLoadingState } from "@/lib/request";
 
 export default function Workspace() {
+  const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const data = useRecruitment();
   const agency = useAgency(data.mode, data.signedIn);
   const [page, setPage] = useState<
@@ -245,7 +245,7 @@ export default function Workspace() {
       <Fab
         disabled={data.busy || agency.busy}
         color="primary"
-        aria-label="Open page menu"
+        aria-label={navAnchor ? "Close page menu" : "Open page menu"}
         aria-haspopup="menu"
         aria-expanded={!!navAnchor}
         aria-controls={navAnchor ? "page-menu" : undefined}
@@ -262,14 +262,56 @@ export default function Workspace() {
           boxShadow: 2,
         }}
       >
-        {navAnchor ? <X size={26} /> : <MenuIcon size={26} />}
+        <Box
+          component="span"
+          aria-hidden="true"
+          sx={{
+            display: "grid",
+            gap: "5px",
+            transform: navAnchor ? "rotate(180deg)" : "rotate(0deg)",
+            transition: reduceMotion
+              ? "none"
+              : "transform 260ms cubic-bezier(.4,0,.2,1)",
+            "& span": {
+              width: 22,
+              height: 2,
+              borderRadius: 1,
+              bgcolor: "currentColor",
+              transition: reduceMotion
+                ? "none"
+                : "transform 220ms ease, opacity 120ms ease",
+            },
+            ...(navAnchor && {
+              "& span:first-child": {
+                transform: "translateY(7px) rotate(45deg)",
+              },
+              "& span:nth-child(2)": { opacity: 0, transform: "scaleX(0)" },
+              "& span:last-child": {
+                transform: "translateY(-7px) rotate(-45deg)",
+              },
+            }),
+          }}
+        >
+          <span />
+          <span />
+          <span />
+        </Box>
       </Fab>
       <Menu
         id="page-menu"
         anchorEl={navAnchor}
         open={!!navAnchor}
         onClose={() => setNavAnchor(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        transformOrigin={{ vertical: "top", horizontal: 28 }}
+        transitionDuration={reduceMotion ? 0 : { enter: 190, exit: 145 }}
+        slotProps={{
+          transition: {
+            style: {
+              transitionDelay: navAnchor && !reduceMotion ? "100ms" : "0ms",
+            },
+          },
+        }}
         sx={{ "& .MuiPaper-root": { minWidth: 252, mt: 1 } }}
       >
         <MenuItem

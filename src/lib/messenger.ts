@@ -13,6 +13,7 @@ export type Thread = {
     "menu" | "consent" | "intake" | "review" | "edit" | "paused" | "complete";
   draft?: Details;
   consentAt?: string;
+  aiConsent?: boolean;
   asked?: Field;
   skipped?: Field[];
   reviewing?: boolean;
@@ -34,7 +35,7 @@ const names: Record<Field, string> = {
   email: "Email",
 };
 const consent: Reply = {
-  text: "May our team save your contact details, birth date, age and education to review your application and follow up?",
+  text: "May our team use Groq AI to process your messages and save your contact details, birth date, age and education to review your application and follow up?",
   options: ["Yes, that’s okay", "No thanks"],
 };
 function review(thread: Thread): Result {
@@ -118,7 +119,11 @@ function save(thread: Thread, existing?: Candidate): Result {
   });
   return {
     candidate,
-    state: { stage: "complete", consentAt: thread.consentAt },
+    state: {
+      stage: "complete",
+      consentAt: thread.consentAt,
+      aiConsent: thread.aiConsent,
+    },
     reply: {
       text: "Thanks, " + candidate.firstName + "! Your details are saved. 😊",
       options: ["Review my details", "Talk to an advisor"],
@@ -129,6 +134,7 @@ export function respond(
   thread: Thread,
   input: string,
   existing?: Candidate,
+  aiDetails?: Details,
 ): Result {
   const text = input.trim(),
     cmd = text
@@ -187,12 +193,13 @@ export function respond(
         state: thread,
         reply: {
           ...consent,
-          text: "Before we start, is it okay to save your answers for your application?",
+          text: "Before we start, may our team use Groq AI to process your messages and save your answers for your application?",
         },
       };
     const start: Thread = {
       stage: "intake",
       consentAt: new Date().toISOString(),
+      aiConsent: true,
       draft: existing && !thread.fresh ? publicFields(existing) : {},
     };
     return existing && !thread.fresh
@@ -268,12 +275,18 @@ export function respond(
     if (thread.reviewing) return review(thread);
     return ask({ ...thread, skipped: [...(thread.skipped ?? []), expected] });
   }
-  const { details, clarify, invalidDate } = extract(
+  const extracted = extract(
     text,
     base,
     expected,
     !!thread.reviewing || thread.asked === "age",
   );
+  const { clarify, invalidDate } = extracted;
+  const details = aiDetails ? { ...base, ...aiDetails } : extracted.details;
+  if (aiDetails && invalidDate) details.birthDate = base.birthDate;
+  if (aiDetails && clarify) details.age = base.age;
+  if (details.birthDate)
+    details.age = getAge({ birthDate: details.birthDate, age: null });
   const next: Thread = { ...thread, draft: details };
   if (invalidDate) return ask(next, "birthDate", "Could you check that date? ");
   if (clarify)

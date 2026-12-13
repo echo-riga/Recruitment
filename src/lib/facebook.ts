@@ -10,6 +10,7 @@ import {
 } from "@/db/schema";
 import { respond, type Reply, type Thread } from "./messenger";
 import { candidateSchema } from "./model";
+import { extractWithGroq } from "./groq";
 
 export function configured() {
   return !!(
@@ -146,13 +147,31 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
           .for("update")
       : [];
     const state: Thread = row?.state ?? { stage: "menu" };
-    const result = event.manual
+    let result = event.manual
       ? { state: { stage: "paused" as const } }
       : respond(
           state,
           event.text,
           record ? candidateSchema.parse(record) : undefined,
         );
+    // Only extraction steps after consent may send the current message to Groq.
+    if (
+      !event.manual &&
+      state.consentAt &&
+      state.aiConsent &&
+      state.stage === "intake" &&
+      result.state.draft &&
+      result.state.draft !== state.draft
+    ) {
+      const ai = await extractWithGroq(event.text, state.asked);
+      if (ai)
+        result = respond(
+          state,
+          event.text,
+          record ? candidateSchema.parse(record) : undefined,
+          ai,
+        );
+    }
     // A repeated greeting must not displace the first greeting awaiting delivery.
     if (!result.reply && result.state === state && state.stage === "menu")
       return;

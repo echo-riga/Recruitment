@@ -129,7 +129,7 @@ function save(thread: Thread, existing?: Candidate): Result {
       aiConsent: thread.aiConsent,
     },
     reply: {
-      text: "Thanks, " + candidate.firstName + "! Your details are saved. 😊",
+      text: `Thank you, ${candidate.firstName}! 😊 We've saved your details. Our team will forward them to a financial advisor for review.`,
       options: ["Review my details", "Talk to an advisor"],
     },
   };

@@ -25,7 +25,7 @@ export type Reply = { text: string; options?: string[] };
 type Result = { state: Thread; candidate?: Candidate; reply?: Reply };
 const options = ["Become an FA", "General inquiry", "Talk to an advisor"];
 const menu: Reply = {
-  text: "Hi! 👋 I'm the RDFS team's AI assistant. How can we help you today?",
+  text: "Hi! 👋 I'm the team's chatbot. How can we help you today?",
   options,
 };
 const names: Record<Field, string> = {
@@ -39,7 +39,7 @@ const names: Record<Field, string> = {
   email: "Email",
 };
 const consent: Reply = {
-  text: "To make applying easier, you're chatting with our RDFS chatbot. We'll ask for details such as your contact information, birth date, age and education so an advisor can review them and follow up with you. May we save your details for your application?",
+  text: "To make applying easier, you're chatting with our chatbot. We'll ask for details such as your contact information, birth date, age and education so an advisor can review them and follow up with you. May we save your details for your application?",
   options: ["Yes, that’s okay", "No thanks"],
 };
 function review(thread: Thread): Result {

@@ -8,6 +8,7 @@ import {
   Chip,
   CircularProgress,
   Fab,
+  Fade,
   IconButton,
   InputAdornment,
   ListItemIcon,
@@ -304,7 +305,8 @@ export default function Workspace() {
         onClose={() => setNavAnchor(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
         transformOrigin={{ vertical: "top", horizontal: 28 }}
-        transitionDuration={reduceMotion ? 0 : { enter: 190, exit: 145 }}
+        slots={{ transition: Fade }}
+        transitionDuration={reduceMotion ? 0 : { enter: 150, exit: 120 }}
         slotProps={{
           transition: {
             style: {

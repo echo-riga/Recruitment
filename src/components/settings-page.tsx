@@ -1,25 +1,30 @@
 "use client";
 import {
   Alert,
+  Button,
   Box,
   Chip,
-  CircularProgress,
   FormControlLabel,
   Paper,
   Switch,
   Typography,
 } from "@mui/material";
 import { useAgency } from "./use-agency";
+import { LoadingState } from "./loading-feedback";
 export default function SettingsPage({
   data,
 }: {
   data: ReturnType<typeof useAgency>;
 }) {
-  if (data.loading)
+  if (data.loading) return <LoadingState label="Loading settings…" />;
+  if (data.loadFailed)
     return (
-      <Box sx={{ display: "grid", placeItems: "center", flex: 1 }}>
-        <CircularProgress aria-label="Loading settings" />
-      </Box>
+      <Alert
+        severity="error"
+        action={<Button onClick={data.retry}>Retry loading</Button>}
+      >
+        {data.error}
+      </Alert>
     );
   return (
     <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>

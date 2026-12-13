@@ -56,6 +56,8 @@ import ImportDialog from "./import-dialog";
 import ClientsPage from "./clients-page";
 import SettingsPage from "./settings-page";
 import { useAgency } from "./use-agency";
+import { BusyOverlay } from "./loading-feedback";
+import { paintLoadingState } from "@/lib/request";
 
 export default function Workspace() {
   const data = useRecruitment();
@@ -107,10 +109,14 @@ export default function Workspace() {
   };
   const exportFile = (format: "csv" | "xlsx") => {
     setMoreAnchor(null);
-    void data.run(async () => {
-      await exportRecords(visible, format);
-      data.setNotice(`${visible.length} candidates exported.`);
-    });
+    void data.run(
+      async () => {
+        await paintLoadingState();
+        await exportRecords(visible, format);
+        data.setNotice(`${visible.length} candidates exported.`);
+      },
+      format === "xlsx" ? "Preparing Excel export…" : "Preparing CSV export…",
+    );
   };
   const modalOpen = filterOpen || importOpen || !!selected;
   if (data.mode === "loading")
@@ -124,8 +130,14 @@ export default function Workspace() {
             <Button onClick={() => location.reload()}>Reload</Button>
           </Alert>
         ) : (
-          <Stack sx={{ alignItems: "center" }} spacing={3}>
-            <CircularProgress />
+          <Stack
+            role="status"
+            aria-live="polite"
+            aria-busy="true"
+            sx={{ alignItems: "center" }}
+            spacing={3}
+          >
+            <CircularProgress aria-label="Loading records" />
             <Typography>Loading records…</Typography>
           </Stack>
         )}
@@ -186,15 +198,17 @@ export default function Workspace() {
                 variant="contained"
                 disabled={data.busy || !data.configured}
               >
-                Sign in
+                {data.busy ? "Signing in…" : "Sign in"}
               </Button>
             </Stack>
           </Box>
         </Paper>
+        <BusyOverlay label={data.busyLabel} />
       </Box>
     );
   return (
     <>
+      <BusyOverlay label={data.busyLabel || agency.busyLabel} />
       <Fab
         color="primary"
         aria-label="Open page menu"
@@ -276,6 +290,7 @@ export default function Workspace() {
       </Menu>
       <Box
         component="main"
+        aria-busy={data.busy || agency.busy}
         sx={{
           maxWidth: 1600,
           mx: "auto",

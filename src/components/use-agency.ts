@@ -7,6 +7,7 @@ import {
   type Client,
   type AutomationSettings,
 } from "@/lib/agency";
+import { requestJson } from "@/lib/request";
 export function useAgency(
   mode: "loading" | "demo" | "live",
   signedIn: boolean,
@@ -14,12 +15,16 @@ export function useAgency(
   const [clients, setClients] = useState<Client[]>([]),
     [settings, setSettings] = useState<AutomationSettings>(defaultAutomation),
     [busy, setBusy] = useState(false),
+    [busyLabel, setBusyLabel] = useState(""),
     [loading, setLoading] = useState(true),
+    [loadFailed, setLoadFailed] = useState(false),
+    [reloadKey, setReloadKey] = useState(0),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setLoadFailed(false);
     setError("");
     if (mode === "loading" || (mode === "live" && !signedIn)) {
       setClients([]);
@@ -48,16 +53,20 @@ export function useAgency(
             setSettings(preferences);
           }
         } else {
-          const res = await fetch("/api/agency", { cache: "no-store" });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error);
+          const data = await requestJson<{
+            clients: Client[];
+            settings: AutomationSettings;
+          }>("/api/agency", { cache: "no-store" });
           if (!cancelled) {
             setClients(data.clients);
             setSettings(automationSchema.parse(data.settings));
           }
         }
       } catch (e) {
-        if (!cancelled) setError((e as Error).message);
+        if (!cancelled) {
+          setError((e as Error).message);
+          setLoadFailed(true);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -65,20 +74,18 @@ export function useAgency(
     return () => {
       cancelled = true;
     };
-  }, [mode, signedIn]);
+  }, [mode, signedIn, reloadKey]);
   const persist = async (
     body: unknown,
     nextClients: Client[],
     nextSettings: AutomationSettings,
   ) => {
     if (mode === "live") {
-      const res = await fetch("/api/agency", {
+      await requestJson("/api/agency", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
     } else
       localStorage.setItem(
         "rdfs-agency-v1",
@@ -87,8 +94,9 @@ export function useAgency(
     setClients(nextClients);
     setSettings(nextSettings);
   };
-  const run = async (fn: () => Promise<void>) => {
+  const run = async (fn: () => Promise<void>, label: string) => {
     setBusy(true);
+    setBusyLabel(label);
     setError("");
     try {
       await fn();
@@ -98,6 +106,7 @@ export function useAgency(
       return false;
     } finally {
       setBusy(false);
+      setBusyLabel("");
     }
   };
   const save = async (client: Client) =>
@@ -112,7 +121,7 @@ export function useAgency(
         settings,
       );
       setNotice("Client saved.");
-    });
+    }, "Saving client…");
   const remove = async (client: Client) =>
     run(async () => {
       await persist(
@@ -121,17 +130,20 @@ export function useAgency(
         settings,
       );
       setNotice("Client deleted.");
-    });
+    }, "Deleting client…");
   const saveSettings = async (next: AutomationSettings) =>
     run(async () => {
       await persist({ type: "settings", settings: next }, clients, next);
       setNotice("Settings saved.");
-    });
+    }, "Saving settings…");
   return {
     clients,
     settings,
     busy,
+    busyLabel,
     loading,
+    loadFailed,
+    retry: () => setReloadKey((value) => value + 1),
     error,
     setError,
     notice,

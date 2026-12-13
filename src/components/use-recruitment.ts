@@ -9,6 +9,7 @@ import {
   type Filters,
 } from "@/lib/model";
 import { sampleCandidates } from "@/lib/sample";
+import { requestJson } from "@/lib/request";
 export function useRecruitment() {
   const [candidates, setCandidates] = useState<Candidate[]>([]),
     [activities, setActivities] = useState<Activity[]>([]),
@@ -17,22 +18,25 @@ export function useRecruitment() {
     [configured, setConfigured] = useState(true),
     [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
+    [busyLabel, setBusyLabel] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const refresh = async () => {
-    const res = await fetch("/api/data", { cache: "no-store" });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error);
+    const data = await requestJson<{
+      candidates: Candidate[];
+      activities: Activity[];
+    }>("/api/data", { cache: "no-store" });
     setCandidates(data.candidates);
     setActivities(data.activities);
   };
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch("/api/session", { cache: "no-store" });
-        if (!res.ok)
-          throw new Error("Unable to open the application. Please reload.");
-        const data = await res.json();
+        const data = await requestJson<{
+          mode: "demo" | "live";
+          authenticated: boolean;
+          configured: boolean;
+        }>("/api/session", { cache: "no-store" });
         if (data.mode === "demo") {
           try {
             const stored = localStorage.getItem("rdfs-demo-v1");
@@ -69,8 +73,9 @@ export function useRecruitment() {
         );
       }
   }, [candidates, activities, mode, ready]);
-  const run = async (fn: () => Promise<void>) => {
+  const run = async (fn: () => Promise<void>, label = "Working…") => {
     setBusy(true);
+    setBusyLabel(label);
     setError("");
     try {
       await fn();
@@ -80,19 +85,18 @@ export function useRecruitment() {
       return false;
     } finally {
       setBusy(false);
+      setBusyLabel("");
     }
   };
   const post = async (body: unknown) => {
     const payload = JSON.stringify(body);
     if (new TextEncoder().encode(payload).length > 3_500_000)
       throw new Error("Please split this import into smaller files.");
-    const res = await fetch("/api/data", {
+    await requestJson("/api/data", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: payload,
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error);
     await refresh();
   };
   const record = (
@@ -139,7 +143,7 @@ export function useRecruitment() {
         });
       }
       setNotice("Candidate saved.");
-    });
+    }, "Saving candidate…");
   const remove = async (candidate: Candidate) =>
     run(async () => {
       if (mode === "live") await post({ type: "delete", id: candidate.id });
@@ -151,7 +155,7 @@ export function useRecruitment() {
         );
       }
       setNotice("Candidate deleted.");
-    });
+    }, "Deleting candidate…");
   const logFilter = async (filters: Filters, count: number) =>
     run(async () => {
       if (mode === "live")
@@ -161,7 +165,7 @@ export function useRecruitment() {
           criteria: summarize(filters),
           count,
         });
-    });
+    }, "Applying filters…");
   const importRows = async (rows: Record<string, string>[], title: string) =>
     run(async () => {
       if (mode === "live") await post({ type: "import", rows, title });
@@ -183,33 +187,32 @@ export function useRecruitment() {
         });
       }
       setNotice("Import complete.");
-    });
+    }, "Importing records…");
   const login = async (email: string, password: string) =>
     run(async () => {
-      const res = await fetch("/api/session", {
+      await requestJson("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
+      setBusyLabel("Loading your records…");
       await refresh();
       setSignedIn(true);
-    });
+    }, "Signing in…");
   const logout = async () =>
     run(async () => {
-      const res = await fetch("/api/session", { method: "DELETE" });
-      if (!res.ok) throw new Error("Unable to sign out. Try again.");
+      await requestJson("/api/session", { method: "DELETE" });
       setSignedIn(false);
       setCandidates([]);
       setActivities([]);
-    });
+    }, "Signing out…");
   return {
     candidates,
     mode,
     signedIn,
     configured,
     busy,
+    busyLabel,
     error,
     setError,
     notice,

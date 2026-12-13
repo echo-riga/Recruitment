@@ -22,6 +22,7 @@ import {
 import { X, Upload } from "lucide-react";
 import { fields, labels, reviewImport, type Candidate } from "@/lib/model";
 import { exportRecords, readFile, type Sheet } from "@/lib/spreadsheets";
+import { paintLoadingState } from "@/lib/request";
 export default function ImportDialog({
   candidates,
   busy,
@@ -33,7 +34,7 @@ export default function ImportDialog({
   candidates: Candidate[];
   busy: boolean;
   error: string;
-  run: (fn: () => Promise<void>) => Promise<boolean>;
+  run: (fn: () => Promise<void>, label?: string) => Promise<boolean>;
   onClose: () => void;
   onImport: (rows: Record<string, string>[], title: string) => Promise<boolean>;
 }) {
@@ -73,6 +74,7 @@ export default function ImportDialog({
   const upload = (file?: File) => {
     if (!file) return;
     void run(async () => {
+      await paintLoadingState();
       const result = await readFile(file);
       const first = result.findIndex((s) => s.headers.length);
       if (first < 0) throw new Error("No column headers found in this file.");
@@ -81,7 +83,7 @@ export default function ImportDialog({
       autoMap(result[first]);
       setFileName(file.name);
       setStep(1);
-    });
+    }, "Reading spreadsheet…");
   };
   return (
     <Dialog
@@ -134,7 +136,10 @@ export default function ImportDialog({
             <Button
               sx={{ mt: 2 }}
               onClick={() =>
-                void run(async () => exportRecords([], "xlsx", true))
+                void run(async () => {
+                  await paintLoadingState();
+                  await exportRecords([], "xlsx", true);
+                }, "Preparing template…")
               }
             >
               Download blank template

@@ -4,7 +4,6 @@ import {
   Alert,
   Box,
   Button,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -25,6 +24,7 @@ import {
 import { Plus, Search, X } from "lucide-react";
 import { clientSchema, type Client } from "@/lib/agency";
 import { useAgency } from "./use-agency";
+import { LoadingState } from "./loading-feedback";
 type Agency = ReturnType<typeof useAgency>;
 const clientFields = {
   name: "Name",
@@ -60,11 +60,15 @@ export default function ClientsPage({ data }: { data: Agency }) {
     data.setError("");
     setSelected({ client, isNew });
   };
-  if (data.loading)
+  if (data.loading) return <LoadingState label="Loading clients…" />;
+  if (data.loadFailed)
     return (
-      <Box sx={{ display: "grid", placeItems: "center", flex: 1 }}>
-        <CircularProgress aria-label="Loading clients" />
-      </Box>
+      <Alert
+        severity="error"
+        action={<Button onClick={data.retry}>Retry loading</Button>}
+      >
+        {data.error}
+      </Alert>
     );
   return (
     <>
@@ -413,7 +417,7 @@ function ClientDialog({
               }
             }}
           >
-            Delete client
+            {data.busy ? "Deleting…" : "Delete client"}
           </Button>
         </DialogActions>
       </Dialog>

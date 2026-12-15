@@ -34,25 +34,34 @@ test("résumé ranking uses sample data and keeps draft filters", async ({
   await dialog.getByLabel("Name", { exact: true }).fill("Reyes");
   await dialog.getByRole("button", { name: "Résumé ranking" }).click();
   const rank = dialog.getByRole("button", { name: "Rank résumés" });
-  await expect(rank).toBeDisabled();
   const prompt = dialog.getByRole("textbox", {
     name: "What do you want to look for?",
   });
-  const query =
-    "Find candidates aged 19+ with 2 years of experience.\nPrioritize sales.";
-  await prompt.fill(query);
+  const query = "2 years minimum exp";
+  await expect(prompt).toHaveValue(query);
   await rank.click();
-  const rows = dialog.getByRole("listitem");
-  await expect(rows).toHaveCount(6);
-  await expect(rows.first()).toContainText("Mara Diaz");
-  await expect(rows.first()).toContainText("3 of 3 matched");
-  await rows.first().locator("summary").click();
-  await expect(rows.first().getByText(/Managed client accounts/)).toBeVisible();
+  const bars = dialog
+    .getByRole("group", { name: "Years of experience" })
+    .getByRole("button");
+  await expect(bars).toHaveCount(5);
+  await expect(bars.first()).toHaveAccessibleName("Rank 1, Leo Reyes, 6 years");
+  const positions = await bars.evaluateAll((elements) =>
+    elements.map((el) => {
+      const rect = el.lastElementChild!.getBoundingClientRect();
+      return { x: rect.x, height: rect.height };
+    }),
+  );
+  expect(positions[1].x).toBeLessThan(positions[0].x);
+  expect(positions[2].x).toBeGreaterThan(positions[0].x);
+  for (let i = 1; i < positions.length; i++)
+    expect(positions[i].height).toBeLessThan(positions[i - 1].height);
+  await bars.nth(3).click();
+  await expect(dialog.getByText(/Managed client accounts/)).toBeVisible();
   await dialog.getByRole("button", { name: "Edit prompt" }).click();
   await expect(prompt).toHaveValue(query);
-  await prompt.fill("I want someone who knows SQL.");
+  await prompt.fill("I want someone with at least 4 years of experience.");
   await rank.click();
-  await expect(rows.first()).toContainText("Leo Reyes");
+  await expect(bars).toHaveCount(3);
   await dialog.getByRole("button", { name: "Back to filters" }).click();
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Reyes");
 });

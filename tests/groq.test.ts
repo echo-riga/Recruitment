@@ -78,6 +78,12 @@ test("Groq guides intake while confirmation and handoff remain controlled by the
     asked: "firstName" as const,
     draft: {},
   };
+  const complete = await respondWithGroq(
+    initial,
+    "Ana Cruz\n02/01/2005\nCainta\nOrtigas\nBSIT\n09171234567\nana@example.org",
+  );
+  assert.equal(complete.state.stage, "review");
+  assert.equal(calls, 0);
   const step = await respondWithGroq(initial, "I'm Ana Cruz");
   assert.equal(step.state.asked, "residence");
   assert.match(step.reply!.text, /Where do you live/);

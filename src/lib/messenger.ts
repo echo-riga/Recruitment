@@ -43,7 +43,7 @@ const consent: Reply = {
   options: ["Yes, that’s okay", "No thanks"],
 };
 const applicationForm: Reply = {
-  text: `Thank you! Please copy this list and send your details in one message. Use MM/DD/YYYY for your birth date. For work location, enter the city or area, or write “Not working”.
+  text: `Thank you! Send your answers in one message, one per line in this order. No labels needed. Use MM/DD/YYYY for your birth date. For work location, enter the city or area, or write “Not working”.
 
 Full name:
 Birth date:
@@ -53,7 +53,7 @@ Course:
 Mobile number:
 Email:
 
-Leave anything you're unsure about blank. I'll follow up only on missing details.`,
+Leave a blank line for anything you're unsure about. I'll follow up only on missing details.`,
 };
 function review(thread: Thread): Result {
   const d = thread.draft ?? {};

@@ -102,6 +102,38 @@ function birthDate(value: string) {
   ].join("-");
   return candidateSchema.shape.birthDate.safeParse(iso).success ? iso : "";
 }
+// Use the name and date slots to recognize the form. Keep blank
+// lines so a skipped city doesn't move the work location into its slot.
+function orderedForm(text: string) {
+  const lines = text
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.trim());
+  if (lines[0].match(datePattern)?.[0] === lines[0]) lines.unshift("");
+  if (lines.length < 4 || lines.length > 7 || lines.some((s) => s.includes(":")))
+    return;
+  const [name, date, home, work, course = "", phone = "", email = ""] = lines;
+  if (name && (!namePattern.test(name) || conversational.test(name))) return;
+  if (date ? date.match(datePattern)?.[0] !== date : !phone && !email) return;
+  if (
+    lines.slice(2, 5).some(
+      (s) => /[@?]|\d{7}/.test(s) || homeLabel.test(s) || workLabel.test(s),
+    )
+  )
+    return;
+  if (phone && !/^[+\d ()-]+$/.test(phone) && !phone.includes("@")) return;
+  if (email && !/[.@]/.test(email)) return;
+  return [
+    name,
+    date,
+    home && "City of residence: " + home,
+    work && "Work location: " + work,
+    course && "Course: " + course,
+    phone.replace(/[()]/g, ""),
+    candidateSchema.shape.email.safeParse(email).success ? email : "",
+  ].join("\n");
+}
+
 export function extract(
   text: string,
   current: Details,
@@ -109,6 +141,8 @@ export function extract(
   editing = false,
 ) {
   const d = { ...current };
+  const form = editing ? undefined : orderedForm(text);
+  if (form) text = form;
   const corrections =
     editing ||
     /\b(?:sorry|correction|actually|pala|update|instead)\b/i.test(text);
@@ -141,7 +175,10 @@ export function extract(
   for (const raw of parts) {
     let part = raw.trim().replace(/[.!]+$/, "");
     // Ignore labels left blank in the copied application form.
-    if (!part || /^(full name|birth date|city of residence|work location|course|mobile number|email):$/i.test(part))
+    if (
+      !part ||
+      /^(full name|birth date|city of residence|work location|course|mobile number|email):$/i.test(part)
+    )
       continue;
     const email = part.match(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i)?.[0];
     if (email && candidateSchema.shape.email.safeParse(email).success) {
@@ -155,7 +192,8 @@ export function extract(
       /(?<!\d)(?:(?:\+?63|0)9(?:[ -]?\d){9}|\+?\d{8,15})(?!\d)/,
     )?.[0];
     if (phone) {
-      d.phone = phone.replace(/[ -]/g, "");
+      const number = phone.replace(/[ -]/g, "");
+      if (!number.startsWith("09") || number.length === 11) d.phone = number;
       part = part
         .replace(phone, "")
         .replace(
@@ -298,5 +336,5 @@ export function extract(
     d.notes = [...new Set([...(d.notes?.split("\n") ?? []), ...notes])]
       .join("\n")
       .slice(0, 5000);
-  return { details: d, clarify, invalidDate };
+  return { details: d, clarify, invalidDate, ordered: !!form };
 }

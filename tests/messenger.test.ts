@@ -209,6 +209,35 @@ test("one short answer at a time, optional skips and private staff notes", () =>
   assert.deepEqual(fresh.state.draft, {});
   assert.equal(fresh.candidate, undefined);
 });
+test("unlabeled answers keep both locations while contact details are corrected", () => {
+  const start = respond({ stage: "consent" }, "Yes");
+  const reply = respond(
+    start.state,
+    'Ana Cruz\n02/01/2005\nCainta\nOrtigas\nBSIT\n0947123456\nana"example.org',
+  );
+  assert.equal(reply.state.draft?.residence, "Cainta");
+  assert.equal(reply.state.draft?.employment, "Ortigas");
+  assert.equal(reply.state.draft?.degree, "BSIT");
+  assert.equal(reply.state.draft?.notes, undefined);
+  assert.equal(reply.state.asked, "phone");
+  const phone = respond(reply.state, "09171234567");
+  assert.equal(phone.state.asked, "email");
+  assert.equal(respond(phone.state, "ana@example.org").state.stage, "review");
+});
+
+test("blank lines in unlabeled answers preserve the other fields", () => {
+  const start = respond({ stage: "consent" }, "Yes");
+  const fields = ["firstName", "birthDate", "residence", "employment", "degree", "phone", "email"];
+  const answers = ["Ana Cruz", "02/01/2005", "Cainta", "Ortigas", "BSIT", "09171234567", "ana@example.org"];
+  fields.forEach((field, index) => {
+    const lines = [...answers];
+    lines[index] = "";
+    const partial = respond(start.state, lines.join("\r\n"));
+    assert.equal(partial.state.asked, field);
+    assert.equal(respond(partial.state, answers[index]).state.stage, "review");
+  });
+});
+
 test("the opening form goes to review or asks only for missing details", () => {
   const start = respond({ stage: "consent" }, "Yes");
   const form = start.reply!.text.split("\n\n")[1].split("\n");

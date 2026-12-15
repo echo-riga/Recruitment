@@ -141,7 +141,8 @@ test("natural sentences and reversed labels from the Page conversation", () => {
   assert.equal(respond(greeting.state, "Hi").reply, undefined);
   const consent = respond(greeting.state, "Become an FA");
   const first = respond(consent.state, "Yes, that’s okay");
-  assert.equal(first.state.asked, "firstName");
+  assert.equal(first.state.asked, undefined);
+  assert.match(first.reply!.text, /one message/);
   const name = respond(first.state, "John Doe is my name\nAge is 21");
   assert.equal(name.state.asked, "birthDate");
   const skip = respond(name.state, "Skip for now");
@@ -204,9 +205,22 @@ test("one short answer at a time, optional skips and private staff notes", () =>
   assert.equal(result.candidate?.exam, "Passed");
   const restart = respond(saved.state, "Start over", existing);
   const fresh = respond(restart.state, "Yes, that’s okay", existing);
-  assert.equal(fresh.state.asked, "firstName");
+  assert.match(fresh.reply!.text, /Full name:[\s\S]+Email:/);
   assert.deepEqual(fresh.state.draft, {});
   assert.equal(fresh.candidate, undefined);
+});
+test("the opening form goes to review or asks only for missing details", () => {
+  const start = respond({ stage: "consent" }, "Yes");
+  const form = start.reply!.text.split("\n\n")[1].split("\n");
+  const values = ["Ana Cruz", "02/01/2000", "Pasig", "Makati", "BSIT", "09171234567", "ana@example.org"];
+  assert.equal(form.length, values.length);
+  const answer = () => form.map((label, i) => label + " " + values[i]).join("\n");
+  assert.equal(respond(start.state, answer()).state.stage, "review");
+  values[3] = "";
+  const partial = respond(start.state, answer());
+  assert.equal(partial.state.asked, "employment");
+  assert.ok(!partial.state.draft?.notes);
+  assert.equal(respond(partial.state, "Makati").state.stage, "review");
 });
 test("birth date replaces the age question, can be corrected and stays current in Manila", () => {
   const start = respond({ stage: "intake" }, "Ana Cruz");

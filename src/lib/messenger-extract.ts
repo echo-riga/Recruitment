@@ -140,7 +140,9 @@ export function extract(
     );
   for (const raw of parts) {
     let part = raw.trim().replace(/[.!]+$/, "");
-    if (!part) continue;
+    // Ignore labels left blank in the copied application form.
+    if (!part || /^(full name|birth date|city of residence|work location|course|mobile number|email):$/i.test(part))
+      continue;
     const email = part.match(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i)?.[0];
     if (email && candidateSchema.shape.email.safeParse(email).success) {
       d.email = email;

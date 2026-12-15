@@ -42,6 +42,19 @@ const consent: Reply = {
   text: "To make applying easier, you're chatting with our chatbot. We'll ask for details such as your contact information, birth date, age and education so an advisor can review them and follow up with you. May we save your details for your application?",
   options: ["Yes, that’s okay", "No thanks"],
 };
+const applicationForm: Reply = {
+  text: `Thank you! Please copy this list and send your details in one message. Use MM/DD/YYYY for your birth date. For work location, enter the city or area, or write “Not working”.
+
+Full name:
+Birth date:
+City of residence:
+Work location:
+Course:
+Mobile number:
+Email:
+
+Leave anything you're unsure about blank. I'll follow up only on missing details.`,
+};
 function review(thread: Thread): Result {
   const d = thread.draft ?? {};
   const values = {
@@ -205,7 +218,7 @@ export function respond(
     };
     return existing && !thread.fresh
       ? review(start)
-      : ask(start, undefined, "Thank you! ");
+      : { state: start, reply: applicationForm };
   }
   if (thread.stage === "complete" && existing) {
     if (greeting || cmd === "thanks" || cmd === "thank you")
@@ -255,8 +268,11 @@ export function respond(
     const field = keys.find((k) => names[k].toLowerCase() === cmd);
     if (field) return ask(thread, field);
   }
-  if (greeting)
+  if (greeting || cmd === "keep going") {
+    if (!thread.asked && !thread.reviewing && !Object.keys(base).length)
+      return { state: thread, reply: applicationForm };
     return thread.reviewing ? review(thread) : ask(thread, thread.asked);
+  }
   if (text.endsWith("?") && !aiDetails)
     return {
       state: thread,
@@ -265,8 +281,6 @@ export function respond(
         options: ["Talk to an advisor", "Keep going"],
       },
     };
-  if (cmd === "keep going")
-    return thread.reviewing ? review(thread) : ask(thread, thread.asked);
   const expected = thread.asked ?? missing(base, thread.skipped);
   if (
     /^(skip|skip for now|later)$/.test(cmd) &&

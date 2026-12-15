@@ -64,7 +64,9 @@ For browser checks, run the app on port 3000, then `npm run test:browser`. The c
 
 Apply the Drizzle migrations before deployment. In the Vercel project, open Storage, create a **Private** Blob store in Singapore, connect it to Production and redeploy. Keep its generated environment variables server-only. For local testing use a separate private store with a server-only BLOB_READ_WRITE_TOKEN.
 
-In Candidates, save the candidate first, then use the Résumé column to upload one PDF or DOCX up to 5 MB. Signed-in staff can open PDFs, download either format, replace the file or remove it. Remove the file before deleting a candidate. Demo mode has no uploads. Files are excluded from exports and Messenger. Temporary uploads expire after one day. If a replacement logs a cleanup warning, check the private store for unlinked files.
+In Candidates, save the candidate first, then use the Résumé column to upload one PDF or DOCX up to 5 MB. Signed-in staff can open PDFs, download either format, replace the file or remove it. Remove the file before deleting a candidate. Demo mode has no uploads. Files are excluded from exports. Messenger accepts an optional CV after consent and before confirmation. Temporary uploads expire after one day. If a replacement logs a cleanup warning, check the private store for unlinked files.
+
+Messenger reads text from DOCX files and the first five pages of PDFs to suggest missing fields. Scans without text can still be attached. Typed answers take priority. Applicants can type **Remove CV** to detach a file before confirming. Only the confirmed application links to the private file in the Résumé column. Unconfirmed uploads expire after one day.
 
 ## Messenger test Page
 

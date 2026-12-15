@@ -12,6 +12,7 @@ export type Thread = {
   stage:
     "menu" | "consent" | "intake" | "review" | "edit" | "paused" | "complete";
   draft?: Details;
+  cvPath?: string;
   consentAt?: string;
   aiConsent?: boolean;
   asked?: Field;
@@ -22,7 +23,7 @@ export type Thread = {
   aiHistory?: { user: string; assistant: string }[];
 };
 export type Reply = { text: string; options?: string[] };
-type Result = { state: Thread; candidate?: Candidate; reply?: Reply };
+export type Result = { state: Thread; candidate?: Candidate; reply?: Reply };
 const options = ["Become an FA", "General inquiry", "Talk to an advisor"];
 const menu: Reply = {
   text: "Hi! 👋 I'm the team's chatbot. How can we help you today?",
@@ -39,7 +40,7 @@ const names: Record<Field, string> = {
   email: "Email",
 };
 const consent: Reply = {
-  text: "To make applying easier, you're chatting with our chatbot. We'll ask for details such as your contact information, birth date, age and education so an advisor can review them and follow up with you. May we save your details for your application?",
+  text: "I'm the team's chatbot. We collect contact details, birth date, age and education for an advisor to review and follow up. If you attach a CV, we'll read it to fill in missing details and save the file with your application. May we collect and save your information?",
   options: ["Yes, that’s okay", "No thanks"],
 };
 const applicationForm: Reply = {
@@ -53,9 +54,11 @@ Course:
 Mobile number:
 Email:
 
+CV (optional): Attach one PDF or DOCX up to 5 MB before you confirm. I'll use it to fill in missing details.
+
 Leave a blank line for anything you're unsure about. I'll follow up only on missing details.`,
 };
-function review(thread: Thread): Result {
+export function review(thread: Thread): Result {
   const d = thread.draft ?? {};
   const values = {
     ...d,
@@ -74,10 +77,17 @@ function review(thread: Thread): Result {
     (k) => names[k] + ": " + (values[k] === "" ? "--" : (values[k] ?? "--")),
   );
   if (d.notes) lines.push("Other details: " + d.notes.slice(0, 300));
+  lines.push(
+    thread.cvPath
+      ? "CV attached • Type Remove CV to detach it."
+      : "Optional: Attach a CV before saving (PDF or DOCX, up to 5 MB).",
+  );
   return {
     state: { ...thread, stage: "review", asked: undefined, reviewing: true },
     reply: {
-      text: "Does this look right? Saving creates a new application.\n\n" + lines.join("\n"),
+      text:
+        "Does this look right? Saving creates a new application.\n\n" +
+        lines.join("\n"),
       options: ["Yes, save it", "Change something", "Talk to an advisor"],
     },
   };
@@ -94,9 +104,11 @@ export function ask(thread: Thread, field?: Field, lead = ""): Result {
   return {
     state: { ...thread, stage: "intake", asked: next },
     reply: {
-      text: lead + ((next === "phone" || next === "email")
-        ? thread.issues?.[next] ?? questions[next]
-        : questions[next]),
+      text:
+        lead +
+        (next === "phone" || next === "email"
+          ? (thread.issues?.[next] ?? questions[next])
+          : questions[next]),
       options: buttons.length ? buttons : undefined,
     },
   };
@@ -163,6 +175,12 @@ export function respond(
     return { state: { stage: "consent" }, reply: consent };
   if (cmd === "menu") return { state: { stage: "menu" }, reply: menu };
   if (thread.stage === "paused") return { state: thread };
+  if (cmd === "remove cv" && thread.cvPath) {
+    const cleared = { ...thread, cvPath: undefined };
+    return thread.stage === "review"
+      ? review(cleared)
+      : ask(cleared, thread.asked, "CV removed. ");
+  }
   if (
     /^(stop|cancel|no thanks|decline|ayoko)$/.test(cmd) ||
     (thread.stage === "consent" && cmd === "no")
@@ -306,7 +324,10 @@ export function respond(
     if (details[field] && !extracted.issues[field]) delete issues[field];
   }
   const next: Thread = { ...thread, draft: details, issues };
-  if ((expected === "phone" || expected === "email") && extracted.issues[expected])
+  if (
+    (expected === "phone" || expected === "email") &&
+    extracted.issues[expected]
+  )
     return ask(next, expected);
   if (invalidDate) return ask(next, "birthDate", "Could you check that date? ");
   if (clarify)

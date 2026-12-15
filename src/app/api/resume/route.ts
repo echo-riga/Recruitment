@@ -1,17 +1,12 @@
 import { NextRequest } from "next/server";
 import { del, get, issueSignedToken, presignUrl, put } from "@vercel/blob";
 import { and, eq } from "drizzle-orm";
-import { unzipSync } from "fflate";
+import { validResume } from "@/lib/validate-resume";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { candidates, resumes } from "@/db/schema";
 import { authenticated } from "@/lib/auth";
-import {
-  maxResumeBytes,
-  resumeTypes,
-  resumeExtension,
-  type ResumeType,
-} from "@/lib/resume";
+import { maxResumeBytes, resumeTypes, resumeExtension } from "@/lib/resume";
 
 const error = (message: string, status: number) =>
   Response.json({ error: message }, { status });
@@ -24,31 +19,6 @@ const input = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("remove") }),
 ]);
-function valid(bytes: Buffer, ext: ResumeType) {
-  if (!bytes.length || bytes.length > maxResumeBytes) return false;
-  if (ext === "pdf")
-    return (
-      bytes.subarray(0, 5).toString() === "%PDF-" &&
-      bytes.subarray(-1024).includes("%%EOF")
-    );
-  try {
-    // Inspect the ZIP directory without decompressing untrusted entries.
-    const entries = new Set<string>();
-    unzipSync(bytes, {
-      filter: (file) => {
-        entries.add(file.name);
-        return false;
-      },
-    });
-    return (
-      entries.has("[Content_Types].xml") &&
-      entries.has("word/document.xml") &&
-      !entries.has("word/vbaProject.bin")
-    );
-  } catch {
-    return false;
-  }
-}
 async function handle(req: NextRequest) {
   if (!(await authenticated())) return error("Sign in required", 401);
   if (req.method === "POST" && req.headers.get("origin") !== req.nextUrl.origin)
@@ -130,7 +100,7 @@ async function handle(req: NextRequest) {
   if (staged?.statusCode !== 200 || staged.blob.size > maxResumeBytes)
     return error("Upload missing or too large", 400);
   const bytes = Buffer.from(await new Response(staged.stream).arrayBuffer());
-  if (!valid(bytes, ext)) {
+  if (!validResume(bytes, ext)) {
     await del(pathname);
     return error("Choose a valid PDF or DOCX file up to 5 MB.", 400);
   }

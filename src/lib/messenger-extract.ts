@@ -123,7 +123,7 @@ function orderedForm(text: string) {
     return;
   if (phone && !/^[+\d ()-]+$/.test(phone) && !phone.includes("@")) return;
   return [
-    name,
+    name && "Full name: " + name,
     date,
     home && "City of residence: " + home,
     work && "Work location: " + work,
@@ -141,7 +141,7 @@ export function extract(
 ) {
   const d = { ...current };
   const issues: Partial<Record<"phone" | "email", string>> = {};
-  const form = editing ? undefined : orderedForm(text);
+  const form = orderedForm(text);
   if (form) text = form;
   const corrections =
     editing ||

@@ -1,14 +1,24 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { setTtl } from "@vercel/blob";
 import { eq, sql, and } from "drizzle-orm";
 import { drizzle, type NeonDatabase } from "drizzle-orm/neon-serverless";
 import { Client } from "@neondatabase/serverless";
 import {
   appSettings,
   candidates,
+  resumes,
   messengerThreads as threads,
 } from "@/db/schema";
-import { ask, respond, type Reply, type Thread } from "./messenger";
+import {
+  ask,
+  respond,
+  review,
+  type Reply,
+  type Thread,
+  type Result,
+} from "./messenger";
+import { stageCv } from "./messenger-cv";
 import { candidateSchema } from "./model";
 import { converseWithGroq } from "./groq";
 import { extract } from "./messenger-extract";
@@ -42,6 +52,14 @@ const eventSchema = z.object({
       is_echo: z.boolean().optional(),
       app_id: z.union([z.number(), z.string()]).optional(),
       text: z.string().optional(),
+      attachments: z
+        .array(
+          z.object({
+            type: z.string(),
+            payload: z.unknown().optional(),
+          }),
+        )
+        .optional(),
       quick_reply: z.object({ payload: z.string() }).optional(),
     })
     .optional(),
@@ -50,6 +68,7 @@ const eventSchema = z.object({
     .optional(),
 });
 export type Incoming = {
+  files?: string[];
   id: string;
   mid: string;
   text: string;
@@ -109,11 +128,18 @@ export function events(
       const user = manual ? recipient.id : sender.id;
       const text =
         message?.quick_reply?.payload ?? postback?.payload ?? message?.text;
-      if (!manual && !text?.trim()) {
+      const files = message?.attachments
+        ?.filter((a) => a.type === "file")
+        .map(
+          (a) =>
+            z.object({ url: z.string() }).safeParse(a.payload).data?.url ?? "",
+        );
+      if (!manual && !text?.trim() && !files?.length) {
         skipped("no text");
         continue;
       }
       result.push({
+        ...(files?.length ? { files } : {}),
         id: page + ":" + user,
         sender: user,
         manual,
@@ -138,6 +164,7 @@ export async function respondWithGroq(
   // Keep consent, confirmation, skip, handoff and other navigation deterministic.
   if (
     !state.consentAt ||
+    state.cvPath ||
     !state.aiConsent ||
     state.stage !== "intake" ||
     /^(start over|restart|menu|stop|cancel|no thanks|decline|ayoko|general inquiry|general question|talk to an advisor|human|advisor|agent|i have a question|become an fa|become a financial advisor|apply|fa|i want to apply|interested po|interested|hi|hello|hey|good morning|good afternoon|good evening|kumusta|kamusta|done|review my details|review|finish|change something|edit|change|no|not quite|keep going|skip|skip for now|later)( po)?$/.test(
@@ -157,7 +184,8 @@ export async function respondWithGroq(
     checks.clarify ||
     Object.keys(checks.issues).length ||
     Object.keys(state.issues ?? {}).length
-  ) return fallback;
+  )
+    return fallback;
   const ai = await converseWithGroq(text, state);
   if (!ai) return fallback;
   const result = respond(state, text, existing, ai.details);
@@ -184,6 +212,46 @@ export async function respondWithGroq(
   return next;
 }
 
+export async function receiveCv(
+  state: Thread,
+  files: string[],
+  caption: string,
+  upload = stageCv,
+): Promise<Result> {
+  if (state.stage === "paused") return { state };
+  if (!state.consentAt || !["intake", "review", "edit"].includes(state.stage)) {
+    if (state.stage === "complete")
+      return {
+        state,
+        reply: {
+          text: "Your application is already saved. Attach a CV before confirming a new application.",
+          options: ["Start over"],
+        },
+      };
+    return respond(state, "Apply");
+  }
+  // A caption may contain the form, but an attachment never confirms a save.
+  const typed = caption.trim() ? respond(state, caption) : undefined;
+  if (typed && ["paused", "menu", "consent"].includes(typed.state.stage))
+    return typed;
+  const current = typed && !typed.candidate ? typed.state : state;
+  const cv =
+    files.length === 1 ? await upload(files[0]).catch(() => null) : null;
+  const draft = { ...cv?.details, ...current.draft };
+  const next = { ...current, draft, cvPath: cv?.path ?? current.cvPath };
+  const result =
+    current.reviewing && draft.firstName && draft.lastName
+      ? review(next)
+      : ask(next);
+  const feedback = !cv
+    ? "I couldn't attach that file. Please send one PDF or DOCX up to 5 MB, or continue without a new CV."
+    : Object.keys(cv.details).length
+      ? "CV attached. Please check the details before saving."
+      : "CV attached. I couldn't read the details automatically, so please enter them here.";
+  if (result.reply) result.reply.text = feedback + "\n\n" + result.reply.text;
+  return result;
+}
+
 export async function processEvent(db: NeonDatabase, event: Incoming) {
   return db.transaction(async (tx) => {
     const { id, mid } = event;
@@ -201,30 +269,55 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
     if (row?.recent.includes(mid))
       return row.pending?.mid === mid ? row.pending.reply : undefined;
     // Only the completed conversation can review its latest submission.
-    const [record] = row?.state.stage === "complete" && row.candidateId
-      ? await tx
-          .select()
-          .from(candidates)
-          .where(eq(candidates.id, row.candidateId))
-          .for("update")
-      : [];
+    const [record] =
+      row?.state.stage === "complete" && row.candidateId
+        ? await tx
+            .select()
+            .from(candidates)
+            .where(eq(candidates.id, row.candidateId))
+            .for("update")
+        : [];
     const state: Thread = row?.state ?? { stage: "menu" };
-    const result = event.manual
+    let result: Result = event.manual
       ? { state: { stage: "paused" as const } }
-      : await respondWithGroq(
-          state,
-          event.text,
-          record ? candidateSchema.parse(record) : undefined,
-        );
+      : event.files?.length
+        ? await receiveCv(state, event.files, event.text)
+        : await respondWithGroq(
+            state,
+            event.text,
+            record ? candidateSchema.parse(record) : undefined,
+          );
     // A repeated greeting must not displace the first greeting awaiting delivery.
     if (!result.reply && result.state === state && state.stage === "menu")
       return;
-    if (result.candidate) await tx.insert(candidates).values(result.candidate);
+    if (result.candidate && state.cvPath) {
+      const kept = await setTtl(state.cvPath, { ttlDays: null }).catch(
+        () => null,
+      );
+      if (!kept) {
+        result = {
+          state,
+          reply: {
+            text: "I couldn't save the CV. Please attach it again or remove it, then confirm your application.",
+            options: ["Remove CV", "Yes, save it"],
+          },
+        };
+      }
+    }
+    if (result.candidate) {
+      await tx.insert(candidates).values(result.candidate);
+      if (state.cvPath)
+        await tx.insert(resumes).values({
+          candidateId: result.candidate.id,
+          pathname: state.cvPath,
+        });
+    }
     const saved = {
       id,
-      candidateId: result.state.stage === "complete"
-        ? result.candidate?.id ?? record?.id ?? null
-        : null,
+      candidateId:
+        result.state.stage === "complete"
+          ? (result.candidate?.id ?? record?.id ?? null)
+          : null,
       state: result.state,
       recent: [mid, ...(row?.recent ?? [])].slice(0, 128),
       pending: result.reply ? { mid, reply: result.reply } : null,

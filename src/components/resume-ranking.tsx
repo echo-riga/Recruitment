@@ -88,6 +88,10 @@ function ExperienceChart({ prompt }: { prompt: string }) {
     <Box
       sx={{
         "@keyframes rankingFade": { from: { opacity: 0 }, to: { opacity: 1 } },
+        "@keyframes podiumRise": {
+          from: { transform: "translateY(var(--bar-height))" },
+          to: { transform: "translateY(0)" },
+        },
         animation: "rankingFade 450ms ease-out",
         "@media (prefers-reduced-motion: reduce)": { animation: "none" },
       }}
@@ -112,6 +116,7 @@ function ExperienceChart({ prompt }: { prompt: string }) {
               gridTemplateColumns:
                 "repeat(" + (2 * center - 1) + ",minmax(0,1fr))",
               alignItems: "end",
+              clipPath: "inset(-8px -8px 0)",
               gap: { xs: 0.5, sm: 2 },
               mt: 3,
               borderBottom: "1px solid",
@@ -120,6 +125,7 @@ function ExperienceChart({ prompt }: { prompt: string }) {
           >
             {ranked.map((cv, i) => {
               const position = center + (i % 2 ? -1 : 1) * Math.ceil(i / 2);
+              const delay = 200 * (1 - i / Math.max(1, ranked.length - 1));
               const color = i === 0 ? "#b52236" : i < 3 ? "#435770" : "#64768b";
               return (
                 <ButtonBase
@@ -136,6 +142,10 @@ function ExperienceChart({ prompt }: { prompt: string }) {
                     " years"
                   }
                   sx={{
+                    "--bar-height": `calc(38px + ${cv.years / ranked[0].years} * clamp(88px, 19vh, 180px))`,
+                    "@media (prefers-reduced-motion: no-preference)": {
+                      animation: `podiumRise 800ms cubic-bezier(.22,.7,.25,1) ${delay}ms backwards`,
+                    },
                     gridColumn: position,
                     gridRow: 1,
                     display: "flex",
@@ -183,10 +193,7 @@ function ExperienceChart({ prompt }: { prompt: string }) {
                       justifyContent: "center",
                       pt: 1.25,
                       width: "100%",
-                      height:
-                        "calc(38px + " +
-                        cv.years / ranked[0].years +
-                        " * clamp(88px, 19vh, 180px))",
+                      height: "var(--bar-height)",
                       bgcolor: color,
                       borderRadius: "8px 8px 0 0",
                       color: "white",

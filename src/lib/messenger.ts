@@ -40,7 +40,7 @@ const names: Record<Field, string> = {
   email: "Email",
 };
 const consent: Reply = {
-  text: "I'm the team's chatbot. We collect contact details, birth date, age and education for an advisor to review and follow up. If you attach a CV, we'll read it to fill in missing details and save the file with your application. May we collect and save your information?",
+  text: "I'm the team's chatbot. We collect contact details, birth date, age and education for an advisor to review and follow up. You can also attach a CV if you’d like. May we collect and save your information?",
   options: ["Yes, that’s okay", "No thanks"],
 };
 const applicationForm: Reply = {
@@ -54,7 +54,7 @@ Course:
 Mobile number:
 Email:
 
-CV (optional): Attach one PDF or DOCX up to 5 MB before you confirm. I'll use it to fill in missing details.
+CV (optional): Attach one PDF or DOCX up to 5 MB before you confirm.
 
 Leave a blank line for anything you're unsure about. I'll follow up only on missing details.`,
 };

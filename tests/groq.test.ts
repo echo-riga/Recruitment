@@ -47,6 +47,54 @@ test("Groq extraction validates output and keeps the applicant review step", asy
   assert.equal(respond(step.state, "Review my details").state.stage, "review");
 });
 
+test("a corrected full name completes a spaced form without an AI confirmation loop", async (t) => {
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("No AI turn expected");
+  });
+  const start = respond({ stage: "consent" }, "Yes");
+  const partial = await respondWithGroq(
+    start.state,
+    "Mrk\n02/ 02/ 2005\npasig\ncainta\nbsit\n0923 231 1231\njohn@example.org",
+  );
+  assert.equal(partial.state.asked, "firstName");
+  assert.match(partial.reply!.text, /first and last name/);
+  assert.equal(partial.state.draft?.firstName, "Mrk");
+  const corrected = await respondWithGroq(partial.state, "Mark Riga");
+  assert.equal(corrected.state.stage, "review");
+  assert.doesNotMatch(corrected.reply!.text, /Mrk/);
+  const saved = await respondWithGroq(corrected.state, "Save my details");
+  assert.equal(saved.candidate?.firstName, "Mark");
+  assert.equal(saved.candidate?.lastName, "Riga");
+  assert.equal(saved.candidate?.birthDate, "2005-02-02");
+  assert.equal(saved.candidate?.residence, "Pasig");
+  assert.equal(saved.candidate?.employment, "Cainta");
+  assert.equal(saved.candidate?.degree, "BSIT");
+  assert.equal(saved.candidate?.phone, "09232311231");
+  assert.equal(saved.candidate?.email, "john@example.org");
+  assert.equal(saved.candidate?.notes, "");
+  const repeat = await respondWithGroq(
+    saved.state,
+    "I confirm",
+    saved.candidate,
+  );
+  assert.equal(repeat.candidate, undefined);
+  const incomplete = await respondWithGroq(partial.state, "Save my details");
+  assert.equal(incomplete.state.asked, "firstName");
+  const name = await respondWithGroq(
+    { ...partial.state, draft: { firstName: "Mrk" } },
+    "Mark Riga",
+  );
+  assert.equal(name.state.asked, "birthDate");
+  const review = await respondWithGroq(name.state, "Save my details");
+  assert.equal(review.state.stage, "review");
+  assert.equal(review.candidate, undefined);
+  assert.equal(
+    (await respondWithGroq(review.state, "I confirm")).candidate?.firstName,
+    "Mark",
+  );
+  assert.equal(fetchMock.mock.calls.length, 0);
+});
+
 test("Groq guides intake while confirmation and handoff remain controlled by the app", async (t) => {
   const originalKey = process.env.GROQ_API_KEY;
   process.env.GROQ_API_KEY = "test-key";

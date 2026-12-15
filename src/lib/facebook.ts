@@ -12,6 +12,7 @@ import {
 } from "@/db/schema";
 import {
   ask,
+  confirmationCommand,
   respond,
   review,
   type Reply,
@@ -167,6 +168,12 @@ export async function respondWithGroq(
     state.cvPath ||
     !state.aiConsent ||
     state.stage !== "intake" ||
+    fallback.state.stage !== "intake" ||
+    confirmationCommand.test(command) ||
+    (state.asked === "firstName" &&
+      !!state.draft?.firstName &&
+      !state.draft.lastName &&
+      !command.endsWith("?")) ||
     /^(start over|restart|menu|stop|cancel|no thanks|decline|ayoko|general inquiry|general question|talk to an advisor|human|advisor|agent|i have a question|become an fa|become a financial advisor|apply|fa|i want to apply|interested po|interested|hi|hello|hey|good morning|good afternoon|good evening|kumusta|kamusta|done|review my details|review|finish|change something|edit|change|no|not quite|keep going|skip|skip for now|later)( po)?$/.test(
       command,
     )
@@ -188,6 +195,12 @@ export async function respondWithGroq(
     return fallback;
   const ai = await converseWithGroq(text, state);
   if (!ai) return fallback;
+  if (
+    !ai.nextField &&
+    !command.endsWith("?") &&
+    Object.keys(ai.details).length === 0
+  )
+    return fallback;
   const result = respond(state, text, existing, ai.details);
   // The server owns review, save, and validation; never replace those replies.
   if (result.state.stage !== "intake" || !result.reply) return result;

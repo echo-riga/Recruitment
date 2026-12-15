@@ -160,6 +160,9 @@ function save(thread: Thread): Result {
     },
   };
 }
+export const confirmationCommand =
+  /^(yes|yes, save it|save|save my details|confirm|i confirm|correct|yes po|tama|opo|looks good)$/;
+
 export function respond(
   thread: Thread,
   input: string,
@@ -237,7 +240,16 @@ export function respond(
     };
     return { state: start, reply: applicationForm };
   }
+  const confirm = confirmationCommand.test(cmd);
   if (thread.stage === "complete" && existing) {
+    if (confirm)
+      return {
+        state: thread,
+        reply: {
+          text: "Your application is already saved.",
+          options: ["Review my details", "Start over"],
+        },
+      };
     if (greeting || cmd === "thanks" || cmd === "thank you")
       return {
         state: thread,
@@ -257,14 +269,13 @@ export function respond(
   const ready = !!(base.firstName && base.lastName);
   if (ready && /^(done|review my details|review|finish)$/.test(cmd))
     return review({ ...thread, draft: base });
-  if (
-    thread.stage === "review" &&
-    ready &&
-    /^(yes|yes, save it|save|confirm|correct|yes po|tama|opo|looks good)$/.test(
-      cmd,
-    )
-  )
-    return save(thread);
+  if (confirm) {
+    if (!ready) return ask(thread, "firstName");
+    if (thread.stage === "review") return save(thread);
+    if (/^(save|save my details|yes, save it|confirm|i confirm)$/.test(cmd))
+      return review(thread);
+    return ask(thread, thread.asked);
+  }
   if (/^(change something|edit|change|no|not quite)$/.test(cmd) && ready) {
     return {
       state: { ...thread, stage: "edit", reviewing: true },

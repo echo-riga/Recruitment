@@ -15,7 +15,7 @@ export type Details = Partial<
   >
 >;
 export const questions = {
-  firstName: "What’s your full name?",
+  firstName: "Please send your first and last name together, like Ana Cruz.",
   birthDate:
     "When were you born? For example, February 1, 2005 or 02/01/2005 (month/day/year).",
   age: "How old are you?",
@@ -113,7 +113,8 @@ function orderedForm(text: string) {
   if (lines.length < 4 || lines.length > 7 || lines.some((s) => s.includes(":")))
     return;
   const [name, date, home, work, course = "", phone = "", email = ""] = lines;
-  if (name && (!namePattern.test(name) || conversational.test(name))) return;
+  const partialName = /^[\p{L}][\p{L}.’'-]{0,99}$/u.test(name);
+  if (name && ((!partialName && !namePattern.test(name)) || conversational.test(name))) return;
   if (date ? date.match(datePattern)?.[0] !== date : !phone && !email) return;
   if (
     lines.slice(2, 5).some(
@@ -123,7 +124,7 @@ function orderedForm(text: string) {
     return;
   if (phone && !/^[+\d ()-]+$/.test(phone) && !phone.includes("@")) return;
   return [
-    name && "Full name: " + name,
+    name && (partialName ? "First name: " : "Full name: ") + name,
     date,
     home && "City of residence: " + home,
     work && "Work location: " + work,
@@ -140,6 +141,8 @@ export function extract(
   editing = false,
 ) {
   const d = { ...current };
+  // Normalize spaced date separators without joining separate form lines.
+  text = text.replace(/(?<=\d)[ \t]*\/[ \t]*(?=\d)/g, "/");
   const issues: Partial<Record<"phone" | "email", string>> = {};
   const form = orderedForm(text);
   if (form) text = form;
@@ -318,7 +321,7 @@ export function extract(
     const name = clean(named?.[1] ?? part);
     if (
       (named ||
-        (expected === "firstName" && !d.firstName) ||
+        (expected === "firstName" && (!d.firstName || !d.lastName)) ||
         (editing && expected === "firstName")) &&
       namePattern.test(name) &&
       !conversational.test(name)

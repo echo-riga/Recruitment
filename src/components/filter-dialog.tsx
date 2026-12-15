@@ -13,7 +13,8 @@ import {
   Typography,
   MenuItem,
 } from "@mui/material";
-import { X } from "lucide-react";
+import { ListOrdered, X } from "lucide-react";
+import ResumeRanking from "./resume-ranking";
 import {
   emptyFilters,
   labels,
@@ -36,6 +37,7 @@ export default function FilterDialog({
   onClose: () => void;
   onApply: (f: Filters) => Promise<void>;
 }) {
+  const [ranking, setRanking] = useState(false);
   const [draft, setDraft] = useState({ ...filters }),
     [validation, setValidation] = useState("");
   const submit = (e: FormEvent) => {
@@ -51,6 +53,8 @@ export default function FilterDialog({
     setValidation("");
     void onApply(draft);
   };
+  if (ranking)
+    return <ResumeRanking onBack={() => setRanking(false)} onClose={onClose} />;
   return (
     <Dialog
       open
@@ -76,9 +80,29 @@ export default function FilterDialog({
           </IconButton>
         </DialogTitle>
         <DialogContent dividers>
-          <Typography color="text.secondary" sx={{ mb: 3 }}>
-            Choose one or more filters. Leave a field blank to include everyone.
-          </Typography>
+          <Box
+            sx={{
+              display: "flex",
+              gap: 2,
+              alignItems: "center",
+              flexWrap: "wrap",
+              mb: 3,
+            }}
+          >
+            <Typography color="text.secondary" sx={{ flex: "1 1 320px" }}>
+              Choose one or more filters. Leave a field blank to include
+              everyone.
+            </Typography>
+            <Button
+              type="button"
+              variant="outlined"
+              startIcon={<ListOrdered />}
+              disabled={busy}
+              onClick={() => setRanking(true)}
+            >
+              Résumé ranking
+            </Button>
+          </Box>
           <TextField
             label="How to match"
             select

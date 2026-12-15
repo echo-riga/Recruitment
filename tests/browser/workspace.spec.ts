@@ -25,6 +25,34 @@ async function candidatesPage(page: Page) {
   ).toBeVisible();
 }
 
+test("résumé ranking uses sample data and keeps draft filters", async ({
+  page,
+}) => {
+  await candidatesPage(page);
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name", { exact: true }).fill("Reyes");
+  await dialog.getByRole("button", { name: "Résumé ranking" }).click();
+  const rank = dialog.getByRole("button", { name: "Rank résumés" });
+  await expect(rank).toBeDisabled();
+  await dialog.getByLabel("Minimum age").fill("19");
+  await dialog.getByLabel("Minimum years of experience").fill("2");
+  await dialog.getByText("Sales", { exact: true }).click();
+  await rank.click();
+  const rows = dialog.getByRole("listitem");
+  await expect(rows).toHaveCount(6);
+  await expect(rows.first()).toContainText("Mara Diaz");
+  await expect(rows.first()).toContainText("3 of 3 matched");
+  await rows.first().locator("summary").click();
+  await expect(rows.first().getByText(/Managed client accounts/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Edit criteria" }).click();
+  await dialog.getByLabel("Skills, roles or qualifications").fill("SQL");
+  await rank.click();
+  await expect(rows.first()).toContainText("Leo Reyes");
+  await dialog.getByRole("button", { name: "Back to filters" }).click();
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Reyes");
+});
+
 for (const touch of [false, true]) {
   test.describe(touch ? "Touch calendar" : "PC calendar", () => {
     test.use({

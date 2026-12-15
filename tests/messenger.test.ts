@@ -86,7 +86,7 @@ test("collects only after consent and pauses for a human", () => {
   assert.equal(respond(handoff.state, "Question").reply, undefined);
   assert.equal(respond(handoff.state, "Menu").state.stage, "menu");
 });
-test("partial details stay in a draft, then update one candidate", () => {
+test("each confirmation saves a separate candidate, including after review", () => {
   const draft = respond({ stage: "intake" }, "age: 23, taga Pasig");
   assert.ok(!draft.candidate);
   const first = respond(draft.state, "Juan Dela Cruz po, BSIT graduate.");
@@ -113,7 +113,8 @@ test("partial details stay in a draft, then update one candidate", () => {
   const change = respond(more.state, "Update Age: 24", more.candidate);
   const confirmed = respond(change.state, "Yes, save it", more.candidate);
   assert.equal(confirmed.candidate?.age, 24);
-  assert.equal(confirmed.candidate?.id, more.candidate?.id);
+  assert.notEqual(confirmed.candidate?.id, more.candidate?.id);
+  assert.equal(more.candidate?.age, 23);
 });
 test("age patterns, ambiguity and corrections", () => {
   for (const phrase of [
@@ -201,13 +202,25 @@ test("one short answer at a time, optional skips and private staff notes", () =>
   const review = respond(saved.state, "Review my details", existing);
   assert.doesNotMatch(review.reply!.text, /private note/);
   const result = respond(review.state, "Yes", existing);
-  assert.equal(result.candidate?.notes, "private note");
-  assert.equal(result.candidate?.exam, "Passed");
+  assert.equal(result.candidate?.notes, "");
+  assert.equal(result.candidate?.exam, "Unknown");
+  assert.notEqual(result.candidate?.id, existing.id);
   const restart = respond(saved.state, "Start over", existing);
   const fresh = respond(restart.state, "Yes, that’s okay", existing);
   assert.match(fresh.reply!.text, /Full name:[\s\S]+Email:/);
   assert.deepEqual(fresh.state.draft, {});
   assert.equal(fresh.candidate, undefined);
+  const jose = respond(fresh.state, "Jose Cruz", existing);
+  const summary = respond(jose.state, "Review my details", existing);
+  const second = respond(summary.state, "Yes, save it", existing);
+  assert.notEqual(second.candidate?.id, existing.id);
+  assert.equal(second.candidate?.firstName, "Jose");
+  assert.equal(second.candidate?.residence, "");
+  assert.equal(second.candidate?.age, null);
+  assert.equal(second.candidate?.notes, "");
+  assert.equal(second.candidate?.exam, "Unknown");
+  assert.equal(existing.firstName, "Ana");
+  assert.equal(existing.exam, "Passed");
 });
 test("unlabeled answers keep both locations while contact details are corrected", () => {
   const start = respond({ stage: "consent" }, "Yes");

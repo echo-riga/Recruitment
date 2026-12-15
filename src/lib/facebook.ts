@@ -200,7 +200,8 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
       .for("update");
     if (row?.recent.includes(mid))
       return row.pending?.mid === mid ? row.pending.reply : undefined;
-    const [record] = row?.candidateId
+    // Only the completed conversation can review its latest submission.
+    const [record] = row?.state.stage === "complete" && row.candidateId
       ? await tx
           .select()
           .from(candidates)
@@ -218,17 +219,12 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
     // A repeated greeting must not displace the first greeting awaiting delivery.
     if (!result.reply && result.state === state && state.stage === "menu")
       return;
-    if (result.candidate) {
-      if (record)
-        await tx
-          .update(candidates)
-          .set(result.candidate)
-          .where(eq(candidates.id, record.id));
-      else await tx.insert(candidates).values(result.candidate);
-    }
+    if (result.candidate) await tx.insert(candidates).values(result.candidate);
     const saved = {
       id,
-      candidateId: record?.id ?? result.candidate?.id ?? null,
+      candidateId: result.state.stage === "complete"
+        ? result.candidate?.id ?? record?.id ?? null
+        : null,
       state: result.state,
       recent: [mid, ...(row?.recent ?? [])].slice(0, 128),
       pending: result.reply ? { mid, reply: result.reply } : null,

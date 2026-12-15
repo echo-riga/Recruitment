@@ -19,7 +19,6 @@ export type Thread = {
   skipped?: Field[];
   reviewing?: boolean;
   greetedAt?: number;
-  fresh?: boolean;
   aiHistory?: { user: string; assistant: string }[];
 };
 export type Reply = { text: string; options?: string[] };
@@ -78,7 +77,7 @@ function review(thread: Thread): Result {
   return {
     state: { ...thread, stage: "review", asked: undefined, reviewing: true },
     reply: {
-      text: "Does this look right?\n\n" + lines.join("\n"),
+      text: "Does this look right? Saving creates a new application.\n\n" + lines.join("\n"),
       options: ["Yes, save it", "Change something", "Talk to an advisor"],
     },
   };
@@ -115,9 +114,9 @@ function publicFields(c: Candidate): Details {
     degree: c.degree,
   };
 }
-function save(thread: Thread, existing?: Candidate): Result {
+function save(thread: Thread): Result {
   const d = thread.draft!;
-  const birthDate = d.birthDate || existing?.birthDate || "";
+  const birthDate = d.birthDate || "";
   const candidate = candidateSchema.parse({
     id: crypto.randomUUID(),
     firstName: "",
@@ -130,11 +129,10 @@ function save(thread: Thread, existing?: Candidate): Result {
     exam: "Unknown",
     debriefing: "Unknown",
     status: "In Progress",
-    ...existing,
     ...d,
     birthDate,
-    age: birthDate ? null : (d.age ?? existing?.age ?? null),
-    notes: [existing?.notes, d.notes].filter(Boolean).join("\n").slice(0, 5000),
+    age: birthDate ? null : (d.age ?? null),
+    notes: d.notes ?? "",
     updatedAt: new Date().toISOString(),
   });
   return {
@@ -146,7 +144,7 @@ function save(thread: Thread, existing?: Candidate): Result {
     },
     reply: {
       text: `Thank you, ${candidate.firstName}! 😊 We've saved your details. Our team will forward them to a financial advisor for review.`,
-      options: ["Review my details", "Talk to an advisor"],
+      options: ["Start over", "Review my details", "Talk to an advisor"],
     },
   };
 }
@@ -162,7 +160,7 @@ export function respond(
       .replace(/[.!]+$/, "")
       .replace(/’/g, "'");
   if (cmd === "start over" || cmd === "restart")
-    return { state: { stage: "consent", fresh: true }, reply: consent };
+    return { state: { stage: "consent" }, reply: consent };
   if (cmd === "menu") return { state: { stage: "menu" }, reply: menu };
   if (thread.stage === "paused") return { state: thread };
   if (
@@ -217,11 +215,9 @@ export function respond(
       stage: "intake",
       consentAt: new Date().toISOString(),
       aiConsent: true,
-      draft: existing && !thread.fresh ? publicFields(existing) : {},
+      draft: {},
     };
-    return existing && !thread.fresh
-      ? review(start)
-      : { state: start, reply: applicationForm };
+    return { state: start, reply: applicationForm };
   }
   if (thread.stage === "complete" && existing) {
     if (greeting || cmd === "thanks" || cmd === "thank you")
@@ -239,7 +235,7 @@ export function respond(
       reviewing: true,
     };
   }
-  const base = thread.draft ?? (existing ? publicFields(existing) : {});
+  const base = thread.draft ?? {};
   const ready = !!(base.firstName && base.lastName);
   if (ready && /^(done|review my details|review|finish)$/.test(cmd))
     return review({ ...thread, draft: base });
@@ -250,7 +246,7 @@ export function respond(
       cmd,
     )
   )
-    return save(thread, existing);
+    return save(thread);
   if (/^(change something|edit|change|no|not quite)$/.test(cmd) && ready) {
     return {
       state: { ...thread, stage: "edit", reviewing: true },

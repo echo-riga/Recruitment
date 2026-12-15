@@ -122,7 +122,6 @@ function orderedForm(text: string) {
   )
     return;
   if (phone && !/^[+\d ()-]+$/.test(phone) && !phone.includes("@")) return;
-  if (email && !/[.@]/.test(email)) return;
   return [
     name,
     date,
@@ -130,7 +129,7 @@ function orderedForm(text: string) {
     work && "Work location: " + work,
     course && "Course: " + course,
     phone.replace(/[()]/g, ""),
-    candidateSchema.shape.email.safeParse(email).success ? email : "",
+    email && "Email: " + email,
   ].join("\n");
 }
 
@@ -141,6 +140,7 @@ export function extract(
   editing = false,
 ) {
   const d = { ...current };
+  const issues: Partial<Record<"phone" | "email", string>> = {};
   const form = editing ? undefined : orderedForm(text);
   if (form) text = form;
   const corrections =
@@ -180,6 +180,25 @@ export function extract(
       /^(full name|birth date|city of residence|work location|course|mobile number|email):$/i.test(part)
     )
       continue;
+    const address = part.replace(
+      /^(?:my )?e-?mail(?: address)?(?: is)?[\s:=]+/i,
+      "",
+    );
+    if (/^[^\s@]+@(?:gmial\.com|gmai\.com|gmail\.(?:con|cm|coom|cmo))$/i.test(address)) {
+      issues.email =
+        "Did you mean @gmail.com? Please resend your full email address so I can get it right.";
+      continue;
+    }
+    if (
+      (address !== part || /[@“”"]|gmail\.com$/i.test(address)) &&
+      (!/\s/.test(address) || /^[^\s@]+\s*[@“”"]\s*\S+$/.test(address)) &&
+      !candidateSchema.shape.email.safeParse(address).success
+    ) {
+      issues.email = !address.includes("@")
+        ? "Your email looks like it’s missing the @ symbol. Could you resend it in the format name@gmail.com?"
+        : "Could you check your email address and resend it without spaces, like name@gmail.com?";
+      continue;
+    }
     const email = part.match(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i)?.[0];
     if (email && candidateSchema.shape.email.safeParse(email).success) {
       d.email = email;
@@ -187,6 +206,15 @@ export function extract(
         .replace(email, "")
         .replace(/^(?:my )?e-?mail(?: address)?(?: is)?[\s:=]*/i, "")
         .trim();
+    }
+    const mobile = part
+      .replace(/^(?:my )?(?:mobile|phone|contact|cell)(?: number| no)?(?: is)?[\s:=]+/i, "")
+      .replace(/[ ()-]/g, "");
+    if (/^09\d+$/.test(mobile) && mobile.length !== 11) {
+      issues.phone =
+        "I counted " + mobile.length +
+        " digits. Mobile numbers starting with 09 need 11 digits. Could you check and resend your number?";
+      continue;
     }
     const phone = part.match(
       /(?<!\d)(?:(?:\+?63|0)9(?:[ -]?\d){9}|\+?\d{8,15})(?!\d)/,
@@ -336,5 +364,5 @@ export function extract(
     d.notes = [...new Set([...(d.notes?.split("\n") ?? []), ...notes])]
       .join("\n")
       .slice(0, 5000);
-  return { details: d, clarify, invalidDate, ordered: !!form };
+  return { details: d, clarify, invalidDate, ordered: !!form, issues };
 }

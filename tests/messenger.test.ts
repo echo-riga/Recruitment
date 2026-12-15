@@ -220,9 +220,19 @@ test("unlabeled answers keep both locations while contact details are corrected"
   assert.equal(reply.state.draft?.degree, "BSIT");
   assert.equal(reply.state.draft?.notes, undefined);
   assert.equal(reply.state.asked, "phone");
+  assert.match(reply.reply!.text, /10 digits.*11 digits/);
   const phone = respond(reply.state, "09171234567");
   assert.equal(phone.state.asked, "email");
-  assert.equal(respond(phone.state, "ana@example.org").state.stage, "review");
+  assert.match(phone.reply!.text, /missing the @ symbol/);
+  const typo = respond(phone.state, "ana@gmial.com");
+  assert.match(typo.reply!.text, /Did you mean @gmail\.com/);
+  assert.equal(typo.state.draft?.email, undefined);
+  const fixed = respond(typo.state, "ana@example.org");
+  assert.equal(fixed.state.stage, "review");
+  assert.deepEqual(fixed.state.issues, {});
+  const together = respond(reply.state, "09171234567\nana@example.org");
+  assert.equal(together.state.stage, "review");
+  assert.deepEqual(together.state.draft, fixed.state.draft);
 });
 
 test("blank lines in unlabeled answers preserve the other fields", () => {

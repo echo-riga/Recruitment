@@ -15,6 +15,7 @@ export type Thread = {
   consentAt?: string;
   aiConsent?: boolean;
   asked?: Field;
+  issues?: Partial<Record<"phone" | "email", string>>;
   skipped?: Field[];
   reviewing?: boolean;
   greetedAt?: number;
@@ -94,7 +95,9 @@ export function ask(thread: Thread, field?: Field, lead = ""): Result {
   return {
     state: { ...thread, stage: "intake", asked: next },
     reply: {
-      text: lead + questions[next],
+      text: lead + ((next === "phone" || next === "email")
+        ? thread.issues?.[next] ?? questions[next]
+        : questions[next]),
       options: buttons.length ? buttons : undefined,
     },
   };
@@ -302,7 +305,13 @@ export function respond(
   if (aiDetails && clarify) details.age = base.age;
   if (details.birthDate)
     details.age = getAge({ birthDate: details.birthDate, age: null });
-  const next: Thread = { ...thread, draft: details };
+  const issues = { ...thread.issues, ...extracted.issues };
+  for (const field of ["phone", "email"] as const) {
+    if (details[field] && !extracted.issues[field]) delete issues[field];
+  }
+  const next: Thread = { ...thread, draft: details, issues };
+  if ((expected === "phone" || expected === "email") && extracted.issues[expected])
+    return ask(next, expected);
   if (invalidDate) return ask(next, "birthDate", "Could you check that date? ");
   if (clarify)
     return ask(next, "age", "I want to make sure I got that right. ");

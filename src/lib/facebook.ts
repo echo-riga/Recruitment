@@ -151,7 +151,13 @@ export async function respondWithGroq(
     state.asked,
     !!state.reviewing || state.asked === "age",
   );
-  if (checks.ordered || checks.invalidDate || checks.clarify) return fallback;
+  if (
+    checks.ordered ||
+    checks.invalidDate ||
+    checks.clarify ||
+    Object.keys(checks.issues).length ||
+    Object.keys(state.issues ?? {}).length
+  ) return fallback;
   const ai = await converseWithGroq(text, state);
   if (!ai) return fallback;
   const result = respond(state, text, existing, ai.details);

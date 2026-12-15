@@ -83,6 +83,13 @@ test("Groq guides intake while confirmation and handoff remain controlled by the
     "Ana Cruz\n02/01/2005\nCainta\nOrtigas\nBSIT\n09171234567\nana@example.org",
   );
   assert.equal(complete.state.stage, "review");
+  const invalid = await respondWithGroq(
+    initial,
+    'Ana Cruz\n02/01/2005\nCainta\nOrtigas\nBSIT\n0947123456\nana"gmail.com',
+  );
+  assert.match(invalid.reply!.text, /10 digits.*11 digits/);
+  const corrected = await respondWithGroq(invalid.state, "09171234567");
+  assert.match(corrected.reply!.text, /missing the @ symbol/);
   assert.equal(calls, 0);
   const step = await respondWithGroq(initial, "I'm Ana Cruz");
   assert.equal(step.state.asked, "residence");

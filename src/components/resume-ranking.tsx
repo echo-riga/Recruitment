@@ -72,7 +72,15 @@ const examples = [
       "Resolved support cases, recorded calls in a CRM and coached new staff.",
   },
 ];
-const suggestions = [
+const sampleTerms = [
+  "SQL",
+  "Marketing",
+  "Psychology",
+  "Retail",
+  "Credit analyst",
+  "Information technology",
+  "Financial reports",
+  "Communication",
   "Sales",
   "Customer service",
   "Excel",
@@ -87,19 +95,17 @@ export default function ResumeRanking({
   onBack: () => void;
   onClose: () => void;
 }) {
-  const [age, setAge] = useState("");
-  const [years, setYears] = useState("");
-  const [keywords, setKeywords] = useState("");
+  const [prompt, setPrompt] = useState("");
   const [results, setResults] = useState(false);
-  const terms = [
-    ...new Set(
-      keywords
-        .toLowerCase()
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-    ),
-  ];
+  // Local preview only. A future ranking service can take the full prompt.
+  const query = prompt.toLowerCase();
+  const age = query.match(/\baged?\s*(?:at least\s*)?[+:]?\s*(\d{2})\b/)?.[1];
+  const years = query
+    .replace(/\b\d+\+?\s*years? old\b/g, "")
+    .match(/\b(\d+(?:\.\d+)?)\+?\s*(?:years?|yrs?)\b/)?.[1];
+  const terms = sampleTerms.filter((term) =>
+    query.includes(term.toLowerCase()),
+  );
   const ranked = examples
     .map((cv) => {
       const text = [cv.role, cv.degree, cv.summary].join(" ").toLowerCase();
@@ -110,7 +116,10 @@ export default function ResumeRanking({
         ...(years
           ? [{ label: years + "+ years", match: cv.years >= Number(years) }]
           : []),
-        ...terms.map((term) => ({ label: term, match: text.includes(term) })),
+        ...terms.map((term) => ({
+          label: term,
+          match: text.includes(term.toLowerCase()),
+        })),
       ];
       return { ...cv, checks, score: checks.filter((c) => c.match).length };
     })
@@ -138,137 +147,118 @@ export default function ResumeRanking({
         sx={{ display: "flex", flexDirection: "column", minHeight: 0 }}
         onSubmit={(e) => {
           e.preventDefault();
-          if (total) setResults(true);
+          if (prompt.trim()) setResults(true);
         }}
       >
         <DialogContent dividers key={String(results)}>
-          <Typography component="h3" variant="h2">
-            {results ? "Ranked sample résumés" : "What should we look for?"}
-          </Typography>
-          <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
+          <Typography
+            component="h3"
+            id="ranking-question"
+            variant="h2"
+            sx={{ mb: 2 }}
+          >
             {results
-              ? "Each match earns one point. Ties are sorted by name. Expand a résumé to see the evidence."
-              : "Choose one or more criteria to try with six fictional résumés. Your candidate records and filters stay unchanged."}
+              ? "Ranked sample résumés"
+              : "What do you want to look for?"}
           </Typography>
           {!results ? (
-            <Stack spacing={3}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                <TextField
-                  label="Minimum age"
-                  type="number"
-                  value={age}
-                  placeholder="19"
-                  onChange={(e) => setAge(e.target.value)}
-                  slotProps={{
-                    htmlInput: { min: 18, max: 100 },
-                    inputLabel: { shrink: true },
-                  }}
-                />
-                <TextField
-                  label="Minimum years of experience"
-                  type="number"
-                  value={years}
-                  placeholder="2"
-                  onChange={(e) => setYears(e.target.value)}
-                  slotProps={{
-                    htmlInput: { min: 0, max: 80, step: 0.5 },
-                    inputLabel: { shrink: true },
-                  }}
-                />
-              </Stack>
-              <Box>
-                <TextField
-                  label="Skills, roles or qualifications"
-                  value={keywords}
-                  onChange={(e) => setKeywords(e.target.value)}
-                  helperText="Separate keywords with commas. Each keyword counts as one criterion."
-                  slotProps={{ htmlInput: { maxLength: 160 } }}
-                />
-                <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, mt: 2 }}>
-                  {suggestions.map((label) => {
-                    const term = label.toLowerCase(),
-                      active = terms.includes(term);
-                    return (
-                      <Chip
-                        key={label}
-                        label={label}
-                        variant={active ? "filled" : "outlined"}
-                        color={active ? "primary" : "default"}
-                        aria-pressed={active}
-                        onClick={() =>
-                          setKeywords(
-                            (active
-                              ? terms.filter((t) => t !== term)
-                              : [...terms, term]
-                            ).join(", "),
-                          )
-                        }
-                      />
-                    );
-                  })}
-                </Stack>
-              </Box>
-            </Stack>
+            <TextField
+              autoFocus
+              multiline
+              minRows={5}
+              maxRows={10}
+              slotProps={{
+                htmlInput: { "aria-labelledby": "ranking-question" },
+              }}
+              placeholder="Find candidates with at least 2 years of sales experience. Prioritize customer service and Excel skills."
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              helperText="This preview matches keywords and minimums against six fictional résumés. AI is not connected yet."
+            />
           ) : (
-            <Stack
-              component="ol"
-              spacing={1.5}
-              sx={{ listStyle: "none", p: 0, m: 0 }}
-            >
-              {ranked.map((cv, i) => (
-                <Box
-                  component="li"
-                  key={cv.name}
-                  sx={{
-                    border: "1px solid",
-                    borderColor: "divider",
-                    borderRadius: 2,
-                    p: 2,
-                  }}
-                >
-                  <Box component="details">
-                    <Box component="summary" sx={{ cursor: "pointer" }}>
-                      <Box component="span" sx={{ fontWeight: 700 }}>
-                        #{i + 1} · {cv.name}
-                      </Box>
-                      <Chip
-                        size="small"
-                        sx={{ ml: 1 }}
-                        color={cv.score === total ? "success" : "default"}
-                        label={cv.score + " of " + total + " matched"}
-                      />
-                      <Typography color="text.secondary" sx={{ mt: 1 }}>
-                        {cv.role} · Age {cv.age} · {cv.years}{" "}
-                        {cv.years === 1 ? "year" : "years"} of experience
-                      </Typography>
-                    </Box>
-                    <Typography sx={{ mt: 2, fontWeight: 600 }}>
-                      {cv.degree}
-                    </Typography>
-                    <Typography>{cv.summary}</Typography>
-                  </Box>
-                  <Stack
-                    direction="row"
-                    sx={{ flexWrap: "wrap", gap: 1, mt: 1.5 }}
+            <>
+              <Typography
+                sx={{
+                  bgcolor: "background.default",
+                  p: 2,
+                  borderRadius: 2,
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {prompt}
+              </Typography>
+              <Typography color="text.secondary" sx={{ my: 2 }}>
+                {total
+                  ? "Each matched criterion earns one point. Expand a résumé to see the details."
+                  : "No criteria recognized in this preview. Showing all samples alphabetically. Try a skill like Excel or a minimum like 2 years."}
+              </Typography>
+              <Stack
+                component="ol"
+                spacing={1.5}
+                sx={{ listStyle: "none", p: 0, m: 0 }}
+              >
+                {ranked.map((cv, i) => (
+                  <Box
+                    component="li"
+                    key={cv.name}
+                    sx={{
+                      border: "1px solid",
+                      borderColor: "divider",
+                      borderRadius: 2,
+                      p: 2,
+                    }}
                   >
-                    {cv.checks.map((c, j) => (
-                      <Chip
-                        key={j}
-                        variant="outlined"
-                        color={c.match ? "success" : "default"}
-                        icon={
-                          c.match ? <Check size={16} /> : <Minus size={16} />
-                        }
-                        label={c.label}
-                        aria-label={
-                          c.label + (c.match ? " matched" : " not matched")
-                        }
-                      />
-                    ))}
-                  </Stack>
-                </Box>
-              ))}
-            </Stack>
+                    <Box component="details">
+                      <Box component="summary" sx={{ cursor: "pointer" }}>
+                        <Box component="span" sx={{ fontWeight: 700 }}>
+                          #{i + 1} · {cv.name}
+                        </Box>
+                        <Chip
+                          size="small"
+                          sx={{ ml: 1 }}
+                          color={
+                            total && cv.score === total ? "success" : "default"
+                          }
+                          label={
+                            !total
+                              ? "Sample"
+                              : cv.score + " of " + total + " matched"
+                          }
+                        />
+                        <Typography color="text.secondary" sx={{ mt: 1 }}>
+                          {cv.role} · Age {cv.age} · {cv.years}{" "}
+                          {cv.years === 1 ? "year" : "years"} of experience
+                        </Typography>
+                      </Box>
+                      <Typography sx={{ mt: 2, fontWeight: 600 }}>
+                        {cv.degree}
+                      </Typography>
+                      <Typography>{cv.summary}</Typography>
+                    </Box>
+                    <Stack
+                      direction="row"
+                      sx={{ flexWrap: "wrap", gap: 1, mt: 1.5 }}
+                    >
+                      {cv.checks.map((c, j) => (
+                        <Chip
+                          key={j}
+                          variant="outlined"
+                          color={c.match ? "success" : "default"}
+                          icon={
+                            c.match ? <Check size={16} /> : <Minus size={16} />
+                          }
+                          label={c.label}
+                          aria-label={
+                            c.label + (c.match ? " matched" : " not matched")
+                          }
+                        />
+                      ))}
+                    </Stack>
+                  </Box>
+                ))}
+              </Stack>
+            </>
           )}
         </DialogContent>
         <DialogActions>
@@ -278,7 +268,7 @@ export default function ResumeRanking({
             onClick={back}
             sx={{ mr: "auto" }}
           >
-            {results ? "Edit criteria" : "Back to filters"}
+            {results ? "Edit prompt" : "Back to filters"}
           </Button>
           {results ? (
             <Button
@@ -294,7 +284,7 @@ export default function ResumeRanking({
               key="rank"
               type="submit"
               variant="contained"
-              disabled={!total}
+              disabled={!prompt.trim()}
               startIcon={<ListOrdered />}
             >
               Rank résumés

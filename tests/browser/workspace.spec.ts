@@ -35,9 +35,12 @@ test("résumé ranking uses sample data and keeps draft filters", async ({
   await dialog.getByRole("button", { name: "Résumé ranking" }).click();
   const rank = dialog.getByRole("button", { name: "Rank résumés" });
   await expect(rank).toBeDisabled();
-  await dialog.getByLabel("Minimum age").fill("19");
-  await dialog.getByLabel("Minimum years of experience").fill("2");
-  await dialog.getByText("Sales", { exact: true }).click();
+  const prompt = dialog.getByRole("textbox", {
+    name: "What do you want to look for?",
+  });
+  const query =
+    "Find candidates aged 19+ with 2 years of experience.\nPrioritize sales.";
+  await prompt.fill(query);
   await rank.click();
   const rows = dialog.getByRole("listitem");
   await expect(rows).toHaveCount(6);
@@ -45,8 +48,9 @@ test("résumé ranking uses sample data and keeps draft filters", async ({
   await expect(rows.first()).toContainText("3 of 3 matched");
   await rows.first().locator("summary").click();
   await expect(rows.first().getByText(/Managed client accounts/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Edit criteria" }).click();
-  await dialog.getByLabel("Skills, roles or qualifications").fill("SQL");
+  await dialog.getByRole("button", { name: "Edit prompt" }).click();
+  await expect(prompt).toHaveValue(query);
+  await prompt.fill("I want someone who knows SQL.");
   await rank.click();
   await expect(rows.first()).toContainText("Leo Reyes");
   await dialog.getByRole("button", { name: "Back to filters" }).click();

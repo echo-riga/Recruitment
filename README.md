@@ -29,24 +29,24 @@ Open http://localhost:3000. With no `DATABASE_URL`, the application runs in clea
 - Conservative identity matching: names alone are withheld for manual review. Conflicting identities and multiple matches are withheld. Matching names plus email, phone, or birth date permit updates. Blank incoming fields and Unknown values do not erase existing values. Ambiguous records can be corrected and reimported or edited in the directory.
 - Excel and CSV export of **all matching results**, including additional result search, independently of pagination. Exported formula-like strings are escaped.
 - Import, update, deletion, and applied-filter activity is still stored for traceability. There is no separate history screen in the simplified interface.
-- Live-mode administrator login, signed expiring HttpOnly cookies, server-side authorization, same-origin mutation checks, server-side validation and import revalidation. No public signup.
+- **Public demo access.** Anyone with the link can click Login to view, export, change, or delete shared records and manage settings. Use synthetic data only. Sessions expire after eight hours.
 
 Excel processing uses SheetJS 0.20.3 from its official distribution (the npm registry copy is outdated). Legacy `.xls` is not supported; save as `.xlsx` or `.csv`. Imports are limited to 5 MB, 2,000 rows, and 100 columns. CSV must use comma separators and a header row. Use the downloadable template. ISO dates (`YYYY-MM-DD`) and explicit Passed/Failed, Yes/No, and supported status labels give the most reliable imports. Phone and email formatting should be consistent across files.
 
 ## Connect Neon
 
 1. Create a Neon PostgreSQL project and copy its connection string.
-2. Copy `.env.example` to `.env` and populate `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `SESSION_SECRET` (at least 32 random characters). Never prefix secrets with `NEXT_PUBLIC_`.
+2. Copy `.env.example` to `.env` and populate `DATABASE_URL`, and `SESSION_SECRET` (at least 32 random characters). Never prefix secrets with `NEXT_PUBLIC_`.
 3. Run `npm run db:migrate` to apply the included migration.
-4. Restart the app and sign in with the configured administrator. The live database starts empty; synthetic demo records are never silently copied to it.
+4. Restart the app and click Login. The live database starts empty; synthetic demo records are never silently copied to it.
 
-Drizzle uses Neon's HTTP driver and batches import writes with the import history event atomically. No filesystem or process memory is used for live persistence. Candidate reads and writes stay on the server. Real imports are revalidated against the database at confirmation time. Simultaneous imports or overlapping edits from multiple operators are not serialized; coordinate imports to avoid conflicting updates. This initial version uses one agency administrator account; individual staff accounts and per-user audit attribution are future work.
+Drizzle uses Neon's HTTP driver and batches import writes with the import history event atomically. No filesystem or process memory is used for live persistence. Candidate reads and writes stay on the server. Real imports are revalidated against the database at confirmation time. Simultaneous imports or overlapping edits from multiple operators are not serialized; coordinate imports to avoid conflicting updates. All visitors share the same access.
 
 ## Deploy to Vercel
 
-Import this repository into Vercel as a Next.js project, set the four environment variables above, and deploy. Apply migrations from a trusted local/CI environment before first use; migrations intentionally do not run during `next build`. Vercel supplies HTTPS and the application uses secure cookies in production. A missing `DATABASE_URL` produces the sample demo, so configure it before using real records.
+Import this repository into Vercel as a Next.js project, set the two environment variables above, and deploy. Apply migrations from a trusted local/CI environment before first use; migrations intentionally do not run during `next build`. Vercel supplies HTTPS and the application uses secure cookies in production. A missing `DATABASE_URL` produces the sample demo.
 
-Before a real agency rollout, obtain the company's approval for hosting and data handling, configure Neon backups/retention and Vercel firewall/rate limits for `/api/session`, and decide who may use the shared administrator credentials. This initial login is intended for a limited agency deployment; use a managed identity provider with individual accounts for wider rollout. Browser storage is used only in demo mode. Do not commit environment files or exports containing personal data.
+Before connecting real records or integrations, replace public login with individual authenticated accounts and restrict access to authorized staff.
 
 ## Checks
 

@@ -200,13 +200,9 @@ export function useRecruitment() {
       }
       setNotice("Import complete.");
     }, "Importing records…");
-  const login = async (email: string, password: string) =>
+  const login = async () =>
     run(async () => {
-      await requestJson("/api/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
+      await requestJson("/api/session", { method: "POST" });
       setBusyLabel("Loading your records…");
       await refresh();
       setSignedIn(true);

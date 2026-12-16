@@ -2,10 +2,7 @@ import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 export function authConfigured() {
   return !!(
-    process.env.ADMIN_EMAIL &&
-    process.env.ADMIN_PASSWORD &&
-    process.env.SESSION_SECRET &&
-    process.env.SESSION_SECRET.length >= 32
+    process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 32
   );
 }
 export async function authenticated() {
@@ -18,7 +15,7 @@ export async function authenticated() {
       new TextEncoder().encode(process.env.SESSION_SECRET),
       { algorithms: ["HS256"], issuer: "rdfs", audience: "rdfs-admin" },
     );
-    return payload.sub === process.env.ADMIN_EMAIL;
+    return payload.sub === "shared-demo";
   } catch {
     return false;
   }
@@ -26,7 +23,7 @@ export async function authenticated() {
 export async function createSession() {
   return new SignJWT({})
     .setProtectedHeader({ alg: "HS256" })
-    .setSubject(process.env.ADMIN_EMAIL!)
+    .setSubject("shared-demo")
     .setIssuer("rdfs")
     .setAudience("rdfs-admin")
     .setIssuedAt()

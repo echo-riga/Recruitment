@@ -95,10 +95,10 @@ test("sign-in, record retrieval, and sign-out identify the current action", asyn
     }),
   );
   await page.goto("/");
-  await page.getByLabel("Email", { exact: false }).fill("admin@example.com");
-  await page.getByLabel("Password", { exact: false }).fill("test-password");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+  const signIn = page.getByRole("button", { name: "Login", exact: true });
+  await expect(signIn).toBeVisible();
+  await expect(page.getByLabel(/Email|Password/i)).toHaveCount(0);
+  await signIn.click();
   await expect(signIn.getByRole("progressbar")).toBeVisible();
   await expect(signIn).toBeDisabled();
   await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -200,50 +200,23 @@ export default function Workspace() {
           <Typography variant="h1" sx={{ mb: 3 }}>
             RDFS sign in
           </Typography>
-          <Box
-            component="form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const form = new FormData(e.currentTarget);
-              void data.login(
-                String(form.get("email")),
-                String(form.get("password")),
-              );
-            }}
-          >
-            <Stack spacing={3}>
-              <TextField
-                label="Email"
-                name="email"
-                type="email"
-                required
-                autoComplete="username"
-                disabled={data.busy}
-              />
-              <TextField
-                label="Password"
-                name="password"
-                type="password"
-                required
-                autoComplete="current-password"
-                disabled={data.busy}
-              />
-              {!data.configured && (
-                <Alert severity="warning">
-                  Administrator access has not been configured.
-                </Alert>
-              )}
-              {data.error && <Alert severity="error">{data.error}</Alert>}
-              <Button
-                type="submit"
-                variant="contained"
-                loading={data.busy}
-                disabled={data.busy || !data.configured}
-              >
-                Sign in
-              </Button>
-            </Stack>
-          </Box>
+          <Stack spacing={3}>
+            <Typography>Shared demo. Use sample data only.</Typography>
+            {!data.configured && (
+              <Alert severity="warning">
+                The session secret has not been configured.
+              </Alert>
+            )}
+            {data.error && <Alert severity="error">{data.error}</Alert>}
+            <Button
+              onClick={() => void data.login()}
+              variant="contained"
+              loading={data.busy}
+              disabled={data.busy || !data.configured}
+            >
+              Login
+            </Button>
+          </Stack>
         </Paper>
       </Box>
     );

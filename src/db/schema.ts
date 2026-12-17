@@ -76,3 +76,35 @@ export const messengerThreads = pgTable("messenger_threads", {
     .notNull()
     .defaultNow(),
 });
+export const gmailConnection = pgTable("gmail_connection", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull(),
+  encryptedRefreshToken: text("encrypted_refresh_token").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+export const emailApplications = pgTable(
+  "email_applications",
+  {
+    id: uuid("id").primaryKey(),
+    messageId: text("message_id").notNull().unique(),
+    senderEmail: text("sender_email").notNull().default(""),
+    senderName: text("sender_name").notNull().default(""),
+    subject: text("subject").notNull().default(""),
+    mailAuthentication: text("mail_authentication").notNull().default(""),
+    body: text("body").notNull().default(""),
+    receivedAt: timestamp("received_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    classification: text("classification").notNull(),
+    confidence: integer("confidence").notNull(),
+    reason: text("reason").notNull(),
+    details: jsonb("details").$type<Record<string, string | number | null>>().notNull(),
+    status: text("status").notNull().default("review"),
+    candidateId: uuid("candidate_id").references(() => candidates.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => [index("email_application_status_idx").on(t.status, t.receivedAt)],
+);

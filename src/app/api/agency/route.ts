@@ -11,20 +11,33 @@ import {
   defaultAutomation,
   reviewClientImport,
 } from "@/lib/agency";
+import {
+  approveEmailApplication,
+  disconnectGmail,
+  gmailConfigured,
+  gmailConnectionInfo,
+  listEmailApplications,
+  markEmailApplication,
+} from "@/lib/gmail";
 export async function GET() {
   if (!(await authenticated()))
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   try {
     const db = getDb();
-    const [records, settings] = await Promise.all([
+    const [records, settings, connectedEmail, emailQueue] = await Promise.all([
       db.select().from(clients).orderBy(clients.name),
       db.select().from(appSettings).where(eq(appSettings.id, "automation")),
+      gmailConnectionInfo(),
+      listEmailApplications(),
     ]);
     return NextResponse.json(
       {
         clients: records,
         settings: settings[0]?.value ?? defaultAutomation,
         facebookConfigured: configured(),
+        gmailConfigured: gmailConfigured(),
+        gmailEmail: connectedEmail,
+        emailApplications: emailQueue,
       },
       { headers: { "Cache-Control": "no-store" } },
     );
@@ -42,6 +55,9 @@ const input = z.discriminatedUnion("type", [
   z.object({ type: z.literal("save-client"), client: clientSchema }),
   z.object({ type: z.literal("delete-client"), id: z.string().uuid() }),
   z.object({ type: z.literal("settings"), settings: automationSchema }),
+  z.object({ type: z.literal("approve-email"), id: z.string().uuid() }),
+  z.object({ type: z.literal("mark-email"), id: z.string().uuid(), status: z.enum(["spam", "review"]) }),
+  z.object({ type: z.literal("disconnect-gmail") }),
   z.object({
     type: z.literal("import-clients"),
     rows: z.array(z.record(z.string(), z.string().max(5000))).max(2000),
@@ -55,6 +71,18 @@ export async function POST(req: NextRequest) {
   try {
     const body = input.parse(await req.json());
     const db = getDb();
+    if (body.type === "approve-email") {
+      const candidate = await approveEmailApplication(body.id);
+      return NextResponse.json({ candidate });
+    }
+    if (body.type === "mark-email") {
+      await markEmailApplication(body.id, body.status);
+      return NextResponse.json({ ok: true });
+    }
+    if (body.type === "disconnect-gmail") {
+      await disconnectGmail();
+      return NextResponse.json({ ok: true });
+    }
     if (body.type === "import-clients") {
       const existing = await db.select().from(clients);
       const review = reviewClientImport(body.rows, existing);

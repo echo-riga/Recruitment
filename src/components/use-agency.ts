@@ -7,6 +7,7 @@ import {
   reviewClientImport,
   type Client,
   type AutomationSettings,
+  type EmailApplication,
 } from "@/lib/agency";
 import { requestJson } from "@/lib/request";
 export function useAgency(
@@ -15,6 +16,9 @@ export function useAgency(
 ) {
   const [clients, setClients] = useState<Client[]>([]),
     [facebookConfigured, setFacebookConfigured] = useState(false),
+    [gmailConfigured, setGmailConfigured] = useState(false),
+    [gmailEmail, setGmailEmail] = useState<string | null>(null),
+    [emailApplications, setEmailApplications] = useState<EmailApplication[]>([]),
     [settings, setSettings] = useState<AutomationSettings>(defaultAutomation),
     [busy, setBusy] = useState(false),
     [busyLabel, setBusyLabel] = useState(""),
@@ -27,6 +31,9 @@ export function useAgency(
     let cancelled = false;
     setLoading(true);
     setFacebookConfigured(false);
+    setGmailConfigured(false);
+    setGmailEmail(null);
+    setEmailApplications([]);
     setLoadFailed(false);
     setError("");
     if (mode === "loading" || (mode === "live" && !signedIn)) {
@@ -60,10 +67,16 @@ export function useAgency(
             clients: Client[];
             settings: AutomationSettings;
             facebookConfigured?: boolean;
+            gmailConfigured?: boolean;
+            gmailEmail?: string | null;
+            emailApplications?: EmailApplication[];
           }>("/api/agency", { cache: "no-store" });
           if (!cancelled) {
             setClients(data.clients);
             setFacebookConfigured(data.facebookConfigured === true);
+            setGmailConfigured(data.gmailConfigured === true);
+            setGmailEmail(data.gmailEmail ?? null);
+            setEmailApplications(data.emailApplications ?? []);
             setSettings(automationSchema.parse(data.settings));
           }
         }
@@ -80,6 +93,50 @@ export function useAgency(
       cancelled = true;
     };
   }, [mode, signedIn, reloadKey]);
+  useEffect(() => {
+    // Vercel runs the production cron. In local development, keep the same
+    // five-minute inbox screening active while the signed-in app is open.
+    if (
+      process.env.NODE_ENV !== "development" ||
+      mode !== "live" ||
+      !signedIn ||
+      loading ||
+      !settings.enabled ||
+      !settings.gmail ||
+      !gmailEmail
+    ) return;
+
+    let active = true;
+    let running = false;
+    const checkInbox = async () => {
+      if (running || document.visibilityState !== "visible") return;
+      running = true;
+      try {
+        await requestJson<{ processed: number; added: number }>(
+          "/api/gmail/sync",
+          { method: "POST" },
+        );
+        const fresh = await requestJson<{
+          emailApplications: EmailApplication[];
+          gmailEmail: string | null;
+        }>("/api/agency", { cache: "no-store" });
+        if (active) {
+          setEmailApplications(fresh.emailApplications);
+          setGmailEmail(fresh.gmailEmail);
+        }
+      } catch (e) {
+        if (active) setError((e as Error).message);
+      } finally {
+        running = false;
+      }
+    };
+    void checkInbox();
+    const timer = window.setInterval(() => void checkInbox(), 5 * 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [mode, signedIn, loading, settings.enabled, settings.gmail, gmailEmail]);
   const persist = async (
     body: unknown,
     nextClients: Client[],
@@ -173,8 +230,63 @@ export function useAgency(
       await persist({ type: "settings", settings: next }, clients, next);
       setNotice("Settings saved.");
     }, "Saving settings…");
+  const syncGmail = async () => {
+    let addedCandidates = false;
+    const ok = await run(async () => {
+      const result = await requestJson<{ processed: number; added: number }>(
+        "/api/gmail/sync",
+        { method: "POST" },
+      );
+      const fresh = await requestJson<{
+        emailApplications: EmailApplication[];
+        gmailEmail: string | null;
+      }>("/api/agency", { cache: "no-store" });
+      setEmailApplications(fresh.emailApplications);
+      setGmailEmail(fresh.gmailEmail);
+      addedCandidates = result.added > 0;
+      setNotice(`Inbox checked: ${result.processed} new emails reviewed, ${result.added} added as candidates.`);
+    }, "Checking Gmail…");
+    return ok && addedCandidates;
+  };
+  const emailAction = async (
+    id: string,
+    action: "approve-email" | "mark-spam" | "restore-email",
+  ) => {
+    let added = false;
+    const ok = await run(async () => {
+      const body = action === "mark-spam"
+        ? { type: "mark-email", id, status: "spam" }
+        : action === "restore-email"
+          ? { type: "mark-email", id, status: "review" }
+          : { type: "approve-email", id };
+      await requestJson("/api/agency", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const fresh = await requestJson<{ emailApplications: EmailApplication[] }>("/api/agency", { cache: "no-store" });
+      setEmailApplications(fresh.emailApplications);
+      added = action === "approve-email";
+      setNotice(added ? "Email application added to Candidates." : action === "mark-spam" ? "Email marked as spam." : "Email returned to review.");
+    }, action === "approve-email" ? "Adding candidate…" : "Updating email…");
+    return ok && added;
+  };
+  const disconnectGmail = async () =>
+    run(async () => {
+      await requestJson("/api/agency", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "disconnect-gmail" }),
+      });
+      setGmailEmail(null);
+      setSettings({ ...settings, gmail: false });
+      setNotice("Gmail disconnected.");
+    }, "Disconnecting Gmail…");
   return {
     facebookConfigured,
+    gmailConfigured,
+    gmailEmail,
+    emailApplications,
     clients,
     settings,
     busy,
@@ -191,5 +303,8 @@ export function useAgency(
     run,
     importClients,
     saveSettings,
+    syncGmail,
+    emailAction,
+    disconnectGmail,
   };
 }

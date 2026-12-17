@@ -1,6 +1,6 @@
 "use client";
 import { EmptyTableRow } from "./empty-table-row";
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import {
   Alert,
   Box,
@@ -64,19 +64,6 @@ export default function Workspace() {
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const data = useRecruitment();
   const agency = useAgency(data.mode, data.signedIn);
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const error = url.searchParams.get("gmail_error");
-    const connected = url.searchParams.has("gmail_connected");
-    if (error) data.setError(error);
-    else if (connected)
-      data.setNotice("Gmail connected. Open Settings to enable inbox screening.");
-    if (error || connected) {
-      url.searchParams.delete("gmail_error");
-      url.searchParams.delete("gmail_connected");
-      window.history.replaceState(null, "", url);
-    }
-  }, [data.setError, data.setNotice]);
   const [page, setPage] = useState<
       "Dashboard" | "Candidates" | "Clients" | "Settings"
     >("Dashboard"),
@@ -408,7 +395,7 @@ export default function Workspace() {
         {page === "Clients" ? (
           <ClientsPage data={agency} />
         ) : page === "Settings" ? (
-          <SettingsPage data={agency} onCandidateAdded={() => void data.refresh()} />
+          <SettingsPage data={agency} />
         ) : page === "Dashboard" ? (
           <Box
             sx={{

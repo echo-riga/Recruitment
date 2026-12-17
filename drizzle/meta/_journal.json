@@ -29,13 +29,6 @@
       "when": 1797153892648,
       "tag": "0003_narrow_turbo",
       "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1797403552936,
-      "tag": "0004_gmail_intake",
-      "breakpoints": true
     }
   ]
 }

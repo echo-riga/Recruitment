@@ -117,18 +117,3 @@ export const defaultAutomation: AutomationSettings = {
   gmail: false,
   facebook: false,
 };
-export type EmailApplication = {
-  id: string;
-  senderEmail: string;
-  senderName: string;
-  subject: string;
-  mailAuthentication: string;
-  body: string;
-  receivedAt: string;
-  classification: string;
-  confidence: number;
-  reason: string;
-  details: Record<string, string | number | null>;
-  status: string;
-  candidateId: string | null;
-};

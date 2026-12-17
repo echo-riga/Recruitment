@@ -73,13 +73,6 @@ export function useRecruitment() {
     })();
   }, []);
   useEffect(() => {
-    if (mode !== "live" || !signedIn) return;
-    const timer = setInterval(() => {
-      void refresh().catch((error) => setError((error as Error).message));
-    }, 60_000);
-    return () => clearInterval(timer);
-  }, [mode, signedIn]);
-  useEffect(() => {
     if (mode === "demo" && ready)
       try {
         localStorage.setItem(
@@ -277,7 +270,6 @@ export function useRecruitment() {
     run,
     save,
     remove,
-    refresh,
     logFilter,
     importRows,
     login,

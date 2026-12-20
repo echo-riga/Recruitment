@@ -54,6 +54,15 @@ function degree(s: string) {
     .replace(/^(?:bs\w{0,5}|ba|mba)$/i, (v) => v.toUpperCase())
     .slice(0, 200);
 }
+function employmentStatus(text: string) {
+  const answer = clean(text).replace(/[’‘]/g, "'");
+  if (/^(?:(?:i am|i'm|currently)\s+)*(?:(?:an?|still|just)\s+)*(?:student|studying)(?:\s+(?:lang|pa|currently|right now|at the moment))*$/i.test(answer))
+    return "Student";
+  if (/^(?:(?:i am|i'm|currently)\s+)*(?:retired)$/i.test(answer))
+    return "Retired";
+  if (/^(?:(?:i am|i'm|currently)\s+)*(?:not (?:currently )?(?:working|employed)|unemployed|wala(?:ng)? (?:pa(?:ng)? )?(?:akong? )?trabaho|no (?:job|work)|(?:i )?(?:do not|don't) (?:work|have a job))(?:\s+(?:pa|yet|ngayon|right now|currently|at the moment))*$/i.test(answer))
+    return "Not working";
+}
 const namePattern = /^[\p{L}][\p{L}.’'-]*(?:\s+[\p{L}][\p{L}.’'-]*){1,7}$/u;
 const conversational =
   /\b(?:available|weekends?|only|question|interested|work|graduate|po|ako|lang|please|thanks|hello|hi|monday|saturday|sunday|would|can|want|is|my|the|yes|no|what|how|pwede|apply|contact|call|free|morning|evening|sorry|schedule|part time|after|before|interview|salamat)\b/i;
@@ -71,11 +80,13 @@ const months =
   );
 // Read full dates before splitting on commas or looking for phone numbers.
 const datePattern =
-  /\b(?:(?:my )?(?:date of birth|birth\s*date|birthday|bday|dob|i was born|born)(?: ko)?(?: is| on| ay)?[\s:=-]+)?(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4}|[a-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}\s+[a-z]{3,9}\.?,?\s+\d{4})\b/gi;
+  /\b(?:(?:my )?(?:date of birth|birth\s*date|birthday|bday|dob|i was born|born)(?: ko)?(?: is| on| ay)?[\s:=-]+)?(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|[a-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?[a-z]{3,9}\.?,?\s+\d{4})\b/gi;
 function birthDate(value: string) {
   const parts = value
     .toLowerCase()
-    .replace(/[.,]/g, "")
+    .replace(/\./g, " ")
+    .replace(/,|\bof\s+/g, "")
+    .trim()
     .replace(/(\d)(st|nd|rd|th)\b/, "$1")
     .split(/[\s/-]+/);
   const named = parts.findIndex((p) => /^[a-z]/.test(p));
@@ -139,6 +150,7 @@ export function extract(
   current: Details,
   expected = missing(current),
   editing = false,
+  options: { clarifyNumericDate?: boolean } = {},
 ) {
   const d = { ...current };
   // Normalize spaced date separators without joining separate form lines.
@@ -153,10 +165,18 @@ export function extract(
   const notes: string[] = [];
   let clarify = false;
   let invalidDate = false;
+  let ambiguousDate = false;
   const dates = new Set<string>();
   text = text.replace(datePattern, (match, value: string) => {
     const iso = birthDate(value);
     if (iso === undefined) return match;
+    const numeric = /^(\d{1,2})[-/.](\d{1,2})[-/.]\d{4}$/.exec(value);
+    if (iso && options.clarifyNumericDate && numeric &&
+        Number(numeric[1]) <= 12 && Number(numeric[2]) <= 12 &&
+        Number(numeric[1]) !== Number(numeric[2])) {
+      ambiguousDate = true;
+      return "\n";
+    }
     if (!iso) invalidDate = true;
     else dates.add(iso);
     return "\n";
@@ -273,7 +293,7 @@ export function extract(
       part.match(/^((?:BS[a-z]{0,7}|BA|AB|MBA)(?:\s+.+)?|Bachelor of .+)$/i);
     if (work || home || course) {
       if (work) {
-        const value = place(work[1]);
+        const value = employmentStatus(work[1]) ?? place(work[1]);
         if (
           corrections ||
           !d.employment?.toLowerCase().endsWith(" " + value.toLowerCase())
@@ -289,13 +309,9 @@ export function extract(
       } else if (course) d.degree = degree(course[1]);
       continue;
     }
-    if (
-      /^(?:not working(?: yet)?|unemployed|walang trabaho|no work|student|retired)$/i.test(
-        part,
-      ) ||
-      (/^n\/?a$/i.test(part) && expected === "employment")
-    ) {
-      d.employment = part;
+    const status = employmentStatus(part);
+    if (status || (/^n\/?a$/i.test(part) && expected === "employment")) {
+      d.employment = status ?? part;
       continue;
     }
     if (citySuffix.test(part)) {
@@ -367,5 +383,5 @@ export function extract(
     d.notes = [...new Set([...(d.notes?.split("\n") ?? []), ...notes])]
       .join("\n")
       .slice(0, 5000);
-  return { details: d, clarify, invalidDate, ordered: !!form, issues };
+  return { details: d, clarify, invalidDate, ambiguousDate, ordered: !!form, issues };
 }

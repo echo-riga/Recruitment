@@ -1,11 +1,12 @@
 import { z } from "zod";
 import {
-  confirmationCommand,
-  respond,
-  review,
+  applicationDetails,
+  candidateDetails,
+  saveApplication,
   type Thread,
   type Result,
 } from "./messenger";
+import type { Candidate } from "./model";
 import { extract, type Details } from "./messenger-extract";
 import { extractWithGroq } from "./groq";
 import type { stageCv } from "./messenger-cv";
@@ -100,32 +101,32 @@ export function missingFields(d: Details) {
     Object.keys(applicationFields) as (keyof typeof applicationFields)[]
   ).filter((k) => !d[k] || (k === "firstName" && !d.lastName));
 }
-function form(d: Details, first = false, cvLimit?: number) {
+function form(
+  d: Details,
+  first = false,
+  cvLimit?: number,
+  dateQuestion?: string,
+) {
   const missing = missingFields(d);
   return (
     (first
-      ? "Hi! Thanks for your interest in becoming a financial advisor. This form helps us collect your details so an advisor can review your application.\n\n"
-      : "Thanks for sending your details. We're still missing the items below.\n\n") +
-    "Please send these details in one reply." +
-    (missing.includes("birthDate")
-      ? " Use MM/DD/YYYY for your birth date."
-      : "") +
-    (missing.includes("employment")
-      ? " For work location, give the city or write Not working."
-      : "") +
-    "\n\n" +
-    missing.map((k) => applicationFields[k] + ":").join("\n") +
-    (first && d.email
-      ? "\n\nContact email: " +
-        d.email +
-        " (reply with Email: and a new address to change it)"
-      : "") +
+      ? "Hi! Thanks for your interest in becoming a financial advisor. Could you share the details below so an advisor can review your application?\n\n"
+      : "Thanks for sending your details. Could you also share the following?\n\n") +
+    missing
+      .map(
+        (k) =>
+          "• " +
+          (k === "birthDate" && dateQuestion
+            ? dateQuestion
+            : applicationFields[k] +
+              (k === "employment" ? " (if you're working)" : "")),
+      )
+      .join("\n") +
     (first && cvLimit
       ? "\n\nOptional CV: attach one PDF or DOCX up to " + cvLimit + " MB."
       : "") +
-    "\n\nReply HUMAN for help or STOP to cancel." +
     (first
-      ? "\n\nBy replying with your application details, you give our recruitment team permission to collect and use the information and any attached CV to review your application and contact you about it."
+      ? "\n\nBy sending your details, you agree that we can use them and any CV you share to review your application and follow up with you."
       : "")
   );
 }
@@ -133,7 +134,17 @@ export type IntakeResult = Result & {
   manual?: boolean;
   upload?: boolean;
   inquiry?: boolean;
+  cvPath?: string;
 };
+export function applicationReceipt(candidate: Candidate, hasCv: boolean) {
+  return {
+    text:
+      `Thanks, ${candidate.firstName}! Here's what we received:\n\n` +
+      applicationDetails(candidateDetails(candidate)).join("\n") +
+      (hasCv ? "\nCV attached" : "") +
+      "\n\nAn advisor will review your application and get in touch.",
+  };
+}
 type IntakeMessage = {
   text: string;
   subject?: string;
@@ -186,7 +197,13 @@ export async function handleIntake(
     return { state: { stage: "consent" }, reply: initialForm };
   const general =
     /^(?:human|agent|advisor|general inquir(?:y|ies)|general questions?|talk to an advisor|i have a question)\b/i;
-  if (general.test(text) || general.test(message.subject?.trim() ?? ""))
+  if (
+    general.test(text) ||
+    general.test(message.subject?.trim() ?? "") ||
+    /\b(?:talk|speak|chat) (?:to|with) (?:an? |your )?(?:human|advisor|person)\b/i.test(
+      text,
+    )
+  )
     return handoff();
   if (state?.stage === "paused")
     return state.handoff && text ? handoff() : { state };
@@ -203,23 +220,12 @@ export async function handleIntake(
     if (intent === "review" || (message.messenger && text)) return handoff();
     return { state: { stage: "paused" } };
   }
-  if (
-    state.stage === "review" &&
-    confirmationCommand.test(command) &&
-    !message.hasCv &&
-    !message.uploadCv &&
-    !message.rejected
-  ) {
-    return respond(state, "confirm");
-  }
   if (text.includes("?") && !text.includes(":")) return handoff();
   const base = state.draft ?? (state.stage === "consent" ? prefilled : {});
-  const local = extract(
-    text,
-    base,
-    missingFields(base)[0],
-    state.stage === "review",
-  );
+  const expected = missingFields(base)[0];
+  const local = extract(text, base, expected, state.stage === "review", {
+    clarifyNumericDate: true,
+  });
   if (state.stage === "consent") {
     const submittedDetails = Object.entries(local.details).some(
       ([field, value]) =>
@@ -264,16 +270,23 @@ export async function handleIntake(
     state.aiConsent &&
     useGroq &&
     text &&
-    !local.ordered &&
-    !text.includes(":")
+    missingFields(draft).length &&
+    (!local.ordered || local.details.notes)
   ) {
-    const ai = await extractWithGroq(text);
-    if (ai) Object.assign(draft, ai);
+    const ai = await extractWithGroq(text, expected);
+    for (const key of Object.keys(ai ?? {}) as (keyof Details)[]) {
+      if (draft[key] === base[key]) Object.assign(draft, { [key]: ai?.[key] });
+    }
   }
-  if (local.invalidDate) delete draft.birthDate;
+  if (local.invalidDate || local.ambiguousDate) delete draft.birthDate;
   if (local.issues.phone) delete draft.phone;
   if (local.issues.email) delete draft.email;
   let cvPath = state.cvPath;
+  const dateQuestion = local.ambiguousDate
+    ? "Birth date (could you spell out the month?)"
+    : local.invalidDate
+      ? "Birth date (could you double-check the date?)"
+      : undefined;
   let feedback = "";
   if (/^remove cv$/i.test(text)) cvPath = undefined;
   if (message.uploadCv || message.rejected || message.hasCv) {
@@ -298,21 +311,21 @@ export async function handleIntake(
   }
   const next: Thread = { ...state, stage: "intake", draft, cvPath };
   if (missingFields(draft).length)
-    return { state: next, reply: { text: feedback + form(draft) } };
-  const summary = review(next);
+    return {
+      state: next,
+      reply: { text: feedback + form(draft, false, undefined, dateQuestion) },
+    };
+  const saved = saveApplication(next);
+  const receipt = applicationReceipt(saved.candidate, !!cvPath);
   return {
-    state: summary.state,
+    ...saved,
+    cvPath,
     reply: {
-      options: message.messenger
-        ? ["Yes, save it", "Talk to an advisor"]
-        : undefined,
       text:
-        feedback +
-        summary
-          .reply!.text.split("\n")
-          .filter((l) => !l.startsWith("Optional:"))
-          .join("\n") +
-        "\n\nReply CONFIRM to save, send labeled corrections, or reply STOP to cancel.",
+        receipt.text +
+        (feedback
+          ? "\n\nWe couldn't save the new CV. You can send it to the advisor when they get in touch."
+          : ""),
     },
   };
 }

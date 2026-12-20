@@ -24,7 +24,11 @@ import { stageCv } from "./messenger-cv";
 import { candidateSchema } from "./model";
 import { converseWithGroq } from "./groq";
 import { extract } from "./messenger-extract";
-import { handleIntake, type IntakeResult } from "./recruitment-intake";
+import {
+  applicationReceipt,
+  handleIntake,
+  type IntakeResult,
+} from "./recruitment-intake";
 
 export function configured() {
   return !!(
@@ -286,14 +290,6 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
     if (row?.recent.includes(mid))
       return row.pending?.mid === mid ? row.pending.reply : undefined;
     // Only the completed conversation can review its latest submission.
-    const [record] =
-      row?.state.stage === "complete" && row.candidateId
-        ? await tx
-            .select()
-            .from(candidates)
-            .where(eq(candidates.id, row.candidateId))
-            .for("update")
-        : [];
     const state: Thread = row?.state ?? { stage: "menu" };
     let result: IntakeResult = event.manual
       ? { state: { ...state, stage: "paused", handoff: false } }
@@ -309,12 +305,23 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
         });
     if (
       !event.manual &&
-      record &&
+      state.stage === "complete" &&
+      row?.candidateId &&
       !result.reply &&
       !result.inquiry &&
-      result.state === state
-    )
-      result = respond(state, event.text, candidateSchema.parse(record));
+      /^review my details[.!]?$/i.test(event.text.trim())
+    ) {
+      const [record] = await tx
+        .select({ candidate: candidates, cv: resumes.pathname })
+        .from(candidates)
+        .leftJoin(resumes, eq(resumes.candidateId, candidates.id))
+        .where(eq(candidates.id, row.candidateId));
+      if (record)
+        result.reply = applicationReceipt(
+          candidateSchema.parse(record.candidate),
+          !!record.cv,
+        );
+    }
     if (result.inquiry) {
       await tx
         .insert(recruitInquiries)
@@ -331,33 +338,32 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
     // A repeated greeting must not displace the first greeting awaiting delivery.
     if (!result.reply && result.state === state && state.stage === "menu")
       return;
-    if (result.candidate && state.cvPath) {
-      const kept = await setTtl(state.cvPath, { ttlDays: null }).catch(
+    if (result.candidate && result.cvPath) {
+      const kept = await setTtl(result.cvPath, { ttlDays: null }).catch(
         () => null,
       );
       if (!kept) {
-        result = {
-          state,
-          reply: {
-            text: "I couldn't save the CV. Please attach it again or remove it, then confirm your application.",
-            options: ["Remove CV", "Yes, save it"],
-          },
+        result.cvPath = undefined;
+        result.reply = {
+          text:
+            applicationReceipt(result.candidate, false).text +
+            "\n\nWe couldn't save the attached CV. You can send it to the advisor when they get in touch.",
         };
       }
     }
     if (result.candidate) {
       await tx.insert(candidates).values(result.candidate);
-      if (state.cvPath)
+      if (result.cvPath)
         await tx.insert(resumes).values({
           candidateId: result.candidate.id,
-          pathname: state.cvPath,
+          pathname: result.cvPath,
         });
     }
     const saved = {
       id,
       candidateId:
         result.state.stage === "complete" || result.state.stage === "paused"
-          ? (result.candidate?.id ?? record?.id ?? null)
+          ? (result.candidate?.id ?? row?.candidateId ?? null)
           : null,
       state: result.state,
       recent: [mid, ...(row?.recent ?? [])].slice(0, 128),

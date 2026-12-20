@@ -95,7 +95,7 @@ const mail = (state: Thread | undefined, text: string) =>
     subject: "",
     text,
   });
-test("Gmail consent, one form, grouped follow-up, corrections, explicit save", async () => {
+test("Gmail sends one form, saves partial details, and completes without confirmation", async () => {
   const plain = await mail(
     undefined,
     "Hi, how do I apply to become a financial advisor?",
@@ -106,44 +106,63 @@ test("Gmail consent, one form, grouped follow-up, corrections, explicit save", a
     "Hiring pa po ba kayo ng financial advisors? Interested ako maging FA.",
   );
   assert.equal(first.state.stage, "consent");
-  assert.match(first.reply!.text, /Full name:[\s\S]*Mobile number:/);
-  assert.match(first.reply!.text, /Contact email: ana@example.org/);
-  assert.match(first.reply!.text, /By replying with your application details/);
+  assert.match(first.reply!.text, /Full name[\s\S]*Mobile number/);
+  assert.doesNotMatch(first.reply!.text, /Contact email|MM\/DD|Reply HUMAN/);
+  assert.match(first.reply!.text, /By sending your details/);
   assert.doesNotMatch(first.reply!.text, /Groq|Reply YES/i);
   const acknowledgment = await mail(
     first.state,
     "Yes\n\nOn Friday, RDFS wrote:\n> old reply",
   );
   assert.equal(acknowledgment.state.consentAt, undefined);
-  assert.match(acknowledgment.reply!.text, /Full name:/);
+  assert.match(acknowledgment.reply!.text, /Full name/);
   const complete = await mail(
     first.state,
-    "Full name: Ana Cruz\nBirth date: 01/12/1995\nCity of residence: Pasig\nWork location: Makati\nCourse: BSIT\nMobile number: 09171234567",
+    "Full name: Ana Cruz\nBirth date: 12 January 1995\nCity of residence: Pasig\nWork location: Makati\nCourse: BSIT\nMobile number: 09171234567",
   );
-  assert.equal(complete.state.stage, "review");
+  assert.equal(complete.state.stage, "complete");
   assert.ok(complete.state.consentAt);
-  assert.equal(complete.candidate, undefined);
+  assert.equal(complete.candidate?.firstName, "Ana");
+  assert.match(complete.reply!.text, /Here's what we received:[\s\S]*Ana Cruz/);
+  assert.doesNotMatch(complete.reply!.text, /confirm|reply.*yes/i);
   const partial = await mail(
     first.state,
-    "Full name: Ana Cruz\nBirth date: 01/12/1995\nCity of residence: Pasig",
+    "Full name: Ana Cruz\nBirth date: 1995-01-12\nCity of residence: Pasig",
   );
   assert.ok(partial.state.consentAt);
   assert.equal(partial.state.draft?.email, "ana@example.org");
-  assert.match(partial.reply!.text, /Work location:\nCourse:\nMobile number:/);
-  assert.doesNotMatch(partial.reply!.text, /Full name:|Birth date:/);
+  assert.match(
+    partial.reply!.text,
+    /Work location[\s\S]*Course[\s\S]*Mobile number/,
+  );
+  assert.doesNotMatch(partial.reply!.text, /Full name|Birth date/);
+  const corrected = await mail(partial.state, "City of residence: Cebu");
+  assert.equal(corrected.state.draft?.residence, "Cebu");
   const ready = await mail(
-    partial.state,
+    corrected.state,
     "Work location: Makati\nCourse: BSIT\nMobile number: 09171234567",
   );
-  assert.equal(ready.state.stage, "review");
-  assert.equal(ready.candidate, undefined);
-  const corrected = await mail(ready.state, "City of residence: Cebu");
-  assert.equal(corrected.state.draft?.residence, "Cebu");
-  const result = await mail(corrected.state, "CONFIRM\n> quoted");
-  assert.equal(result.candidate?.firstName, "Ana");
+  assert.equal(ready.state.stage, "complete");
+  assert.equal(ready.candidate?.residence, "Cebu");
+  assert.equal(ready.candidate?.email, "ana@example.org");
+  assert.equal(ready.candidate?.employment, "Makati");
+  assert.equal((await mail(ready.state, "confirm")).candidate, undefined);
+});
+test("Messenger submits a complete form with a CV in the same message", async () => {
+  const result = await handleIntake(
+    { stage: "consent" },
+    {
+      messenger: true,
+      cvLimit: 5,
+      text: "Full name: Ana Cruz\nBirth date: 12 Jan 1995\nCity of residence: Pasig\nWork location: Makati\nCourse: BSIT\nMobile number: 09171234567\nEmail: ana@example.org",
+      uploadCv: async () => ({ path: "resumes/test.pdf", details: {} }),
+    },
+  );
   assert.equal(result.candidate?.email, "ana@example.org");
-  assert.equal(result.candidate?.employment, "Makati");
-  assert.equal((await mail(result.state, "confirm")).candidate, undefined);
+  assert.equal(result.state.stage, "complete");
+  assert.equal(result.cvPath, "resumes/test.pdf");
+  assert.match(result.reply!.text, /CV attached/);
+  assert.doesNotMatch(result.reply!.text, /confirm|reply.*yes/i);
 });
 test("unrelated mail, quoted text, opt-out, human review, no early save", async () => {
   assert.equal(await classify("OTP for job application"), "ignore");
@@ -161,12 +180,12 @@ test("shared Facebook form saves partial fields and queues advisor questions", a
   const submit = (state: Thread | undefined, text: string) =>
     handleIntake(state, { messenger: true, text, cvLimit: 5 });
   const first = await submit(undefined, "Hi");
-  assert.match(first.reply!.text, /Full name:[\s\S]*Email:/);
+  assert.match(first.reply!.text, /Full name[\s\S]*Email/);
   assert.match(first.reply!.text, /advisor can review your application/);
   const partial = await submit(first.state, "Full name: Ana Cruz");
   assert.equal(partial.state.draft?.lastName, "Cruz");
   assert.ok(partial.state.consentAt);
-  assert.doesNotMatch(partial.reply!.text, /Full name:/);
+  assert.doesNotMatch(partial.reply!.text, /Full name/);
   const help = await submit(partial.state, "Can someone explain the exam?");
   assert.equal(help.inquiry, true);
   assert.match(help.reply!.text, /advisor will review/);
@@ -177,6 +196,51 @@ test("shared Facebook form saves partial fields and queues advisor questions", a
   const emailHelp = await mail(undefined, "I have a question about my policy.");
   assert.equal(emailHelp.inquiry, true);
   assert.match(emailHelp.reply!.text, /advisor will review/);
+});
+test("shared intake accepts natural dates and work status while clarifying ambiguous dates", async () => {
+  const start: Thread = { stage: "consent" };
+  const ambiguous = await mail(
+    start,
+    "Full name: Ana Cruz\nBirth date: 03/04/1998\nWork location: I'm not working right now",
+  );
+  assert.equal(ambiguous.state.draft?.employment, "Not working");
+  assert.equal(ambiguous.state.draft?.birthDate, undefined);
+  assert.match(ambiguous.reply!.text, /spell out the month/);
+  assert.doesNotMatch(ambiguous.reply!.text, /Work location/);
+  const clarified = await mail(ambiguous.state, "3rd of April 1998");
+  assert.equal(clarified.state.draft?.birthDate, "1998-04-03");
+  const student = await mail(
+    start,
+    "Full name: Ana Cruz\n15.01.1998\nI'm still studying",
+  );
+  assert.equal(student.state.draft?.birthDate, "1998-01-15");
+  assert.equal(student.state.draft?.employment, "Student");
+});
+test("AI can fill missing fields from labeled replies after consent", async () => {
+  const original = globalThis.fetch;
+  const env = process.env;
+  try {
+    process.env = { ...env, GROQ_API_KEY: "fake" };
+    globalThis.fetch = async () =>
+      Response.json({
+        choices: [
+          {
+            message: {
+              content: '{"employment":"Student","birthDate":"1998-04-03"}',
+            },
+          },
+        ],
+      });
+    const result = await mail(
+      { stage: "consent" },
+      "Full name: Ana Cruz\nBirth date: 03/04/1998\nI attend university full-time.",
+    );
+    assert.equal(result.state.draft?.employment, "Student");
+    assert.equal(result.state.draft?.birthDate, undefined);
+  } finally {
+    globalThis.fetch = original;
+    process.env = env;
+  }
 });
 test("Apps Script sends once when enabled and skips self and auto responders", () => {
   const logs: string[] = [];

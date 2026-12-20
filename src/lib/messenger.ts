@@ -59,8 +59,7 @@ CV (optional): Attach one PDF or DOCX up to 5 MB before you confirm.
 
 Leave a blank line for anything you're unsure about. I'll follow up only on missing details.`,
 };
-export function review(thread: Thread): Result {
-  const d = thread.draft ?? {};
+export function applicationDetails(d: Details) {
   const values = {
     ...d,
     firstName: [d.firstName, d.lastName].filter(Boolean).join(" "),
@@ -78,6 +77,10 @@ export function review(thread: Thread): Result {
     (k) => names[k] + ": " + (values[k] === "" ? "--" : (values[k] ?? "--")),
   );
   if (d.notes) lines.push("Other details: " + d.notes.slice(0, 300));
+  return lines;
+}
+export function review(thread: Thread): Result {
+  const lines = applicationDetails(thread.draft ?? {});
   lines.push(
     thread.cvPath
       ? "CV attached • Type Remove CV to detach it."
@@ -87,7 +90,7 @@ export function review(thread: Thread): Result {
     state: { ...thread, stage: "review", asked: undefined, reviewing: true },
     reply: {
       text:
-        "Does this look right? Saving creates a new application.\n\n" +
+        "Could you check that we got your details right?\n\n" +
         lines.join("\n"),
       options: ["Yes, save it", "Change something", "Talk to an advisor"],
     },
@@ -114,7 +117,7 @@ export function ask(thread: Thread, field?: Field, lead = ""): Result {
     },
   };
 }
-function publicFields(c: Candidate): Details {
+export function candidateDetails(c: Candidate): Details {
   return {
     firstName: c.firstName,
     lastName: c.lastName,
@@ -127,7 +130,9 @@ function publicFields(c: Candidate): Details {
     degree: c.degree,
   };
 }
-function save(thread: Thread): Result {
+export function saveApplication(
+  thread: Thread,
+): Result & { candidate: Candidate } {
   const d = thread.draft!;
   const birthDate = d.birthDate || "";
   const candidate = candidateSchema.parse({
@@ -156,7 +161,7 @@ function save(thread: Thread): Result {
       aiConsent: thread.aiConsent,
     },
     reply: {
-      text: `Thank you, ${candidate.firstName}! 😊 We've saved your details. Our team will forward them to a financial advisor for review.`,
+      text: `Thanks, ${candidate.firstName}. We received your application. An advisor will review it and get in touch.`,
       options: ["Start over", "Review my details", "Talk to an advisor"],
     },
   };
@@ -262,7 +267,7 @@ export function respond(
     thread = {
       ...thread,
       stage: "review",
-      draft: publicFields(existing),
+      draft: candidateDetails(existing),
       reviewing: true,
     };
   }
@@ -272,7 +277,7 @@ export function respond(
     return review({ ...thread, draft: base });
   if (confirm) {
     if (!ready) return ask(thread, "firstName");
-    if (thread.stage === "review") return save(thread);
+    if (thread.stage === "review") return saveApplication(thread);
     if (/^(save|save my details|yes, save it|confirm|i confirm)$/.test(cmd))
       return review(thread);
     return ask(thread, thread.asked);

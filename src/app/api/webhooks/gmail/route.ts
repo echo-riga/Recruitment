@@ -11,6 +11,8 @@ import {
   recruitInquiries,
 } from "@/db/schema";
 import { handleMail, latestText, mailSchema } from "@/lib/gmail";
+import { candidateDetails } from "@/lib/messenger";
+import { applicationReceipt } from "@/lib/recruitment-intake";
 import { setTtl } from "@vercel/blob";
 
 export async function POST(req: Request) {
@@ -92,28 +94,34 @@ export async function POST(req: Request) {
           .where(sql`lower(${candidates.email}) = ${email}`)
           .limit(1);
         if (existing) {
-          out.state = { ...row?.state, stage: "paused" };
+          out.state = {
+            ...out.state,
+            stage: "paused",
+            draft: candidateDetails(out.candidate),
+            cvPath: out.cvPath,
+          };
           out.manual = true;
+          out.reply = applicationReceipt(out.candidate, false);
           delete out.candidate;
-          delete out.reply;
-        } else if (row?.state.cvPath) {
-          const kept = await setTtl(row.state.cvPath, { ttlDays: null }).catch(
+        } else if (out.cvPath) {
+          const kept = await setTtl(out.cvPath, { ttlDays: null }).catch(
             () => null,
           );
           if (!kept) {
-            out.state = { ...row.state, cvPath: undefined };
-            delete out.candidate;
+            out.cvPath = undefined;
             out.reply = {
-              text: "The temporary CV is unavailable. Please attach it again or reply CONFIRM to save without it.",
+              text:
+                applicationReceipt(out.candidate, false).text +
+                "\n\nWe couldn't save the attached CV. You can send it to the advisor when they get in touch.",
             };
           }
         }
         if (out.candidate) {
           await tx.insert(candidates).values(out.candidate);
-          if (row?.state.cvPath)
+          if (out.cvPath)
             await tx.insert(resumes).values({
               candidateId: out.candidate.id,
-              pathname: row.state.cvPath,
+              pathname: out.cvPath,
             });
         }
       }

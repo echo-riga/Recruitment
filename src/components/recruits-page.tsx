@@ -241,11 +241,11 @@ export default function RecruitsPage({ live }: { live: boolean }) {
               aria-labelledby="recruit-drafts"
             >
               <Typography id="recruit-drafts" component="h3" variant="h6">
-                Unconfirmed applications
+                Applications in progress
               </Typography>
               {!records.drafts.length && (
                 <Typography color="text.secondary">
-                  No unconfirmed applications on this page.
+                  No applications in progress on this page.
                 </Typography>
               )}
               {records.drafts.map(
@@ -271,7 +271,7 @@ export default function RecruitsPage({ live }: { live: boolean }) {
                         <Typography variant="body2" color="text.secondary">
                           {channelNames[channel]} ·{" "}
                           {stage === "review"
-                            ? "Awaiting confirmation"
+                            ? "Pending submission"
                             : stage === "paused"
                               ? "Paused"
                               : "Incomplete"}{" "}

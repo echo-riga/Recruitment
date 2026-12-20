@@ -1,3 +1,7 @@
+## Recruitment project context
+
+Read [REQUIREMENTS.md](REQUIREMENTS.md) for the production domain, configuration, workflows and current setup status. Keep it current when these change. Document variable names only and never include secret values.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

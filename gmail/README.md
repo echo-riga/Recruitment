@@ -1,0 +1,62 @@
+# Connect a recruitment Gmail inbox
+
+Use one dedicated recruitment mailbox and one private Apps Script project. Start with fake applicant details. No Google Cloud service account, Gmail password in the backend, or Apps Script web app deployment is needed.
+
+## 1. Deploy the server
+
+Use an HTTPS deployment accessible to Google. A local development address or a deployment behind a provider login will fail. Use hosting suitable for agency work. Keep the existing Neon database, migrations and SESSION_SECRET. Gmail uses the existing messenger_threads table with a separate Gmail namespace. If setting up a new database, follow the root README first.
+
+Set these server environment variables and redeploy. Use a password manager to generate separate random secrets. Never put them in the repository, a NEXT_PUBLIC_ variable or a chat.
+
+| Server variable | What to set |
+| --- | --- |
+| ADMIN_PASSWORD | Optional web login password. Omit for temporary testing with fake data. If set, use at least 16 characters. |
+| GMAIL_WEBHOOK_SECRET | A different random value of at least 32 characters. Copy this one into Apps Script too. |
+| GROQ_API_KEY | Gmail automatically uses the existing backend key. Without a key it uses local rules. |
+| BLOB_READ_WRITE_TOKEN | Optional private Vercel Blob store for CVs. Without it, files stay in Gmail. |
+
+Without ADMIN_PASSWORD, anyone with the app link can click Login, view or delete records and change automation settings. Use a test inbox and fake data until you restrict access. Keep GMAIL_WEBHOOK_SECRET set for Gmail in either mode.
+
+Log in and enable **Settings → Allow automations** and **Gmail automation**. Check the Facebook toggle first if you want it to stay off. Server ready means the backend has credentials. The script still needs installation.
+
+## 2. Connect Google
+
+1. Sign in to the intended recruitment account at [Google Apps Script](https://script.google.com/). Create a new standalone project.
+2. Replace the editor's Code.gs with the complete [Code.gs](Code.gs) file and save.
+3. In **Project Settings → Script Properties**, add only these two values. Keep the project private. Editors can access credentials and change what runs.
+
+| Property | Value |
+| --- | --- |
+| WEBHOOK_URL | `https://rc-jade.vercel.app/api/webhooks/gmail` |
+| GMAIL_WEBHOOK_SECRET | Exactly the same value as on the server |
+
+4. Return to the editor. Select **install** and click **Run** once. Review the requested Gmail, trigger and external request permissions. Authorize only your own reviewed script in the intended account. If blocked by Workspace policy, ask the administrator.
+5. Check **Triggers** for one five-minute poll trigger. The first install records the start time. Older messages are skipped. A 401 means the server configuration or shared secret needs checking. A 503 usually indicates a database or migration problem. See **Executions** for errors.
+
+## 3. Verify automatic sending
+
+With both switches on, the installed script sends replies automatically. From a different account, send a new email saying “How do I apply to become a financial advisor?” Wait five minutes or run **poll** manually. Check Gmail Sent and the test inbox. Reply from the test address in the same thread, above any quoted text.
+
+1. Reply YES to consent.
+2. Reply to the questionnaire with these sample details, leaving out the last two lines to test grouped follow-ups if desired.
+
+```text
+Full name: Ana Cruz
+Birth date: 01/12/1995
+City of residence: Pasig
+Work location: Makati
+Course: BSIT
+Mobile number: 09171234567
+```
+
+3. Check the prefilled sender email. Reply with a correction such as “City of residence: Cebu” or reply CONFIRM to save. Refresh Candidates. Remove the synthetic test record when finished.
+4. Verify that unrelated mail gets no reply. Check the **RDFS-Review** label for ambiguous inquiries, mixed participants, existing candidate email matches and human handoffs. Apply this label before staff take over a thread. STOP pauses that conversation.
+5. To pause, disable Gmail automation in the app. To disconnect, delete the poll trigger and revoke script access in your Google account.
+
+## Scope and data handling
+
+- The script checks the newest message per inbox thread, including read messages. Multiple replies between polls may require manual review. It looks back at most 48 hours after downtime. Over 100 matching threads stops a poll until staff reduce the backlog. Review failed deliveries manually before resending.
+- Eligible mail sends sender, message identifiers, subject and up to 12,000 characters of plain text to your server for classification, including before applicant consent. Use a dedicated mailbox. Avoid personal correspondence. Local filtering skips common automated senders. Email classification can make mistakes.
+- When GROQ_API_KEY is present, Gmail automatically sends up to 1,500 characters of potentially relevant inquiries to Groq before the consent prompt. Basic redaction does not guarantee anonymity. After consent, free-form answers may also go to Groq. Review [Google's data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy), provider terms and agency privacy requirements before connecting Gmail.
+- Draft details persist in Neon until replaced, canceled or removed. Set a staff retention and deletion process for abandoned applications. Gmail retains its own mail. CVs are requested after consent, one PDF or DOCX up to 3 MB per message. Resend an earlier attachment with the form. Unconfirmed uploads expire after about a day. Confirmed CVs use the existing private resume storage.
+- Check [Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas) and [Groq limits](https://console.groq.com/docs/rate-limits). Email, storage, hosting, and AI usage depend on your plans.

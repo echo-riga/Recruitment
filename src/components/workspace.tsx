@@ -200,16 +200,36 @@ export default function Workspace() {
           <Typography variant="h1" sx={{ mb: 3 }}>
             RDFS sign in
           </Typography>
-          <Stack spacing={3}>
-            <Typography>Shared demo. Use sample data only.</Typography>
+          <Stack
+            spacing={3}
+            component="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void data.login(
+                String(new FormData(e.currentTarget).get("password") ?? ""),
+              );
+            }}
+          >
+            {data.passwordRequired ? (
+              <TextField
+                type="password"
+                name="password"
+                autoComplete="current-password"
+                label="Administrator password"
+                required
+              />
+            ) : (
+              <Typography>Shared demo. Use sample data only.</Typography>
+            )}
             {!data.configured && (
               <Alert severity="warning">
-                The session secret has not been configured.
+                Check SESSION_SECRET and ADMIN_PASSWORD in the server
+                configuration.
               </Alert>
             )}
             {data.error && <Alert severity="error">{data.error}</Alert>}
             <Button
-              onClick={() => void data.login()}
+              type="submit"
               variant="contained"
               loading={data.busy}
               disabled={data.busy || !data.configured}

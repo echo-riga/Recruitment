@@ -122,6 +122,9 @@ export async function parseCv(bytes: Buffer) {
 
 export async function stageCv(url: string) {
   const bytes = await download(url);
+  return stageCvBytes(bytes);
+}
+export async function stageCvBytes(bytes:Buffer) {
   const { ext, details } = await parseCv(bytes);
   const file = await put("resumes/" + crypto.randomUUID() + "." + ext, bytes, {
     access: "private",

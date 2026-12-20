@@ -1,0 +1,85 @@
+# RDFS recruitment project reference
+
+Updated 2026-12-20. This file describes the recruitment app in the repository root. The separate `monster-roam/` folder is unrelated.
+
+## Working style and web performance
+
+The owner prioritizes a fast website and short development cycles. Build for production from the first implementation.
+
+- Start with the simplest complete change. Reuse existing code and configuration. Avoid extra dependencies, switches and setup steps unless they solve a concrete problem.
+- Keep page loads and interactions fast. Limit client JavaScript, fetch only the data a screen needs, and run independent requests in parallel. Keep slow AI and email work out of page loads.
+- Check the affected workflow before handing it off. For performance changes, compare relevant measurements before and after when possible, such as load time, API latency or bundle size.
+- Communicate directly and informally. Skip boilerplate, routine warnings and repeated confirmations. Flag concrete risks or blockers briefly when they affect the decision. Preserve authentication checks, data integrity and applicant privacy.
+
+## Deployment and setup status
+
+| Item | Value |
+| --- | --- |
+| Production site supplied by the owner | https://rc-jade.vercel.app/ |
+| Gmail Apps Script WEBHOOK_URL | `https://rc-jade.vercel.app/api/webhooks/gmail` |
+| Meta Messenger callback | `https://rc-jade.vercel.app/api/webhooks/facebook` |
+| Hosting | Vercel, region `sin1` in [vercel.json](vercel.json) |
+| Local site | http://localhost:3000 |
+| App calendar | Asia/Manila |
+
+The owner reached Apps Script property setup. The Gmail handler and Apps Script exist locally. Deployment, Google authorization, trigger installation and live database settings are unverified. Check those separately before describing an integration as active. The Settings badges check server configuration only.
+
+## What the app does
+
+RDFS tracks financial advisor applicants and agency clients. Staff make hiring decisions. There is no direct connection to Pru Life UK's internal systems.
+
+- **Dashboard** shows total candidates, licensed advisors, applications in progress and passed examinations.
+- **Candidates** supports search, filters, editing, spreadsheet import and export, and private résumé management.
+- **Clients** maintains a separate contact directory with spreadsheet import and export.
+- **Settings** stores a master automation switch and separate Facebook and Gmail switches in Neon. All default to off. Both the master and relevant channel must be enabled.
+- **Recruitment intake** asks for consent, then requests full name, birth date, home city, work location, course, mobile number and email together. Applicants can attach a CV, check the summary and correct answers before confirming. Gmail prefills the sender address and groups missing fields in one reply.
+
+## Configuration
+
+The table describes code requirements. Check Vercel for actual values and deployment scopes. The owner previously listed Blob variables for Production and Preview and the Facebook, Groq and session credentials for Production. Keep credentials server-side in Vercel or an ignored local `.env`. Use [the environment template](.env.example) for names. Never commit secret values, candidate details or real email samples.
+
+| Variable | Current use |
+| --- | --- |
+| `DATABASE_URL` | Neon PostgreSQL runtime connection. Without it the browser uses synthetic demo data and local storage. Webhooks need the live database. |
+| `DATABASE_URL_UNPOOLED` | Optional direct connection for Drizzle migrations. Defaults to DATABASE_URL. |
+| `SESSION_SECRET` | At least 32 characters for signed eight-hour sessions. Required for live login and the Gmail configuration check. |
+| `ADMIN_PASSWORD` | Optional shared web password, at least 16 characters when set. Owner prefers passwordless temporary testing. Confirm the actual Vercel value before assuming this is disabled. |
+| `ADMIN_EMAIL` | Previously listed in Vercel. Unused by the current login code. |
+| `GMAIL_WEBHOOK_SECRET` | At least 32 random characters. The only new server variable for Gmail replies on an already configured app. Match it in Script Properties. The server checks the X-Gmail-Secret header. |
+| `GROQ_API_KEY` | Shared by Messenger and Gmail. Both automatically use Groq when configured and have local fallbacks. No GMAIL_USE_GROQ flag is needed. |
+| `GROQ_MODEL` | Optional model override. Default is `openai/gpt-oss-20b`. |
+| `FACEBOOK_PAGE_ID` | Numeric ID of the connected Facebook Page. |
+| `FACEBOOK_PAGE_ACCESS_TOKEN` | Authorizes outbound Messenger replies. |
+| `FACEBOOK_APP_SECRET` | Verifies Meta signatures on incoming POST requests. |
+| `FACEBOOK_VERIFY_TOKEN` | Matches Meta's verification token during the GET handshake. |
+| `BLOB_STORE_ID` | Identifies the connected private Vercel Blob store. The dashboard accepts this as a storage configuration signal. |
+| `BLOB_WEBHOOK_PUBLIC_KEY` | Vercel-managed public key for Blob callback verification. The app has no custom Blob webhook handler. |
+| `BLOB_READ_WRITE_TOKEN` | Optional storage credential. Current Gmail attachment handling explicitly checks for it even if BLOB_STORE_ID exists. Without it, Gmail replies work but CVs stay in Gmail. |
+
+**Public testing risk.** When ADMIN_PASSWORD is absent, anyone with the link can click Login to view, export, change or delete shared data and change automation settings. Use synthetic data and a test inbox until access is restricted. SESSION_SECRET alone does not restrict who can sign in.
+
+## Gmail handoff
+
+Follow the [Gmail setup guide](gmail/README.md). Deploy the app after changing server variables. Use one dedicated mailbox and a private standalone Google Apps Script project. Copy [Code.gs](gmail/Code.gs) into the Google editor after script changes. Deploying the website does not update Google's copy.
+
+| Google Script Property | Value |
+| --- | --- |
+| `WEBHOOK_URL` | `https://rc-jade.vercel.app/api/webhooks/gmail` |
+| `GMAIL_WEBHOOK_SECRET` | Same private value as Vercel |
+
+Gmail sends replies automatically when both website switches are enabled. Use those switches as the only delivery controls. No separate mode property is needed. Run `install` once and authorize Google access. It records the start time and schedules `poll` every five minutes. Test with a new message from another account. Check Gmail Sent, the `RDFS-Review` label and Apps Script Executions. The script checks the latest message per thread. Staff should check for multiple replies between polls.
+
+Eligible email text goes to the server. With Groq configured, potentially relevant excerpts of up to 1,500 characters may go to Groq before the consent prompt. After consent, free-form answers may also go to Groq. Review data sharing before using real mail. Gmail accepts one PDF or DOCX up to 3 MB after consent. Messenger and dashboard uploads allow up to 5 MB.
+
+## Where to work
+
+| Area | Files |
+| --- | --- |
+| Stack and commands | [package.json](package.json) · Next.js App Router, React, TypeScript, MUI, Drizzle, Neon. Use Node 22+ for webhook WebSockets. |
+| Database | [schema](src/db/schema.ts), [migrations](drizzle/). Gmail reuses messenger_threads with separate Gmail identifiers. |
+| Sessions and settings | [auth](src/lib/auth.ts), [session route](src/app/api/session/route.ts), [agency route](src/app/api/agency/route.ts), [Settings UI](src/components/settings-page.tsx) |
+| Gmail | [endpoint](src/app/api/webhooks/gmail/route.ts), [intake](src/lib/gmail.ts), [script](gmail/Code.gs), [tests](tests/gmail.test.ts) |
+| Facebook | [endpoint](src/app/api/webhooks/facebook/route.ts), [Page integration](src/lib/facebook.ts). Meta subscriptions include messages, messaging_postbacks and message_echoes. |
+| Shared intake | [conversation](src/lib/messenger.ts), [extraction](src/lib/messenger-extract.ts), [Groq](src/lib/groq.ts), [CV processing](src/lib/messenger-cv.ts) |
+
+Read [AGENTS.md](AGENTS.md) and the relevant installed Next.js guide before coding. See [README.md](README.md) for local setup, migrations and integration tests. On Windows use `npm.cmd run dev`, `npm.cmd run typecheck`, `npm.cmd test` and `npm.cmd run build`. Local tests do not establish live delivery. Update this reference when configuration, behavior or confirmed deployment status changes.

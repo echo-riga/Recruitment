@@ -24,6 +24,7 @@ export function useRecruitment() {
     [mode, setMode] = useState<"loading" | "demo" | "live">("loading"),
     [signedIn, setSignedIn] = useState(false),
     [configured, setConfigured] = useState(true),
+    [passwordRequired, setPasswordRequired] = useState(false),
     [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
     [busyLabel, setBusyLabel] = useState(""),
@@ -48,6 +49,7 @@ export function useRecruitment() {
           mode: "demo" | "live";
           authenticated: boolean;
           configured: boolean;
+          passwordRequired: boolean;
         }>("/api/session", { cache: "no-store" });
         if (data.mode === "demo") {
           try {
@@ -65,6 +67,7 @@ export function useRecruitment() {
         } else if (data.authenticated) await refresh();
         setSignedIn(data.authenticated);
         setConfigured(data.configured);
+        setPasswordRequired(data.passwordRequired);
         setMode(data.mode);
         setReady(true);
       } catch (e) {
@@ -200,9 +203,13 @@ export function useRecruitment() {
       }
       setNotice("Import complete.");
     }, "Importing records…");
-  const login = async () =>
+  const login = async (password: string) =>
     run(async () => {
-      await requestJson("/api/session", { method: "POST" });
+      await requestJson("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
       setBusyLabel("Loading your records…");
       await refresh();
       setSignedIn(true);
@@ -273,6 +280,7 @@ export function useRecruitment() {
     logFilter,
     importRows,
     login,
+    passwordRequired,
     logout,
   };
 }

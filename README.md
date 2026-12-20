@@ -2,6 +2,8 @@
 
 Next.js App Router, React Material UI (MUI), TypeScript, Drizzle ORM, and Neon PostgreSQL. The interface is designed for tablets and PCs, with large text, touch-friendly controls, and two pages. This is an agency recruitment tool; it does not integrate with Pru Life UK's internal systems.
 
+See [REQUIREMENTS.md](REQUIREMENTS.md) for the production domain, webhook URLs, environment variables and integration status.
+
 ## Run locally
 
 Requires Node.js 20.9 or newer. On Windows PowerShell use `npm.cmd` if script execution policies block `npm`.
@@ -19,7 +21,7 @@ Open http://localhost:3000. With no `DATABASE_URL`, the application runs in clea
 - Dashboard contains only four statistics: total candidates, licensed advisors, in progress, and passed examination.
 - Candidates contains one searchable, paginated table, ordered by name, with 10/25/50 rows per page.
 - Clients contains a separate searchable, filterable, paginated contact list: name, email, phone, address, and notes. Filters can match all or any selected fields. Add, view, edit, and delete use dialogs. More actions provides Excel/CSV import with mapping and review, plus export of all matching clients. Possible duplicates and invalid rows are skipped, and updates require a matching name and email or phone. This initial contact schema can be expanded once the agency supplies its client requirements.
-- Settings controls Messenger replies. Both the master switch and Facebook switch default to off. Gmail is a saved preference only.
+- Settings controls Facebook and [Gmail recruitment replies](gmail/README.md). The master and channel switches default to off.
 - Filters, candidate details, add/edit forms, and delete confirmation all use MUI dialogs. Table rows open the full record. The delete operation persists in both demo and live mode.
 - Birth dates use the MUI X responsive date picker with year/month/day selection and future-date validation. Dropdowns use MUI select menus across candidate forms, filters, and spreadsheet mapping. Dates are stored as calendar dates (`YYYY-MM-DD`).
 - Loading spinners stay inside the active buttons for sign-in, saves, deletions, imports, exports, and filters. Settings saves use a small inline indicator. No loading dialogs are shown. Clients/settings show inline loading states and retry controls on load failure. Requests time out after 30 seconds with a recovery message; pending changes disable their controls to prevent duplicate submissions.
@@ -29,7 +31,7 @@ Open http://localhost:3000. With no `DATABASE_URL`, the application runs in clea
 - Conservative identity matching: names alone are withheld for manual review. Conflicting identities and multiple matches are withheld. Matching names plus email, phone, or birth date permit updates. Blank incoming fields and Unknown values do not erase existing values. Ambiguous records can be corrected and reimported or edited in the directory.
 - Excel and CSV export of **all matching results**, including additional result search, independently of pagination. Exported formula-like strings are escaped.
 - Import, update, deletion, and applied-filter activity is still stored for traceability. There is no separate history screen in the simplified interface.
-- **Public demo access.** Anyone with the link can click Login to view, export, change, or delete shared records and manage settings. Use synthetic data only. Sessions expire after eight hours.
+- **Access.** Without ADMIN_PASSWORD, anyone with the link can click Login and manage all records and settings, even when Gmail is configured. Use only synthetic data in that mode. Sessions expire after eight hours.
 
 Excel processing uses SheetJS 0.20.3 from its official distribution (the npm registry copy is outdated). Legacy `.xls` is not supported; save as `.xlsx` or `.csv`. Imports are limited to 5 MB, 2,000 rows, and 100 columns. CSV must use comma separators and a header row. Use the downloadable template. ISO dates (`YYYY-MM-DD`) and explicit Passed/Failed, Yes/No, and supported status labels give the most reliable imports. Phone and email formatting should be consistent across files.
 
@@ -79,4 +81,4 @@ The webhook checks signatures and the Page ID. Neon transactions serialize updat
 
 ## Later integrations
 
-Direct Google Sheets import and automatic synchronization are not implemented. Download Sheets as Excel/CSV for the current import flow. Gmail automation and automatic hiring decisions are outside this implementation.
+Direct Google Sheets import and automatic synchronization are not implemented. Download Sheets as Excel/CSV for the current import flow. Hiring decisions remain with staff.

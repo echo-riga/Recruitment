@@ -15,6 +15,7 @@ export function useAgency(
 ) {
   const [clients, setClients] = useState<Client[]>([]),
     [facebookConfigured, setFacebookConfigured] = useState(false),
+    [gmailConfigured, setGmailConfigured] = useState(false),
     [settings, setSettings] = useState<AutomationSettings>(defaultAutomation),
     [busy, setBusy] = useState(false),
     [busyLabel, setBusyLabel] = useState(""),
@@ -27,6 +28,7 @@ export function useAgency(
     let cancelled = false;
     setLoading(true);
     setFacebookConfigured(false);
+    setGmailConfigured(false);
     setLoadFailed(false);
     setError("");
     if (mode === "loading" || (mode === "live" && !signedIn)) {
@@ -60,10 +62,12 @@ export function useAgency(
             clients: Client[];
             settings: AutomationSettings;
             facebookConfigured?: boolean;
+            gmailConfigured?: boolean;
           }>("/api/agency", { cache: "no-store" });
           if (!cancelled) {
             setClients(data.clients);
             setFacebookConfigured(data.facebookConfigured === true);
+            setGmailConfigured(data.gmailConfigured === true);
             setSettings(automationSchema.parse(data.settings));
           }
         }
@@ -175,6 +179,7 @@ export function useAgency(
     }, "Saving settings…");
   return {
     facebookConfigured,
+    gmailConfigured,
     clients,
     settings,
     busy,

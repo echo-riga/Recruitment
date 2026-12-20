@@ -53,9 +53,10 @@ export default function SettingsPage({
           )}
         </Box>
         <Alert severity="info" sx={{ mb: 3 }}>
-          {data.facebookConfigured
-            ? "After you subscribe the Page in Meta, turn on both Allow automations and Facebook Page automation to reply to Messenger inquiries and save candidate answers. Gmail is not connected."
-            : "Messenger setup is incomplete. These switches only save preferences until the integration is configured. Gmail is not connected."}
+          Turn on Allow automations and each channel you want to use. Facebook
+          requires a Page subscription in Meta. Gmail requires the Google Apps
+          Script in the project setup guide. Once installed, it sends replies
+          automatically when both Allow automations and Gmail automation are on.
         </Alert>
         {data.error && (
           <Alert severity="error" sx={{ mb: 2 }}>
@@ -133,9 +134,13 @@ export default function SettingsPage({
                   <Chip
                     variant="outlined"
                     label={
-                      channel.key === "facebook" && data.facebookConfigured
-                        ? "Credentials configured"
-                        : "Not connected"
+                      channel.key === "gmail"
+                        ? data.gmailConfigured
+                          ? "Server ready · verify Apps Script"
+                          : "Server setup required"
+                        : data.facebookConfigured
+                          ? "Credentials configured"
+                          : "Not connected"
                     }
                     sx={{ mt: 1 }}
                   />

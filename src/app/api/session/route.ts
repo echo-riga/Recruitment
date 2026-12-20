@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticated, authConfigured, createSession } from "@/lib/auth";
+import {
+  authenticated,
+  authConfigured,
+  createSession,
+  matchesSecret,
+} from "@/lib/auth";
 export async function GET() {
   return NextResponse.json(
     {
       mode: process.env.DATABASE_URL ? "live" : "demo",
       authenticated: await authenticated(),
       configured: authConfigured(),
+      passwordRequired: !!process.env.ADMIN_PASSWORD,
     },
     { headers: { "Cache-Control": "no-store" } },
   );
@@ -15,9 +21,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
   if (!authConfigured())
     return NextResponse.json(
-      { error: "Configure the session secret first." },
+      { error: "Check the session secret and administrator password." },
       { status: 503 },
     );
+  if (
+    process.env.ADMIN_PASSWORD &&
+    !matchesSecret(
+      (await req.json().catch(() => null))?.password,
+      process.env.ADMIN_PASSWORD,
+    )
+  )
+    return NextResponse.json({ error: "Invalid password." }, { status: 401 });
   const response = NextResponse.json({ ok: true });
   response.cookies.set("rdfs-session", await createSession(), {
     httpOnly: true,

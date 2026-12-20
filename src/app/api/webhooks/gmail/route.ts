@@ -13,15 +13,19 @@ import { handleMail, mailSchema } from "@/lib/gmail";
 import { setTtl } from "@vercel/blob";
 
 export async function POST(req: Request) {
+  if (!gmailConfigured())
+    return Response.json(
+      { error: "Gmail server configuration incomplete" },
+      { status: 503 },
+    );
   if (
-    !gmailConfigured() ||
     !matchesSecret(
       req.headers.get("x-gmail-secret"),
       process.env.GMAIL_WEBHOOK_SECRET,
     )
   )
     return Response.json(
-      { error: "Check server credentials" },
+      { error: "Invalid Gmail webhook secret" },
       { status: 401 },
     );
   if (Number(req.headers.get("content-length")) > 4400000)
@@ -101,12 +105,10 @@ export async function POST(req: Request) {
         if (out.candidate) {
           await tx.insert(candidates).values(out.candidate);
           if (row?.state.cvPath)
-            await tx
-              .insert(resumes)
-              .values({
-                candidateId: out.candidate.id,
-                pathname: row.state.cvPath,
-              });
+            await tx.insert(resumes).values({
+              candidateId: out.candidate.id,
+              pathname: row.state.cvPath,
+            });
         }
       }
       const saved = {

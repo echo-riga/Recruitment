@@ -10,7 +10,7 @@ import {
   gmailConfigured,
   matchesSecret,
 } from "../src/lib/auth";
-test("Gmail requires its webhook secret with or without a web password", () => {
+test("Gmail checks its own credentials independently of web login", async () => {
   const env = process.env;
   try {
     process.env = {
@@ -27,6 +27,25 @@ test("Gmail requires its webhook secret with or without a web password", () => {
     process.env.GMAIL_WEBHOOK_SECRET = "g".repeat(32);
     process.env.ADMIN_PASSWORD = "short";
     assert.equal(authConfigured(), false);
+    assert.equal(gmailConfigured(), true);
+    delete process.env.SESSION_SECRET;
+    assert.equal(gmailConfigured(), true);
+    // An invalid body stops before any database access.
+    const check = async (secret: string) =>
+      (
+        await POST(
+          new Request("https://example.org/api/webhooks/gmail", {
+            method: "POST",
+            headers: { "X-Gmail-Secret": secret },
+            body: "{}",
+          }),
+        )
+      ).status;
+    assert.equal(await check("wrong"), 401);
+    assert.equal(await check("g".repeat(32)), 400);
+    delete process.env.DATABASE_URL;
+    assert.equal(await check("g".repeat(32)), 503);
+    process.env.DATABASE_URL = "test";
     process.env.ADMIN_PASSWORD = "a".repeat(32);
     assert.equal(gmailConfigured(), true);
     assert.equal(
@@ -118,10 +137,6 @@ test("unrelated mail, quoted text, opt-out, human review, no early save", async 
     (await mail({ stage: "intake" }, "CONFIRM")).candidate,
     undefined,
   );
-  assert.equal(
-    (await POST(new Request("https://example.org", { method: "POST" }))).status,
-    401,
-  );
 });
 test("Apps Script sends once when enabled and skips self and auto responders", () => {
   const props: Record<string, string> = { start: String(Date.now() - 1000) };
@@ -147,8 +162,7 @@ test("Apps Script sends once when enabled and skips self and auto responders", (
   };
   const thread = { getMessages: () => [msg], refresh: () => thread };
   const poll = runInNewContext(
-    readFileSync("gmail/Code.gs", "utf8") +
-      "\ncallServer=server;poll",
+    readFileSync("gmail/Code.gs", "utf8") + "\ncallServer=server;poll",
     {
       server: () => ({ enabled, reply: "ok" }),
       LockService: {

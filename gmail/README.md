@@ -31,7 +31,7 @@ Log in and enable **Settings → Allow automations** and **Gmail automation**. C
 | GMAIL_WEBHOOK_SECRET | Exactly the same value as on the server |
 
 4. Return to the editor. Select **install** and click **Run** once. Review the requested Gmail, trigger and external request permissions. Authorize only your own reviewed script in the intended account. If blocked by Workspace policy, ask the administrator.
-5. Check **Triggers** for one five-minute poll trigger. The first install records the start time. Older messages are skipped. A 401 means the server configuration or shared secret needs checking. A 503 usually indicates a database or migration problem. See **Executions** for errors.
+5. Check **Triggers** for one five-minute poll trigger. The first install records the start time. Older messages are skipped. For a 401, check that GMAIL_WEBHOOK_SECRET matches exactly. For a 503, check DATABASE_URL, migrations and the server webhook secret length (32 characters minimum). Website login credentials are separate. See **Executions** for errors.
 
 ## 3. Verify automatic sending
 

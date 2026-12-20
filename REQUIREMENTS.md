@@ -42,8 +42,8 @@ The table describes code requirements. Check Vercel for actual values and deploy
 | --- | --- |
 | `DATABASE_URL` | Neon PostgreSQL runtime connection. Without it the browser uses synthetic demo data and local storage. Webhooks need the live database. |
 | `DATABASE_URL_UNPOOLED` | Optional direct connection for Drizzle migrations. Defaults to DATABASE_URL. |
-| `SESSION_SECRET` | At least 32 characters for signed eight-hour sessions. Required for live login and the Gmail configuration check. |
-| `ADMIN_PASSWORD` | Optional shared web password, at least 16 characters when set. Owner prefers passwordless temporary testing. Confirm the actual Vercel value before assuming this is disabled. |
+| `SESSION_SECRET` | At least 32 characters for signed eight-hour website sessions. Gmail webhook authentication is independent of website login. |
+| `ADMIN_PASSWORD` | Shared web password, at least 16 characters when set. The owner wants to keep it enabled. |
 | `ADMIN_EMAIL` | Previously listed in Vercel. Unused by the current login code. |
 | `GMAIL_WEBHOOK_SECRET` | At least 32 random characters. The only new server variable for Gmail replies on an already configured app. Match it in Script Properties. The server checks the X-Gmail-Secret header. |
 | `GROQ_API_KEY` | Shared by Messenger and Gmail. Both automatically use Groq when configured and have local fallbacks. No GMAIL_USE_GROQ flag is needed. |

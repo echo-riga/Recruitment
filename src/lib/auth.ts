@@ -12,7 +12,6 @@ export function matchesSecret(input: unknown, secret: string | undefined) {
 export function gmailConfigured() {
   return (
     !!process.env.DATABASE_URL &&
-    authConfigured() &&
     (process.env.GMAIL_WEBHOOK_SECRET?.length ?? 0) >= 32
   );
 }

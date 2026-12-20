@@ -14,6 +14,7 @@ export type Thread = {
   draft?: Details;
   cvPath?: string;
   consentAt?: string;
+  handoff?: boolean;
   aiConsent?: boolean;
   asked?: Field;
   issues?: Partial<Record<"phone" | "email", string>>;

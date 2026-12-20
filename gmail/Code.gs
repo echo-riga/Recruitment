@@ -42,7 +42,23 @@ function address(value) {
 
 function poll() {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) return;
+  if (!lock.tryLock(1000)) {
+    console.log("Poll skipped because another run is active.");
+    return;
+  }
+  const counts = {
+    threadsFound: 0,
+    alreadyProcessed: 0,
+    draft: 0,
+    outsidePollWindow: 0,
+    outsideInbox: 0,
+    ownMessage: 0,
+    automatedOrInvalidSender: 0,
+    manualReview: 0,
+    noReply: 0,
+    sent: 0,
+  };
+  let disabled = false;
   try {
     const props = PropertiesService.getScriptProperties();
     const now = Date.now();
@@ -67,25 +83,41 @@ function poll() {
       0,
       101,
     );
+    counts.threadsFound = threads.length;
     if (threads.length > 100)
       throw new Error("Over 100 threads. Review and archive backlog first.");
-    if (threads.length && !callServer({ check: true }).enabled) return;
+    if (threads.length && !callServer({ check: true }).enabled) {
+      disabled = true;
+      return;
+    }
     for (const thread of threads) {
       const messages = thread.getMessages();
       const msg = messages[messages.length - 1];
       const mid = msg.getId();
       const key = "seen_" + mid;
-      if (
-        state[key] ||
-        msg.isDraft() ||
-        msg.getDate().getTime() < since ||
-        !msg.isInInbox()
-      )
+      if (state[key]) {
+        counts.alreadyProcessed++;
         continue;
+      }
+      if (msg.isDraft()) {
+        counts.draft++;
+        continue;
+      }
+      if (msg.getDate().getTime() < since) {
+        counts.outsidePollWindow++;
+        continue;
+      }
+      if (!msg.isInInbox()) {
+        counts.outsideInbox++;
+        continue;
+      }
       const sender = address(msg.getFrom());
+      if (sender && mine.includes(sender)) {
+        counts.ownMessage++;
+        continue;
+      }
       if (
         !sender ||
-        mine.includes(sender) ||
         /^(?:no[-_.]?reply|mailer-daemon|postmaster|notifications?)@/.test(
           sender,
         ) ||
@@ -93,8 +125,10 @@ function poll() {
         msg.getHeader("List-Unsubscribe") ||
         /bulk|list|junk/i.test(msg.getHeader("Precedence")) ||
         !/^(no)?$/i.test(msg.getHeader("Auto-Submitted") || "")
-      )
+      ) {
+        counts.automatedOrInvalidSender++;
         continue;
+      }
       if (
         (msg.getReplyTo() && address(msg.getReplyTo()) !== sender) ||
         msg.getCc() ||
@@ -102,6 +136,7 @@ function poll() {
         messages.some((m) => ![sender, ...mine].includes(address(m.getFrom())))
       ) {
         thread.addLabel(review);
+        counts.manualReview++;
         continue;
       }
       const files = msg.getAttachments({ includeInlineImages: false });
@@ -113,6 +148,7 @@ function poll() {
         sender,
         thread: messages[0].getId(),
         mid,
+        receivedAt: msg.getDate().toISOString(),
         subject: msg.getSubject().slice(0, 500),
         text: msg.getPlainBody().slice(0, 12000),
         hasCv,
@@ -123,26 +159,38 @@ function poll() {
         data.cv = Utilities.base64Encode(files[0].getBytes());
         result = callServer(data);
       }
-      if (result.enabled === false) return;
-      if (result.manual) thread.addLabel(review);
+      if (result.enabled === false) {
+        disabled = true;
+        return;
+      }
+      if (result.manual) {
+        thread.addLabel(review);
+        counts.manualReview++;
+      }
       if (result.reply) {
         const current = thread.refresh().getMessages();
         if (current[current.length - 1].getId() !== mid) {
           thread.addLabel(review);
+          counts.manualReview++;
           continue;
         }
         // Claim before delivery. Ambiguous delivery failures require manual review.
         props.setProperty(key, String(now));
         try {
           msg.reply(result.reply);
+          counts.sent++;
         } catch (error) {
           thread.addLabel(review);
           throw error;
         }
-      } else props.setProperty(key, String(now));
+      } else {
+        props.setProperty(key, String(now));
+        if (!result.manual) counts.noReply++;
+      }
     }
     props.setProperty("cursor", String(now));
   } finally {
     lock.releaseLock();
+    console.log("Gmail poll " + JSON.stringify({ disabled, ...counts }));
   }
 }

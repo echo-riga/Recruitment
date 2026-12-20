@@ -8,6 +8,7 @@ import {
   appSettings,
   candidates,
   resumes,
+  recruitInquiries,
   messengerThreads as threads,
 } from "@/db/schema";
 import {
@@ -23,6 +24,7 @@ import { stageCv } from "./messenger-cv";
 import { candidateSchema } from "./model";
 import { converseWithGroq } from "./groq";
 import { extract } from "./messenger-extract";
+import { handleIntake, type IntakeResult } from "./recruitment-intake";
 
 export function configured() {
   return !!(
@@ -75,6 +77,7 @@ export type Incoming = {
   text: string;
   manual: boolean;
   sender: string;
+  receivedAt?: Date;
 };
 export function events(
   body: unknown,
@@ -143,6 +146,7 @@ export function events(
         ...(files?.length ? { files } : {}),
         id: page + ":" + user,
         sender: user,
+        receivedAt: new Date(timestamp),
         manual,
         mid: message?.mid ?? postback?.mid ?? String(timestamp),
         text: text?.slice(0, 2000) ?? "",
@@ -291,15 +295,39 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
             .for("update")
         : [];
     const state: Thread = row?.state ?? { stage: "menu" };
-    let result: Result = event.manual
-      ? { state: { stage: "paused" as const } }
-      : event.files?.length
-        ? await receiveCv(state, event.files, event.text)
-        : await respondWithGroq(
-            state,
-            event.text,
-            record ? candidateSchema.parse(record) : undefined,
-          );
+    let result: IntakeResult = event.manual
+      ? { state: { ...state, stage: "paused", handoff: false } }
+      : await handleIntake(state, {
+          text: event.text.slice(0, 12000),
+          messenger: true,
+          cvLimit: 5,
+          rejected: (event.files?.length ?? 0) > 1,
+          uploadCv:
+            event.files?.length === 1
+              ? () => stageCv(event.files![0])
+              : undefined,
+        });
+    if (
+      !event.manual &&
+      record &&
+      !result.reply &&
+      !result.inquiry &&
+      result.state === state
+    )
+      result = respond(state, event.text, candidateSchema.parse(record));
+    if (result.inquiry) {
+      await tx
+        .insert(recruitInquiries)
+        .values({
+          threadId: id,
+          messageId: mid,
+          channel: "facebook",
+          sender: event.sender,
+          receivedAt: event.receivedAt,
+          message: event.text.slice(0, 12000),
+        })
+        .onConflictDoNothing();
+    }
     // A repeated greeting must not displace the first greeting awaiting delivery.
     if (!result.reply && result.state === state && state.stage === "menu")
       return;
@@ -328,7 +356,7 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
     const saved = {
       id,
       candidateId:
-        result.state.stage === "complete"
+        result.state.stage === "complete" || result.state.stage === "paused"
           ? (result.candidate?.id ?? record?.id ?? null)
           : null,
       state: result.state,

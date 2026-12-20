@@ -37,8 +37,8 @@ Log in and enable **Settings → Allow automations** and **Gmail automation**. C
 
 With both switches on, the installed script sends replies automatically. From a different account, send a new email saying “How do I apply to become a financial advisor?” Wait five minutes or run **poll** manually. Check Gmail Sent and the test inbox. Reply from the test address in the same thread, above any quoted text.
 
-1. Reply YES to consent.
-2. Reply to the questionnaire with these sample details, leaving out the last two lines to test grouped follow-ups if desired.
+1. Check that the first reply contains the full questionnaire and the consent notice.
+2. Reply directly with these sample details, leaving out the last two lines to test grouped follow-ups if desired. Sending application details gives consent.
 
 ```text
 Full name: Ana Cruz
@@ -49,8 +49,8 @@ Course: BSIT
 Mobile number: 09171234567
 ```
 
-3. Check the prefilled sender email. Reply with a correction such as “City of residence: Cebu” or reply CONFIRM to save. Refresh Candidates. Remove the synthetic test record when finished.
-4. Verify that unrelated mail gets no reply. Check the **RDFS-Review** label for ambiguous inquiries, mixed participants, existing candidate email matches and human handoffs. Apply this label before staff take over a thread. STOP pauses that conversation.
+3. Check **Recruits** for the unconfirmed record as soon as you send application details. Reply with a correction such as “City of residence: Cebu” or reply CONFIRM once the summary is correct. The confirmed application appears in **Candidates**.
+4. Send a separate email with the subject “General inquiry”. Verify the advisor acknowledgment and check **Recruits → Advisor inquiries** for the **Waiting for review** notification. Use **Mark as seen** to acknowledge it and **Mark as reviewed** after handling it. Unrelated emails should get no reply. Check Gmail's **RDFS-Review** label for exceptions such as mixed participants, failed replies and duplicate candidate matches. Apply the label before staff take over a Gmail thread. STOP pauses the conversation.
 5. To pause, disable Gmail automation in the app. To disconnect, delete the poll trigger and revoke script access in your Google account.
 
 ## Scope and data handling

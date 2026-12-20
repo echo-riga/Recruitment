@@ -32,7 +32,18 @@ RDFS tracks financial advisor applicants and agency clients. Staff make hiring d
 - **Candidates** supports search, filters, editing, spreadsheet import and export, and private résumé management.
 - **Clients** maintains a separate contact directory with spreadsheet import and export.
 - **Settings** stores a master automation switch and separate Facebook and Gmail switches in Neon. All default to off. Both the master and relevant channel must be enabled.
-- **Recruitment intake** asks for consent, then requests full name, birth date, home city, work location, course, mobile number and email together. Applicants can attach a CV, check the summary and correct answers before confirming. Gmail prefills the sender address and groups missing fields in one reply.
+- **Recruits** shows partial and unconfirmed applications, plus a review queue for advisor inquiries. Confirmed applications appear in **Candidates**.
+
+## Automated replies across every platform
+
+Use the same workflow and plain, friendly language on Facebook, Gmail and future channels. Keep provider names, technical details and internal role names such as “admin” out of customer-facing replies.
+
+- **First application reply.** Send all application questions together. Request full name, birth date, home city, work location, course, mobile number and email. Prefill details already known, such as the sender's email when appropriate. Explain that an advisor will review the application and that the automated reply helps collect the details up front. End with a short notice explaining that sending application details gives permission to collect and use them for recruitment and follow-up.
+- **Partial answers.** Save the details provided so far immediately in the web app as an incomplete recruit record, even when required fields are missing. Follow up only for the missing details, grouped in one reply. Update the same record as more answers or corrections arrive. Keep incomplete applications visible to staff and distinguish them from completed applications.
+- **General inquiries.** Acknowledge the message and say an advisor will review it and follow up. Keep the reply simple and avoid promising a specific turnaround. Add a notification to the **Recruits page** showing the original inquiry, its channel and received time, and a **Waiting for review** status.
+- **Staff review.** Provide a **Mark as seen** button on each inquiry notification. Keep the inquiry available after marking it as seen, and track whether it has been seen separately from whether an advisor has reviewed it.
+
+Apply the Drizzle migration that creates `recruit_inquiries` before deploying these changes. Incomplete recruits use the persisted application draft in `messenger_threads`. On confirmation, the application becomes a candidate and leaves the unconfirmed list.
 
 ## Configuration
 
@@ -69,7 +80,7 @@ Follow the [Gmail setup guide](gmail/README.md). Deploy the app after changing s
 
 Gmail sends replies automatically when both website switches are enabled. Use those switches as the only delivery controls. No separate mode property is needed. Run `install` once and authorize Google access. It records the start time and schedules `poll` every five minutes. Test with a new message from another account. Check Gmail Sent, the `RDFS-Review` label and Apps Script Executions. The script checks the latest message per thread. Staff should check for multiple replies between polls.
 
-Eligible email text goes to the server. With Groq configured, potentially relevant excerpts of up to 1,500 characters may go to Groq before the consent prompt. After consent, free-form answers may also go to Groq. Review data sharing before using real mail. Gmail accepts one PDF or DOCX up to 3 MB after consent. Messenger and dashboard uploads allow up to 5 MB.
+Eligible email text goes to the server. With Groq configured, potentially relevant excerpts of up to 1,500 characters may go to Groq for initial classification. After consent, free-form answers may also go to Groq. Review data sharing before using real mail. Gmail accepts one PDF or DOCX up to 3 MB with the completed form or a follow-up before confirmation. Messenger and dashboard uploads allow up to 5 MB.
 
 ## Where to work
 

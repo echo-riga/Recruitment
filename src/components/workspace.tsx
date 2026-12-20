@@ -57,6 +57,7 @@ import FilterDialog from "./filter-dialog";
 import ImportDialog from "./import-dialog";
 import ClientsPage from "./clients-page";
 import SettingsPage from "./settings-page";
+import RecruitsPage from "./recruits-page";
 import { useAgency } from "./use-agency";
 import { paintLoadingState } from "@/lib/request";
 
@@ -65,7 +66,7 @@ export default function Workspace() {
   const data = useRecruitment();
   const agency = useAgency(data.mode, data.signedIn);
   const [page, setPage] = useState<
-      "Dashboard" | "Candidates" | "Clients" | "Settings"
+      "Dashboard" | "Candidates" | "Recruits" | "Clients" | "Settings"
     >("Dashboard"),
     [navAnchor, setNavAnchor] = useState<HTMLElement | null>(null),
     [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null),
@@ -334,6 +335,15 @@ export default function Workspace() {
           Candidates
         </MenuItem>
         <MenuItem
+          selected={page === "Recruits"}
+          onClick={() => changePage("Recruits")}
+        >
+          <ListItemIcon>
+            <ContactRound size={22} />
+          </ListItemIcon>
+          Recruits
+        </MenuItem>
+        <MenuItem
           selected={page === "Clients"}
           onClick={() => changePage("Clients")}
         >
@@ -412,7 +422,9 @@ export default function Workspace() {
             {data.error}
           </Alert>
         )}
-        {page === "Clients" ? (
+        {page === "Recruits" ? (
+          <RecruitsPage live={data.mode === "live"} />
+        ) : page === "Clients" ? (
           <ClientsPage data={agency} />
         ) : page === "Settings" ? (
           <SettingsPage data={agency} />

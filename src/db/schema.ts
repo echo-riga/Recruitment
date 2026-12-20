@@ -6,6 +6,7 @@ import {
   timestamp,
   jsonb,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { Activity } from "@/lib/model";
 import type { AutomationSettings } from "@/lib/agency";
@@ -76,3 +77,27 @@ export const messengerThreads = pgTable("messenger_threads", {
     .notNull()
     .defaultNow(),
 });
+export const recruitInquiries = pgTable(
+  "recruit_inquiries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    threadId: text("thread_id").notNull(),
+    messageId: text("message_id").notNull(),
+    channel: text("channel", { enum: ["gmail", "facebook"] }).notNull(),
+    sender: text("sender").notNull(),
+    subject: text("subject").notNull().default(""),
+    message: text("message").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    seenAt: timestamp("seen_at", { withTimezone: true }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("recruit_inquiries_event_idx").on(
+      t.channel,
+      t.threadId,
+      t.messageId,
+    ),
+  ],
+);

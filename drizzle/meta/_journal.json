@@ -29,6 +29,13 @@
       "when": 1797153892648,
       "tag": "0003_narrow_turbo",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797777349045,
+      "tag": "0004_fantastic_inhumans",
+      "breakpoints": true
     }
   ]
 }

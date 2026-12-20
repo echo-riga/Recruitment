@@ -8,8 +8,9 @@ import {
   candidates,
   messengerThreads as threads,
   resumes,
+  recruitInquiries,
 } from "@/db/schema";
-import { handleMail, mailSchema } from "@/lib/gmail";
+import { handleMail, latestText, mailSchema } from "@/lib/gmail";
 import { setTtl } from "@vercel/blob";
 
 export async function POST(req: Request) {
@@ -63,20 +64,25 @@ export async function POST(req: Request) {
         return {
           reply:
             row.pending?.mid === mail.mid ? row.pending.reply.text : undefined,
-          manual: row.state.stage === "paused",
+          manual: row.state.stage === "paused" && !row.state.handoff,
         };
-      if (
-        body.hasCv === true &&
-        !mail.cv &&
-        !mail.rejected &&
-        row?.state.consentAt &&
-        ["intake", "review"].includes(row.state.stage) &&
-        process.env.BLOB_READ_WRITE_TOKEN
-      )
-        return { upload: true };
-      if (body.hasCv === true && !mail.cv) mail.rejected = true;
       const out = await handleMail(row?.state, mail);
-      if (!row && !out.reply && !out.manual) return {};
+      if (out.upload) return { upload: true };
+      if (!row && !out.reply && !out.manual && !out.inquiry) return {};
+      if (out.inquiry) {
+        await tx
+          .insert(recruitInquiries)
+          .values({
+            threadId: id,
+            messageId: mail.mid,
+            channel: "gmail",
+            sender: mail.sender,
+            receivedAt: mail.receivedAt ? new Date(mail.receivedAt) : undefined,
+            subject: mail.subject,
+            message: latestText(mail.text),
+          })
+          .onConflictDoNothing();
+      }
       if (out.candidate) {
         const email = out.candidate.email.toLowerCase();
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${email}))`);
@@ -86,7 +92,7 @@ export async function POST(req: Request) {
           .where(sql`lower(${candidates.email}) = ${email}`)
           .limit(1);
         if (existing) {
-          out.state = { stage: "paused" };
+          out.state = { ...row?.state, stage: "paused" };
           out.manual = true;
           delete out.candidate;
           delete out.reply;

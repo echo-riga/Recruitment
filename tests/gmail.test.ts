@@ -11,6 +11,10 @@ import {
   gmailConfigured,
   matchesSecret,
 } from "../src/lib/auth";
+process.env.CLOUDFLARE_ACCOUNT_ID = "a".repeat(32);
+delete process.env.CLOUDFLARE_API_TOKEN;
+delete process.env.CLOUDFLARE_MODEL;
+
 test("Gmail checks its own credentials independently of web login", async () => {
   const env = process.env;
   try {
@@ -61,11 +65,11 @@ test("Gmail checks its own credentials independently of web login", async () => 
     process.env = env;
   }
 });
-test("Gmail limits Groq to classification and falls back when unavailable", async () => {
+test("Gmail limits Workers AI to classification and falls back when unavailable", async () => {
   const env = process.env,
     original = globalThis.fetch;
   try {
-    process.env = { ...env, GROQ_API_KEY: "fake" };
+    process.env = { ...env, CLOUDFLARE_API_TOKEN: "fake" };
     let sent = "";
     globalThis.fetch = async (_, options) => {
       sent = String(options?.body);
@@ -94,7 +98,7 @@ test("Gmail limits Groq to classification and falls back when unavailable", asyn
     globalThis.fetch = original;
   }
 });
-delete process.env.GROQ_API_KEY;
+delete process.env.CLOUDFLARE_API_TOKEN;
 const mail = (state: Thread | undefined, text: string) =>
   handleMail(state, {
     sender: "ana@example.org",
@@ -107,7 +111,7 @@ test("Gmail ignores greetings without sending them to AI or changing a draft", a
   const original = globalThis.fetch;
   let calls = 0;
   try {
-    process.env.GROQ_API_KEY = "fake";
+    process.env.CLOUDFLARE_API_TOKEN = "fake";
     globalThis.fetch = async () => {
       calls++;
       return Response.json({
@@ -131,14 +135,14 @@ test("Gmail ignores greetings without sending them to AI or changing a draft", a
     }
     assert.equal(calls, 0);
   } finally {
-    delete process.env.GROQ_API_KEY;
+    delete process.env.CLOUDFLARE_API_TOKEN;
     globalThis.fetch = original;
   }
 });
 test("Gmail uses model decisions over keywords and falls back on invalid output", async () => {
   const original = globalThis.fetch;
   try {
-    process.env.GROQ_API_KEY = "fake";
+    process.env.CLOUDFLARE_API_TOKEN = "fake";
     let intent = "ignore";
     let sent = "";
     globalThis.fetch = async (_, options) => {
@@ -180,14 +184,14 @@ test("Gmail uses model decisions over keywords and falls back on invalid output"
       undefined,
     );
   } finally {
-    delete process.env.GROQ_API_KEY;
+    delete process.env.CLOUDFLARE_API_TOKEN;
     globalThis.fetch = original;
   }
 });
 test("Gmail uses the shared model for contextual questions but requires explicit confirmation", async (t) => {
-  process.env.GROQ_API_KEY = "fake";
+  process.env.CLOUDFLARE_API_TOKEN = "fake";
   t.after(() => {
-    delete process.env.GROQ_API_KEY;
+    delete process.env.CLOUDFLARE_API_TOKEN;
   });
   let meaning: Record<string, unknown> = { intent: "fa_info", language: "tl" };
   let context = "";
@@ -399,7 +403,7 @@ test("Gmail sends one form, saves partial details, and completes without confirm
   assert.match(first.reply!.text, /Full name[\s\S]*Mobile number/);
   assert.doesNotMatch(first.reply!.text, /Contact email|MM\/DD|Reply HUMAN/);
   assert.match(first.reply!.text, /By sending your details/);
-  assert.doesNotMatch(first.reply!.text, /Groq|Reply YES/i);
+  assert.doesNotMatch(first.reply!.text, /Workers AI|Reply YES/i);
   const acknowledgment = await mail(
     first.state,
     "Yes\n\nOn Friday, RDFS wrote:\n> old reply",
@@ -523,7 +527,7 @@ test("AI can fill missing fields from labeled replies after consent", async () =
   const original = globalThis.fetch;
   const env = process.env;
   try {
-    process.env = { ...env, GROQ_API_KEY: "fake" };
+    process.env = { ...env, CLOUDFLARE_API_TOKEN: "fake" };
     globalThis.fetch = async () =>
       Response.json({
         choices: [

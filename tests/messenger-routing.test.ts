@@ -3,15 +3,18 @@ import assert from "node:assert/strict";
 import { handleIntake } from "../src/lib/recruitment-intake";
 import type { Thread } from "../src/lib/messenger";
 import { planNames } from "../src/lib/insurance-plans";
+process.env.CLOUDFLARE_ACCOUNT_ID = "a".repeat(32);
+delete process.env.CLOUDFLARE_API_TOKEN;
+delete process.env.CLOUDFLARE_MODEL;
 
 const chat = (text: string, state?: Thread) =>
   handleIntake(state, { messenger: true, text });
 function mockRouting(t: TestContext, answers: unknown[]) {
-  const old = process.env.GROQ_API_KEY;
-  process.env.GROQ_API_KEY = "test";
+  const old = process.env.CLOUDFLARE_API_TOKEN;
+  process.env.CLOUDFLARE_API_TOKEN = "test";
   t.after(() => {
-    if (old === undefined) delete process.env.GROQ_API_KEY;
-    else process.env.GROQ_API_KEY = old;
+    if (old === undefined) delete process.env.CLOUDFLARE_API_TOKEN;
+    else process.env.CLOUDFLARE_API_TOKEN = old;
   });
   const requests: string[] = [];
   t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
@@ -118,7 +121,7 @@ test("manual pauses, opt outs, FA forms and handoffs bypass routing", async (t) 
   assert.equal(calls.length, 0);
 });
 
-test("advisor questions interrupt the FA form without needing punctuation or Groq", async (t) => {
+test("advisor questions interrupt the FA form without needing punctuation or Workers AI", async (t) => {
   const calls = mockRouting(t, []);
   const form = await chat("Become an FA");
   const draft: Thread = {
@@ -335,7 +338,7 @@ test("the screenshot sequence works on new and already waiting threads", async (
   }
   assert.equal(calls.length, 0);
 });
-test("Groq can distinguish a new topic from a detail sent to staff", async (t) => {
+test("Workers AI can distinguish a new topic from a detail sent to staff", async (t) => {
   const requests = mockRouting(t, [
     { intent: "follow_up" },
     { intent: "fa_info" },

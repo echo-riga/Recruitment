@@ -22,7 +22,7 @@ import {
 } from "./messenger";
 import { stageCv } from "./messenger-cv";
 import { candidateSchema } from "./model";
-import { converseWithGroq } from "./groq";
+import { converseWithAI } from "./recruitment-ai";
 import { extract } from "./messenger-extract";
 import {
   applicationReceipt,
@@ -159,7 +159,7 @@ export function events(
   }
   return result;
 }
-export async function respondWithGroq(
+export async function respondWithAI(
   state: Thread,
   text: string,
   existing?: ReturnType<typeof candidateSchema.parse>,
@@ -201,7 +201,7 @@ export async function respondWithGroq(
     Object.keys(state.issues ?? {}).length
   )
     return fallback;
-  const ai = await converseWithGroq(text, state);
+  const ai = await converseWithAI(text, state);
   if (!ai) return fallback;
   if (
     !ai.nextField &&

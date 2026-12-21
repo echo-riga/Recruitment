@@ -1,3 +1,4 @@
+import { aiConfigured } from "./cloudflare-ai";
 import { routeConversation } from "./messenger-routing";
 
 import {
@@ -13,7 +14,7 @@ import {
 } from "./messenger";
 import type { Candidate } from "./model";
 import { extract, type Details } from "./messenger-extract";
-import { extractWithGroq } from "./groq";
+import { extractWithAI } from "./recruitment-ai";
 import type { stageCv } from "./messenger-cv";
 const automated =
   /\b(?:otp|verification code|password reset|unsubscribe|out of office|automatic reply)\b/i;
@@ -300,7 +301,7 @@ async function processIntake(
       state,
       reply: { text: "You're welcome! I'm here if you have another question." },
     };
-  const useGroq = !!process.env.GROQ_API_KEY?.trim();
+  const useAI = aiConfigured();
   const prefilled: Details = message.email ? { email: message.email } : {};
   const initialForm = {
     text: form(prefilled, true, message.cvLimit),
@@ -490,7 +491,7 @@ async function processIntake(
       ...state,
       stage: "intake",
       consentAt: new Date().toISOString(),
-      aiConsent: useGroq,
+      aiConsent: useAI,
     };
   }
   if (
@@ -505,12 +506,12 @@ async function processIntake(
   delete draft.notes;
   if (
     state.aiConsent &&
-    useGroq &&
+    useAI &&
     text &&
     missingFields(draft).length &&
     (!local.ordered || local.details.notes)
   ) {
-    const ai = await extractWithGroq(text, expected);
+    const ai = await extractWithAI(text, expected);
     for (const key of Object.keys(ai ?? {}) as (keyof Details)[]) {
       if (draft[key] === base[key]) Object.assign(draft, { [key]: ai?.[key] });
     }

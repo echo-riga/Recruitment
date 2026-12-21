@@ -12,7 +12,9 @@ Set these server environment variables and redeploy. Use a password manager to g
 | --- | --- |
 | ADMIN_PASSWORD | Optional web login password. Omit for temporary testing with fake data. If set, use at least 16 characters. |
 | GMAIL_WEBHOOK_SECRET | A different random value of at least 32 characters. Copy this one into Apps Script too. |
-| GROQ_API_KEY | Gmail automatically uses the existing backend key. Without a key it uses local rules. |
+| CLOUDFLARE_ACCOUNT_ID | Shared Cloudflare account identifier for Gmail and Messenger. |
+| CLOUDFLARE_API_TOKEN | Server-only Workers AI token. Missing credentials or failed requests trigger local rules. |
+| CLOUDFLARE_MODEL | Optional override for GPT-OSS 120B. |
 | BLOB_READ_WRITE_TOKEN | Optional private Vercel Blob store for CVs. Without it, files stay in Gmail. |
 
 Without ADMIN_PASSWORD, anyone with the app link can click Login, view or delete records and change automation settings. Use a test inbox and fake data until you restrict access. Keep GMAIL_WEBHOOK_SECRET set for Gmail in either mode.
@@ -59,6 +61,6 @@ Mobile number: 09171234567
 
 - The script checks the newest message per inbox thread, including read messages. Multiple replies between polls may require manual review. It looks back at most 48 hours after downtime. Over 100 matching threads stops a poll until staff reduce the backlog. Review failed deliveries manually before resending.
 - Eligible mail sends sender, message identifiers, subject and up to 12,000 characters of plain text to your server for classification, including before applicant consent. Use a dedicated mailbox. Avoid personal correspondence. Local filtering skips common automated senders. Email classification can make mistakes.
-- When GROQ_API_KEY is present, Gmail may send Groq up to 800 characters of redacted message text, the selected plan, conversation stage and up to three earlier routing exchanges, including before application consent. Basic redaction does not guarantee anonymity. After consent, free-form answers may also go to Groq. Review [Google's data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy), provider terms and agency privacy requirements before connecting Gmail.
+- When both Cloudflare credentials are present, Gmail may send Cloudflare Workers AI up to 800 characters of redacted message text, the selected plan, conversation stage and up to three earlier routing exchanges, including before application consent. Basic redaction does not guarantee anonymity. After consent, free-form answers may also go to Cloudflare Workers AI. Review [Google's data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy), provider terms and agency privacy requirements before connecting Gmail.
 - Draft details persist in Neon until replaced, canceled or removed. Set a staff retention and deletion process for abandoned applications. Gmail retains its own mail. Applicants can include one PDF or DOCX up to 3 MB with their details. Resend an earlier attachment with the form. Draft uploads expire after about a day. Completed applications use the existing private resume storage.
-- Check [Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas) and [Groq limits](https://console.groq.com/docs/rate-limits). Email, storage, hosting, and AI usage depend on your plans.
+- Check [Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas) and [Workers AI limits](https://developers.cloudflare.com/workers-ai/platform/limits/). Email, storage, hosting, and AI usage depend on your plans.

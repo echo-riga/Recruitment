@@ -94,7 +94,8 @@ export async function POST(req: Request) {
             sender: mail.sender,
             receivedAt: mail.receivedAt ? new Date(mail.receivedAt) : undefined,
             subject: mail.subject,
-            message: latestText(mail.text),
+            message:
+              out.inquiryMessage || latestText(mail.text) || mail.subject,
           })
           .onConflictDoNothing();
       }
@@ -142,7 +143,9 @@ export async function POST(req: Request) {
         id,
         state: out.state,
         candidateId:
-          out.state.stage === "complete" || out.state.stage === "paused"
+          out.state.stage === "complete" ||
+          out.state.stage === "paused" ||
+          out.state.hasSubmission
             ? (out.candidate?.id ?? row?.candidateId ?? null)
             : null,
         recent: [mail.mid, ...(row?.recent ?? [])].slice(0, 128),

@@ -75,7 +75,7 @@ The table describes code requirements. Check Vercel for actual values and deploy
 
 ## Gmail handoff
 
-See the [Gmail cases and expected responses](gmail/CASES.md). A greeting or thanks alone gets no reply and creates no inquiry. Gmail considers the subject and latest body together. For potentially relevant first messages, Groq decides whether to send the form, queue an advisor inquiry or ignore the email. Local rules handle outages and missing credentials. An explicit restart in an existing conversation resets the draft. A request to review a submission requires the completed thread, its linked candidate and a matching sender email. These server changes require redeployment. The Apps Script is unchanged.
+See the [Gmail cases and expected responses](gmail/CASES.md). Gmail uses the [shared conversation router](src/lib/messenger-routing.ts) and plan catalog. It considers the subject and latest body on first contact, ignores standalone greetings and thanks, explains FA careers before collecting data, and waits for explicit confirmation before forwarding a quote question. New topics remain available during advisor review. Apply resumes a draft after interruptions. An explicit restart resets it. Reviewing a completed submission requires the same thread, linked candidate and matching sender email. These server changes require redeployment. The Apps Script is unchanged.
 
 Follow the [Gmail setup guide](gmail/README.md). Deploy the app after changing server variables. Use one dedicated mailbox and a private standalone Google Apps Script project. Copy [Code.gs](gmail/Code.gs) into the Google editor after script changes. Deploying the website does not update Google's copy.
 
@@ -86,7 +86,7 @@ Follow the [Gmail setup guide](gmail/README.md). Deploy the app after changing s
 
 Gmail sends replies automatically when both website switches are enabled. Use those switches as the only delivery controls. No separate mode property is needed. Run `install` once and authorize Google access. It records the start time and schedules `poll` every five minutes. Test with a new message from another account. Check Gmail Sent, the `RDFS-Review` label and Apps Script Executions. The script checks the latest message per thread. Staff should check for multiple replies between polls.
 
-Eligible email text goes to the server. With Groq configured, potentially relevant excerpts of up to 1,500 characters may go to Groq for initial classification. After consent, free-form answers may also go to Groq. Review data sharing before using real mail. Gmail accepts one PDF or DOCX up to 3 MB with the completed form or while the application is still in progress. Messenger and dashboard uploads allow up to 5 MB.
+Eligible email text goes to the server. With Groq configured, routing can send up to 800 characters of redacted message text, the selected plan, conversation stage and up to three earlier routing exchanges to Groq. After consent, free-form answers may also go to Groq. Review data sharing before using real mail. Gmail accepts one PDF or DOCX up to 3 MB with the completed form or while the application is still in progress. Messenger and dashboard uploads allow up to 5 MB.
 
 ## Where to work
 

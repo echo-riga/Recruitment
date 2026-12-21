@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { handleMail, classify, latestText } from "../src/lib/gmail";
+import { handleMail, latestText } from "../src/lib/gmail";
 import { handleIntake } from "../src/lib/recruitment-intake";
 import type { Thread } from "../src/lib/messenger";
 import { POST } from "../src/app/api/webhooks/gmail/route";
@@ -70,17 +70,25 @@ test("Gmail limits Groq to classification and falls back when unavailable", asyn
     globalThis.fetch = async (_, options) => {
       sent = String(options?.body);
       return Response.json({
-        choices: [{ message: { content: '{"intent":"review"}' } }],
+        choices: [{ message: { content: '{"intent":"advisor"}' } }],
       });
     };
     assert.equal(
-      await classify("Hiring financial advisors? ana@example.org 09171234567"),
-      "review",
+      (
+        await mail(
+          undefined,
+          "Hiring financial advisors? ana@example.org 09171234567",
+        )
+      ).inquiry,
+      true,
     );
     assert.match(sent, /redacted/);
     assert.doesNotMatch(sent, /ana@example|09171234567/);
     globalThis.fetch = async () => new Response(null, { status: 429 });
-    assert.equal(await classify("Hiring financial advisors?"), "apply");
+    assert.equal(
+      (await mail(undefined, "Hiring financial advisors?")).state.stage,
+      "consent",
+    );
   } finally {
     process.env = env;
     globalThis.fetch = original;
@@ -155,7 +163,7 @@ test("Gmail uses model decisions over keywords and falls back on invalid output"
       (await mail(undefined, "How much can I earn?")).inquiry,
       undefined,
     );
-    intent = "review";
+    intent = "advisor";
     assert.equal((await mail(undefined, "I want to apply")).inquiry, true);
     intent = "apply";
     assert.equal(
@@ -176,6 +184,94 @@ test("Gmail uses model decisions over keywords and falls back on invalid output"
     globalThis.fetch = original;
   }
 });
+test("Gmail uses the shared model for contextual questions but requires explicit confirmation", async (t) => {
+  process.env.GROQ_API_KEY = "fake";
+  t.after(() => {
+    delete process.env.GROQ_API_KEY;
+  });
+  let meaning: Record<string, unknown> = { intent: "fa_info", language: "tl" };
+  let context = "";
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_: unknown, options?: RequestInit) => {
+      context = String(options?.body);
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify(meaning) } }],
+      });
+    },
+  );
+  const role = await mail(undefined, "Pwede bang sumali sa team nyo?");
+  assert.match(role.reply!.text, /Ang financial advisor/);
+  meaning = { intent: "plans", products: ["PRUShield"] };
+  const details = await mail(role.state, "Tell me about the shield plan");
+  assert.equal(details.state.selectedPlan, "PRUShield");
+  meaning = { intent: "confirm" };
+  const unsure = await mail(details.state, "Maybe later");
+  assert.match(context, /PRUShield/);
+  assert.equal(unsure.inquiry, undefined);
+  assert.equal((await mail(unsure.state, "Yes")).inquiry, true);
+});
+test("Gmail explains the FA role before requesting personal details", async () => {
+  for (const text of [
+    "How do I become a financial advisor?",
+    "What does a financial advisor do?",
+    "Paano maging FA?",
+  ]) {
+    const result = await mail(undefined, text);
+    const facebook = await handleIntake(undefined, { text, messenger: true });
+    assert.equal(result.reply?.text, facebook.reply?.text);
+    assert.doesNotMatch(result.reply!.text, /Full name/);
+    assert.equal(result.inquiry, undefined);
+    assert.match(
+      (await mail(result.state, "I want to apply")).reply!.text,
+      /Full name/,
+    );
+  }
+  const mixed = await mail(undefined, "Can I apply and get a quote?");
+  assert.match(mixed.reply!.text, /application or explore/);
+  assert.equal(mixed.inquiry, undefined);
+});
+test("Gmail answers plan questions after handoff and only forwards the confirmed question", async () => {
+  const waiting = await mail(undefined, "General inquiry");
+  const plans = await mail(waiting.state, "What plans do you offer?");
+  assert.match(plans.reply!.text, /PRULifetime Income/);
+  assert.equal(plans.inquiry, undefined);
+  const prompt = await mail(undefined, "I want a quote");
+  assert.match(prompt.reply!.text, /Which plan/);
+  const question = "Do u have a plan for PRULifetime Income?";
+  const details = await mail(prompt.state, question);
+  assert.match(details.reply!.text, /PRULifetime Income.*5%/);
+  assert.equal(details.inquiry, undefined);
+  assert.equal((await mail(details.state, "Yes?")).inquiry, undefined);
+  const sent = await mail(details.state, "Yes, send it");
+  assert.ok(sent.inquiry);
+  assert.ok(sent.inquiryMessage?.includes(question));
+  assert.equal((await mail(sent.state, "Yes")).inquiry, undefined);
+  const declined = await mail(details.state, "No thanks");
+  assert.equal(declined.state.clientPlan, undefined);
+  assert.equal(declined.inquiry, undefined);
+  const price = await mail(details.state, "Magkano po?");
+  assert.match(price.reply!.text, /personal quote/);
+  assert.equal(
+    (await mail(price.state, "Opo")).inquiryMessage,
+    "PRULifetime Income - Magkano po?",
+  );
+});
+test("Gmail preserves application data across plan browsing and advisor questions", async () => {
+  const partial = await mail({ stage: "consent" }, "Full name: Ana Cruz");
+  const plans = await mail(partial.state, "What insurance plans do you offer?");
+  assert.match(plans.reply!.text, /PRULifetime Income/);
+  assert.equal(plans.state.draft?.firstName, "Ana");
+  const resume = await mail(plans.state, "Apply");
+  assert.doesNotMatch(resume.reply!.text, /Full name/);
+  const help = await mail(resume.state, "How old is your advisor");
+  assert.ok(help.inquiry);
+  const update = await mail(help.state, "Course: BSIT");
+  assert.equal(update.state.draft?.degree, "BSIT");
+  assert.equal(update.state.draft?.firstName, "Ana");
+  assert.equal((await mail(update.state, "Restart")).state.draft, undefined);
+});
 test("Gmail queues recruitment questions and waits for an advisor", async () => {
   for (const text of [
     "How much can I earn?",
@@ -184,7 +280,8 @@ test("Gmail queues recruitment questions and waits for an advisor", async () => 
     "Talk to an advisor",
   ]) {
     const result = await mail(undefined, text);
-    assert.equal(result.state.stage, "paused", text);
+    assert.equal(result.state.stage, "menu", text);
+    assert.ok(result.state.handoff);
     assert.equal(result.inquiry, true, text);
     assert.match(result.reply!.text, /advisor will review/, text);
   }
@@ -237,6 +334,7 @@ test("Gmail reads short subjects, ignores unrelated mail and protects opt-outs",
     ["Apply", "No thanks"],
     ["Stop", "Hi"],
     ["Lunch tomorrow?", "Hello"],
+    ["", "Any plans for the weekend?"],
     ["Hello", ""],
     ["Re: Hello", "Hi"],
     ["Apply", "I need a loan"],
@@ -357,9 +455,15 @@ test("Messenger submits a complete form with a CV in the same message", async ()
   assert.doesNotMatch(result.reply!.text, /confirm|reply.*yes/i);
 });
 test("unrelated mail, quoted text, opt-out, human review, no early save", async () => {
-  assert.equal(await classify("OTP for job application"), "ignore");
-  assert.equal(await classify("Talk to an advisor about my policy"), "review");
-  assert.equal(await classify("Lunch tomorrow?"), "ignore");
+  assert.equal(
+    (await mail(undefined, "OTP for job application")).reply,
+    undefined,
+  );
+  assert.equal(
+    (await mail(undefined, "Talk to an advisor about my policy")).inquiry,
+    true,
+  );
+  assert.equal((await mail(undefined, "Lunch tomorrow?")).reply, undefined);
   assert.equal(latestText("Hi\r\n> CONFIRM"), "Hi");
   assert.equal((await mail({ stage: "intake" }, "STOP")).state.stage, "paused");
   assert.equal((await mail({ stage: "consent" }, "human")).inquiry, true);

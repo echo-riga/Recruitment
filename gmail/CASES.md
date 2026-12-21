@@ -4,7 +4,7 @@ Use a separate test sender and synthetic details. Start each independent case in
 
 ## First contact
 
-Gmail checks the subject and newest unquoted text together. A greeting alone never starts an application. For potentially relevant messages, the configured language model chooses between application, advisor review and no action. If the model is unavailable or returns an invalid decision, local rules take over. The examples below show expected outcomes. Model decisions can vary with wording.
+Gmail checks the subject and newest unquoted text together on first contact. A greeting alone never starts an application. Gmail and Facebook share the same conversation routing, role explanation and insurance catalog. Gmail skips unrelated mail and uses plain text without Messenger buttons. If the model is unavailable or returns an invalid decision, local rules take over. Model decisions can vary with wording.
 
 | Example | Expected outcome |
 | --- | --- |
@@ -13,13 +13,15 @@ Gmail checks the subject and newest unquoted text together. A greeting alone nev
 | Subject “Lunch tomorrow?” with “Hello” | No reply. |
 | Apply, I want to apply, Become an FA | Clear application request. Send the form. |
 | How do I apply? or Paano po mag-apply? | Send the form. |
+| How do I become a financial advisor? What does an FA do? | Explain the role and next steps. Wait for an application request before asking for personal details. |
+| Can I apply and get a quote? | Ask which topic to handle first. |
 | Subject “Apply” with an empty body or “Hi” | The subject opens the form. |
 | Are you hiring financial advisors? | Local rules send the form. With AI configured, classification can vary. |
 | Full details or a CV included in the very first application email | The first response asks for details and gives the consent notice. Resend details and any CV after that notice. No candidate is saved yet. |
 | How much can I earn? or Magkano ang sahod? | Acknowledge and queue for an advisor. |
 | What are the requirements? Is part-time possible? How much is the exam? | Acknowledge and queue for an advisor. |
 | General inquiry, I have a question, Talk to an advisor | Acknowledge and queue for an advisor. The subject alone can request review. |
-| Questions about my policy, claims, premiums or insurance quotes | Queue for an advisor. |
+| Questions about my policy or claims | Queue for an advisor. |
 | “Interested” without a role or meaningful subject | No action with insufficient context. |
 | “Apply” as subject and “How can I apply the discount?” as body | Ignore. The word “apply” alone in the subject does not override the body. |
 | “I want to apply for a loan”, scholarship or visa | No recruitment reply. |
@@ -28,6 +30,19 @@ Gmail checks the subject and newest unquoted text together. A greeting alone nev
 | OTP, verification code, password reset, automatic reply, out of office | No automated reply, even if the message includes application words. |
 
 The form requests full name, birth date, city of residence, work location or status, course and mobile number. Gmail supplies the sender address unless the applicant gives another email. The optional CV line appears when storage is configured.
+
+## Insurance and quotes
+
+| Example | Expected outcome |
+| --- | --- |
+| I want a quote | Ask which plan. No staff notification yet. |
+| What plans do you offer? | List available plans from the catalog. |
+| Do you have PRULifetime Income? | Explain the named plan and offer to request a quote. |
+| Magkano po? after selecting a plan | Keep the selected plan in context and offer an advisor quote. |
+| A plan outside the catalog | Offer to ask the advisor to check. |
+| Yes? or an AI prediction of confirmation | No submission. Ask for confirmation when a request is pending. |
+| Yes, send it or Opo with a pending quote | Queue the original question and plan for the advisor. Clear the pending request. |
+| No thanks during plan selection | Cancel the request without notifying staff. |
 
 ## Replies and records
 
@@ -47,10 +62,11 @@ The form requests full name, birth date, city of residence, work location or sta
 | Same request, missing link or different candidate email | No summary. Label the thread RDFS-Review for staff. |
 | Same request in a fresh thread | No lookup of earlier applications. |
 | Thanks, confirmation, unsolicited change or attachment after completion | No automatic update. Staff must handle corrections or late CVs. |
-| A question after completion, or a question with “?” and no colon during intake | Queue for an advisor. A partial draft remains in the conversation state. |
-| Further messages after advisor handoff | Queue additional substantive text without repeating the acknowledgment. Standalone greetings and thanks are skipped. |
+| A question during intake | Answer recognized plan questions or refer staff questions to an advisor. Keep the draft. |
+| Further messages after advisor handoff | Handle new topics independently. Queue additional details for staff without repeating the acknowledgment. Skip standalone greetings and thanks. |
 | Stop, No thanks, Ayoko, Cancel my application | No reply. Pause an existing conversation and clear the active draft. This does not delete a saved candidate or block all mail from the address. |
-| Apply, Restart, Start over or Menu in an existing conversation | Start a fresh form and clear the draft. Existing candidate records remain. A labeled thread is excluded from polling. |
+| Apply after asking about plans | Resume a saved draft and request only missing fields. Otherwise open the form. |
+| Restart or Start over | Start a fresh form and clear the draft. Existing candidate records remain. A labeled thread is excluded from polling. |
 
 **Advisor acknowledgment**
 

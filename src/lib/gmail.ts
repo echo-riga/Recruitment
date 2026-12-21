@@ -8,8 +8,6 @@ import {
 } from "./recruitment-intake";
 import type { Candidate } from "./model";
 
-export { classifyMail as classify } from "./recruitment-intake";
-
 export const mailSchema = z.object({
   sender: z.string().email().max(254).toLowerCase(),
   thread: z.string().regex(/^[\w-]{1,128}$/),
@@ -41,7 +39,10 @@ export async function handleMail(
   >,
 ): Promise<IntakeResult> {
   const text = latestText(mail.text);
-  if (state?.stage === "complete" && /^review my details[.!]?$/i.test(text)) {
+  if (
+    (state?.stage === "complete" || state?.hasSubmission) &&
+    /^review my details[.!]?$/i.test(text)
+  ) {
     const record = await loadSubmission?.();
     if (!record || record.candidate.email.toLowerCase() !== mail.sender)
       return { state: { ...state, stage: "paused" }, manual: true };

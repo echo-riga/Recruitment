@@ -20,6 +20,7 @@ export type Thread = {
     | "paused"
     | "complete";
   clientPlan?: string;
+  hasSubmission?: boolean;
   inquiryKind?: "general";
   routingHistory?: { user: string; assistant: string }[];
   selectedPlan?: string;

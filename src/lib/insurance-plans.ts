@@ -164,6 +164,11 @@ export function planInfo(input: string, previous?: string, direct = false) {
     direct &&
     !matches.length &&
     !specific &&
+    !(
+      selected &&
+      (price ||
+        /\b(benefits?|details?|payouts?|years?|more|explain)\b/.test(query))
+    ) &&
     !(asksForPlan && (education || group))
   )
     return;

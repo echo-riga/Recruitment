@@ -36,7 +36,7 @@ test("routes paraphrases and mixed requests without an application save", async 
     { intent: "advisor" },
   ]);
   const mixed = await chat("Pwede kumita dito at kumuha ng proteksyon?");
-  assert.deepEqual(mixed.reply?.options, ["Become an FA", "View plans"]);
+  assert.deepEqual(mixed.reply?.options, ["How to apply for FA", "View plans"]);
   const apply = await chat("Yung una muna", mixed.state);
   assert.equal(apply.state.stage, "consent");
   assert.equal(apply.candidate, undefined);
@@ -143,9 +143,10 @@ test("advisor questions interrupt the FA form without needing punctuation or Gro
       assert.equal(result.inquiryMessage, undefined);
       assert.equal(result.state.handoff, true);
       assert.deepEqual(result.state.draft, state?.draft);
-      assert.match(result.reply!.text, /please wait/i);
+      assert.match(result.reply!.text, /keep asking/i);
       const next = await chat("Thanks", result.state);
-      assert.equal(next.reply, undefined);
+      assert.match(next.reply!.text, /welcome/i);
+      assert.equal(next.inquiry, undefined);
     }
   }
   assert.ok((await chat("when is the interview", form.state)).inquiry);
@@ -162,7 +163,7 @@ test("ordinary application answers and FA interest stay on the recruitment path"
   assert.equal(next.inquiry, undefined);
   assert.equal(
     (await chat("How do I become a financial advisor")).state.stage,
-    "consent",
+    "menu",
   );
 });
 
@@ -303,4 +304,54 @@ test("control messages, real answers and staff pauses never get sent to the clas
     if (text === "Remove CV") assert.equal(out.state.stage, "consent");
   }
   assert.equal(calls.length, 0);
+});
+
+test("the screenshot sequence works on new and already waiting threads", async (t) => {
+  const calls = mockRouting(t, []);
+  const menu = await chat("hi");
+  assert.equal(menu.reply?.options?.[0], "How to apply for FA");
+  const waiting = await chat("how old is the advisor", menu.state);
+  assert.ok(waiting.inquiry);
+  for (const state of [
+    waiting.state,
+    { stage: "paused", handoff: true } as Thread,
+  ]) {
+    for (const question of [
+      "how to become fa",
+      "How do I become an FA?",
+      "Paano po maging financial advisor",
+      "what does a financial advisor do",
+    ]) {
+      const info = await chat(question, state);
+      assert.ok(info.reply?.text.includes("insurance options"), question);
+      assert.doesNotMatch(info.reply!.text, /full name|birth date/i);
+      assert.equal(info.inquiry, undefined);
+      const form = await chat(info.reply!.options![0], info.state);
+      assert.match(form.reply!.text, /Full name/);
+      assert.equal(form.state.stage, "consent");
+    }
+    assert.match((await chat("1", state)).reply!.text, /Full name/);
+    assert.equal((await chat("how to apply for FA", state)).inquiry, undefined);
+  }
+  assert.equal(calls.length, 0);
+});
+test("Groq can distinguish a new topic from a detail sent to staff", async (t) => {
+  const requests = mockRouting(t, [
+    { intent: "follow_up" },
+    { intent: "fa_info" },
+    { intent: "plans", products: ["PRUShield"] },
+  ]);
+  const waiting = await chat("General inquiry");
+  const extra = await chat("Preferably after lunch", waiting.state);
+  assert.ok(extra.reply && extra.inquiry);
+  const info = await chat(
+    "curious about the path into this profession",
+    extra.state,
+  );
+  assert.match(info.reply!.text, /insurance options/);
+  assert.equal(info.inquiry, undefined);
+  const quote = await chat("that hospital cover", waiting.state);
+  assert.equal(quote.state.selectedPlan, "PRUShield");
+  assert.equal(quote.inquiry, undefined);
+  assert.ok(requests.every((request) => JSON.parse(request).waiting));
 });

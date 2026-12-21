@@ -2,6 +2,7 @@ import { routeMessenger } from "./messenger-routing";
 import { z } from "zod";
 import {
   advisorReply,
+  applyLabel,
   clientStep,
   menu,
   applicationDetails,
@@ -167,7 +168,21 @@ export async function handleIntake(
   state: Thread | undefined,
   message: IntakeMessage,
 ): Promise<IntakeResult> {
-  const result = await processIntake(state, message);
+  // Older conversations stored a queued inquiry as a pause. Manual takeover and
+  // opt-out have handoff=false or absent and must remain silent.
+  const current: Thread | undefined =
+    message.messenger && state?.stage === "paused" && state.handoff
+      ? { stage: "menu", handoff: true, selectedPlan: state.selectedPlan }
+      : state;
+  const result = await processIntake(current, message);
+  if (message.messenger && result.inquiry) {
+    // The queue owns review status. Clear stale quote prompts before the next turn.
+    result.state = {
+      stage: "menu",
+      handoff: true,
+      selectedPlan: current?.selectedPlan,
+    };
+  }
   // The same Messenger thread can browse plans while an application is incomplete.
   if (
     message.messenger &&
@@ -211,15 +226,20 @@ async function processIntake(
   const choosing = !state || state.stage === "menu";
   const start =
     (choosing && command === "1") ||
+    command === applyLabel.toLowerCase() ||
     /^(?:become an? (?:fa|financial advisor)|apply|fa|i want to apply)$/i.test(
       command,
     );
   const handoff = (): IntakeResult => ({
     state: { ...state, stage: "paused", handoff: true },
-    reply: state?.handoff
-      ? undefined
-      : message.messenger
-        ? advisorReply
+    reply: message.messenger
+      ? state?.handoff
+        ? {
+            text: "I've passed that along to the advisor too. Is there anything else I can help with?",
+          }
+        : advisorReply
+      : state?.handoff
+        ? undefined
         : inquiryReply,
     inquiry: true,
   });
@@ -255,8 +275,16 @@ async function processIntake(
     )
   )
     return { state: { stage: "paused" } };
-  if (message.messenger && state?.stage === "paused")
-    return state.handoff && text ? handoff() : { state };
+  if (message.messenger && state?.stage === "paused") return { state };
+  if (
+    message.messenger &&
+    state?.handoff &&
+    /^(thanks|thank you|ok|okay|salamat|maraming salamat)( po)?$/.test(command)
+  )
+    return {
+      state,
+      reply: { text: "You're welcome! I'm here if you have another question." },
+    };
   const useGroq = !!process.env.GROQ_API_KEY?.trim();
   const prefilled: Details = message.email ? { email: message.email } : {};
   const initialForm = {
@@ -322,6 +350,7 @@ async function processIntake(
   if (state?.stage === "complete")
     return text.includes("?") ? handoff() : { state };
   if (!state || state.stage === "menu") {
+    if (message.messenger && state?.handoff && text) return handoff();
     if (message.messenger) return { state: { stage: "menu" }, reply: menu };
     const intent = await classify((message.subject ?? "") + "\n" + text);
     if (intent === "apply")

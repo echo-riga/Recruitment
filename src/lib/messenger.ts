@@ -37,7 +37,19 @@ export type Thread = {
 };
 export type Reply = { text: string; options?: string[] };
 export type Result = { state: Thread; candidate?: Candidate; reply?: Reply };
-const options = ["Become an FA", "I want to get a quote", "General inquiry"];
+export const applyLabel = "How to apply for FA";
+export function faOverview(filipino = false): Result {
+  return {
+    state: { stage: "menu" },
+    reply: {
+      text: filipino
+        ? "Ang financial advisor ay tumutulong sa mga kliyente na maintindihan ang kanilang insurance options. Kung gusto mong maging FA, puwede kang mag-apply dito. Susuriin ng advisor ang application mo at makikipag-ugnayan tungkol sa requirements at susunod na hakbang. May gusto ka bang itanong tungkol sa trabaho?"
+        : "A financial advisor helps clients understand their insurance options. To become an FA with our team, you can apply here. An advisor will review your application and get in touch about requirements and next steps. What would you like to know about the role?",
+      options: [applyLabel, "Talk to an advisor", "Menu"],
+    },
+  };
+}
+const options = [applyLabel, "I want to get a quote", "General inquiry"];
 export const menu: Reply = {
   text:
     "Hi! 👋 I'm the team's chatbot. How can we help you today?\n\n" +
@@ -45,7 +57,7 @@ export const menu: Reply = {
   options,
 };
 export const advisorReply = {
-  text: "Got it! Please wait here while we contact an advisor for you. An advisor will review your message and reply in this chat. You can add more details here while you wait.",
+  text: "Got it! An advisor will review your message and reply here. You can keep asking me questions while you wait.",
 };
 function planPrompt(): Result {
   return {
@@ -332,7 +344,7 @@ export function respond(
       cmd,
     );
   if (
-    /^(become an fa|become a financial advisor|apply|fa|i want to apply|how (do|can) i apply\??|interested po|interested)$/.test(
+    /^(how to apply for fa|become an fa|become a financial advisor|apply|fa|i want to apply|how (do|can) i apply\??|interested po|interested)$/.test(
       cmd,
     )
   ) {

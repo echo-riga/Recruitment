@@ -366,7 +366,9 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
     const saved = {
       id,
       candidateId:
-        result.state.stage === "complete" || result.state.stage === "paused"
+        result.state.stage === "complete" ||
+        result.state.stage === "paused" ||
+        result.state.handoff
           ? (result.candidate?.id ?? row?.candidateId ?? null)
           : null,
       state: result.state,

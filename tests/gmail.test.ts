@@ -181,7 +181,7 @@ test("shared Facebook form saves partial fields and queues advisor questions", a
     handleIntake(state, { messenger: true, text, cvLimit: 5 });
   const greeting = await submit(undefined, "Hi");
   assert.deepEqual(greeting.reply?.options, [
-    "Become an FA",
+    "How to apply for FA",
     "I want to get a quote",
     "General inquiry",
   ]);
@@ -199,7 +199,7 @@ test("shared Facebook form saves partial fields and queues advisor questions", a
   assert.equal(help.state.draft?.firstName, "Ana");
   const followUp = await submit(help.state, "What would it cost?");
   assert.equal(followUp.inquiry, true);
-  assert.equal(followUp.reply, undefined);
+  assert.match(followUp.reply!.text, /passed that along/i);
   const emailHelp = await mail(undefined, "I have a question about my policy.");
   assert.equal(emailHelp.inquiry, true);
   assert.match(emailHelp.reply!.text, /advisor will review/);

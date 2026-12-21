@@ -336,7 +336,7 @@ test("Send API uses quick replies", async (t) => {
     "fetch",
     async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body));
-      assert.equal(body.message.quick_replies[0].payload, "Become an FA");
+      assert.equal(body.message.quick_replies[0].payload, "How to apply for FA");
       assert.equal(body.recipient.id, "42");
       return new Response("ok");
     },

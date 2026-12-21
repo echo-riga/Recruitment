@@ -12,10 +12,10 @@ test("Messenger greets returning users and immediately queues general inquiries"
   assert.equal(greeting.state.stage, "menu");
   const help = await chat("General inquiry", greeting.state);
   assert.ok(help.inquiry);
-  assert.match(help.reply!.text, /please wait/i);
+  assert.match(help.reply!.text, /keep asking/i);
   const next = await chat("Are you open tomorrow?", help.state);
   assert.ok(next.inquiry);
-  assert.equal(next.reply, undefined);
+  assert.match(next.reply!.text, /passed that along/i);
   assert.equal((await chat("Menu", next.state)).state.stage, "menu");
 });
 
@@ -33,7 +33,8 @@ test("a client can change or decline a plan before sending the original question
   const sent = await chat("Yes, send it", confirm.state);
   assert.ok(sent.inquiry);
   assert.equal(sent.inquiryMessage, question);
-  assert.equal(sent.state.stage, "paused");
+  assert.equal(sent.state.stage, "menu");
+  assert.ok(sent.state.handoff);
   assert.equal(sent.candidate, undefined);
 });
 
@@ -144,6 +145,21 @@ test("plan detection respects other paths", async () => {
   assert.ok((await chat("Can I talk to an advisor about PRUShield?")).inquiry);
   const waiting = await chat("General inquiry");
   const followUp = await chat("Do you have PRUShield?", waiting.state);
-  assert.equal(followUp.reply, undefined);
-  assert.ok(followUp.inquiry);
+  assert.match(followUp.reply!.text, /PRUShield/);
+  assert.equal(followUp.inquiry, undefined);
+});
+
+test("a quote in review permits further questions without resending the request", async () => {
+  const plan = await chat("PRUShield");
+  const sent = await chat("Yes, send it", plan.state);
+  assert.ok(sent.inquiry);
+  assert.equal(sent.state.clientPlan, undefined);
+  const price = await chat("Magkano po?", sent.state);
+  assert.match(price.reply!.text, /PRUShield/);
+  assert.equal(price.inquiry, undefined);
+  const career = await chat("how to become fa", sent.state);
+  assert.equal(career.reply?.options?.[0], "How to apply for FA");
+  assert.equal(career.inquiry, undefined);
+  const stop = await chat("Stop", sent.state);
+  assert.equal((await chat("how to become fa", stop.state)).reply, undefined);
 });

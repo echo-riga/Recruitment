@@ -31,6 +31,7 @@ type Inquiry = {
 };
 type Data = {
   count?: number;
+  unseen?: boolean;
   items?: Inquiry[];
   drafts?: Draft[];
   more?: boolean;
@@ -39,10 +40,14 @@ type View = "waiting" | "drafts" | null;
 
 export default function CandidateReviews({
   live,
+  visible,
+  onUnseen,
   view,
   onChange,
 }: {
   live: boolean;
+  visible: boolean;
+  onUnseen: (unseen: boolean) => void;
   view: View;
   onChange: (view: View) => void;
 }) {
@@ -75,6 +80,7 @@ export default function CandidateReviews({
           return;
         }
         if (result.count !== undefined) setCount(result.count);
+        if (result.unseen !== undefined) onUnseen(result.unseen);
         setData(result);
       },
       (reason: Error) => {
@@ -84,7 +90,7 @@ export default function CandidateReviews({
     return () => {
       current = false;
     };
-  }, [live, page, view, refresh]);
+  }, [live, page, view, refresh, onUnseen]);
 
   useEffect(() => {
     if (!live) return;
@@ -116,6 +122,8 @@ export default function CandidateReviews({
       setPending(false);
     }
   }
+  // Keep polling the shared menu notification on every workspace page.
+  if (!visible) return null;
   const label =
     view === "drafts" ? "Applications in progress" : "Waiting for review";
   const number = live ? (count ?? (error ? "!" : "...")) : 0;

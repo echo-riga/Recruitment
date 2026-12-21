@@ -87,6 +87,7 @@ export async function GET(req: Request) {
     if (view === "count") {
       const [row] = await db
         .select({
+          unseen: sql<boolean>`coalesce(bool_or(${inquiries.seenAt} is null), false)`,
           count: sql<number>`count(distinct (${inquiries.channel}, ${inquiries.sender}))::int`,
         })
         .from(inquiries)
@@ -115,6 +116,7 @@ export async function GET(req: Request) {
         subject: latest.subject,
         seenAt: latest.seenAt,
         name: sql<string>`concat_ws(' ', coalesce(${candidates.firstName},${messengerThreads.state}->'draft'->>'firstName'),coalesce(${candidates.lastName},${messengerThreads.state}->'draft'->>'lastName'))`,
+        unseen: sql<boolean>`bool_or(${latest.seenAt} is null) over()`,
         count: sql<number>`count(*) over()::int`,
       })
       .from(latest)
@@ -148,6 +150,7 @@ export async function GET(req: Request) {
     );
     return json({
       count: rows[0]?.count ?? 0,
+      unseen: rows[0]?.unseen ?? false,
       items,
       more: (page.data + 1) * pageSize < (rows[0]?.count ?? 0),
     });

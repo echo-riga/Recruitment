@@ -29,6 +29,7 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import {
+  Bell,
   LayoutDashboard,
   Users,
   Filter,
@@ -61,6 +62,36 @@ import CandidateReviews from "./candidate-reviews";
 import { useAgency } from "./use-agency";
 import { paintLoadingState } from "@/lib/request";
 
+function ReviewAlert({ floating = false }: { floating?: boolean }) {
+  return (
+    <Box
+      component="span"
+      role="img"
+      aria-label="Unseen inquiries"
+      sx={{
+        display: "grid",
+        placeItems: "center",
+        borderRadius: "50%",
+        width: 24,
+        height: 24,
+        bgcolor: "#df1836",
+        color: "white",
+        pointerEvents: "none",
+        ...(floating
+          ? {
+              position: "absolute",
+              top: -4,
+              right: -5,
+              boxShadow: "0 0 0 2px white",
+            }
+          : { ml: "auto" }),
+      }}
+    >
+      <Bell size={14} fill="currentColor" aria-hidden />
+    </Box>
+  );
+}
+
 export default function Workspace() {
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const data = useRecruitment();
@@ -69,6 +100,7 @@ export default function Workspace() {
       "Dashboard" | "Candidates" | "Clients" | "Settings"
     >("Dashboard"),
     [navAnchor, setNavAnchor] = useState<HTMLElement | null>(null),
+    [unseen, setUnseen] = useState(false),
     [reviewView, setReviewView] = useState<"waiting" | "drafts" | null>(null),
     [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null),
     [search, setSearch] = useState(""),
@@ -249,6 +281,7 @@ export default function Workspace() {
         disabled={data.busy || agency.busy}
         color="primary"
         aria-label={navAnchor ? "Close page menu" : "Open page menu"}
+        aria-description={unseen ? "Unseen inquiries in Candidates" : undefined}
         aria-haspopup="menu"
         aria-expanded={!!navAnchor}
         aria-controls={navAnchor ? "page-menu" : undefined}
@@ -260,6 +293,7 @@ export default function Workspace() {
           top: 24,
           left: 24,
           zIndex: 1100,
+          overflow: "visible",
           width: 56,
           height: 56,
           boxShadow: 2,
@@ -299,6 +333,7 @@ export default function Workspace() {
           <span />
           <span />
         </Box>
+        {unseen && <ReviewAlert floating />}
       </Fab>
       <Menu
         id="page-menu"
@@ -328,6 +363,8 @@ export default function Workspace() {
           Dashboard
         </MenuItem>
         <MenuItem
+          aria-label="Candidates"
+          aria-description={unseen ? "Unseen inquiries" : undefined}
           selected={page === "Candidates"}
           onClick={() => changePage("Candidates")}
         >
@@ -335,6 +372,7 @@ export default function Workspace() {
             <Users color="#7044bb" size={22} />
           </ListItemIcon>
           Candidates
+          {unseen && <ReviewAlert />}
         </MenuItem>
         <MenuItem
           selected={page === "Clients"}
@@ -411,13 +449,13 @@ export default function Workspace() {
           >
             {page}
           </Typography>
-          {page === "Candidates" && (
-            <CandidateReviews
-              live={data.mode === "live"}
-              view={reviewView}
-              onChange={setReviewView}
-            />
-          )}
+          <CandidateReviews
+            visible={page === "Candidates"}
+            onUnseen={setUnseen}
+            live={data.mode === "live"}
+            view={reviewView}
+            onChange={setReviewView}
+          />
         </Box>
         {data.error && !modalOpen && (
           <Alert

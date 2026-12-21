@@ -47,6 +47,7 @@ test("Candidates shows the waiting list without a separate Recruits page", async
           ? { drafts: [] }
           : {
               count: items.length,
+              unseen: items.some((item) => !item.seen),
               items: view === "waiting" ? items : undefined,
             },
     });
@@ -61,7 +62,15 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Open page menu" }).click();
+  const menu = page.getByRole("button", { name: "Open page menu" });
+  const candidates = page.getByRole("menuitem", {
+    name: "Candidates",
+    exact: true,
+  });
+  const badge = '[aria-label="Unseen inquiries"]';
+  await expect(menu.locator(badge)).toBeVisible();
+  await menu.click();
+  await expect(candidates.locator(badge)).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Recruits" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Candidates", exact: true }).click();
   await expect(page.getByText(/Public demo until/)).toHaveCount(0);
@@ -86,7 +95,19 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   await dialog.getByText("Mark as reviewed").click();
   await expect(dialog.getByText("Ana Cruz")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "1 waiting for review" }).click();
+  await expect(menu.locator(badge)).toBeVisible();
+  const waiting = page.getByRole("button", { name: "1 waiting for review" });
+  await waiting.click();
+  await dialog.getByText("Paolo Reyes").click();
+  await dialog.getByText("Mark as seen").click();
+  await expect(page.locator(badge)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(waiting).toBeVisible();
+  await menu.click();
+  await expect(candidates).toBeVisible();
+  await expect(candidates.locator(badge)).toHaveCount(0);
+  await candidates.click();
+  await waiting.click();
   await dialog.getByText("Paolo Reyes").click();
   await dialog.getByText("Mark as reviewed").click();
   await expect(dialog.getByText("No one is waiting for review.")).toBeVisible();

@@ -34,7 +34,7 @@ export function authConfigured() {
   return (
     z.email().safeParse(adminEmail()).success &&
     (process.env.SESSION_SECRET?.trim().length ?? 0) >= 32 &&
-    (process.env.ADMIN_PASSWORD?.trim().length ?? 0) >= 16
+    (process.env.ADMIN_PASSWORD?.trim().length ?? 0) >= 8
   );
 }
 export function matchesAdmin(email: unknown, password: unknown) {

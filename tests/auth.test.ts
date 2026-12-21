@@ -11,7 +11,7 @@ import { GET as resume } from "../src/app/api/resume/route";
 
 const origin = "https://rc-jade.vercel.app";
 const email = "admin@example.org";
-const password = "P".repeat(20);
+const password = "P".repeat(8);
 function setup(t: TestContext) {
   const env = process.env;
   t.after(() => {
@@ -63,7 +63,7 @@ test("admin login fails closed for missing or invalid settings", async (t) => {
     ["ADMIN_EMAIL", ""],
     ["ADMIN_EMAIL", "bad"],
     ["ADMIN_PASSWORD", ""],
-    ["ADMIN_PASSWORD", "short"],
+    ["ADMIN_PASSWORD", "p".repeat(7)],
     ["SESSION_SECRET", "short"],
   ]) {
     const saved = process.env[key];

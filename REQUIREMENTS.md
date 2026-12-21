@@ -59,7 +59,7 @@ The table describes code requirements. Check Vercel for actual values and deploy
 | `DATABASE_URL_UNPOOLED` | Optional direct connection for Drizzle migrations. Defaults to DATABASE_URL. |
 | `SESSION_SECRET` | At least 32 characters for signed eight-hour website sessions. Gmail webhook authentication is independent of website login. |
 | `ADMIN_EMAIL` | Required administrator email. The server trims whitespace and ignores email case. |
-| `ADMIN_PASSWORD` | Required administrator password of at least 16 characters. The server compares the exact password. |
+| `ADMIN_PASSWORD` | Required administrator password of at least 8 characters. The server compares the exact password. |
 | `GMAIL_WEBHOOK_SECRET` | At least 32 random characters. The only new server variable for Gmail replies on an already configured app. Match it in Script Properties. The server checks the X-Gmail-Secret header. |
 | `CLOUDFLARE_ACCOUNT_ID` | Server-side Cloudflare account identifier for Gmail and Messenger. |
 | `CLOUDFLARE_API_TOKEN` | Account-scoped Workers AI token. Both channels use local rules if either credential is missing or the request fails. |
@@ -72,7 +72,7 @@ The table describes code requirements. Check Vercel for actual values and deploy
 | `BLOB_WEBHOOK_PUBLIC_KEY` | Vercel-managed public key for Blob callback verification. The app has no custom Blob webhook handler. |
 | `BLOB_READ_WRITE_TOKEN` | Optional storage credential. Current Gmail attachment handling explicitly checks for it even if BLOB_STORE_ID exists. Without it, Gmail replies work but CVs stay in Gmail. |
 
-**Workspace access.** The temporary sign-in bypass has been removed. All live workspace reads and writes require a signed administrator session. Previous password-only and anonymous sessions are invalid. Production sign-in is disabled if the database or any required sign-in setting is missing. Rotate SESSION_SECRET to invalidate all sessions. Facebook and Gmail webhooks use separate credentials.
+**Workspace access.** Production was verified to reject anonymous access to the four workspace APIs on 2026-12-21. The temporary sign-in bypass has been removed. All live workspace reads and writes require a signed administrator session. Previous password-only and anonymous sessions are invalid. Production sign-in is disabled if the database or any required sign-in setting is missing. Rotate SESSION_SECRET to invalidate all sessions. Facebook and Gmail webhooks use separate credentials.
 
 ## Gmail handoff
 

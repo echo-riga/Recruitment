@@ -38,7 +38,7 @@ Excel processing uses SheetJS 0.20.3 from its official distribution (the npm reg
 ## Connect Neon
 
 1. Create a Neon PostgreSQL project and copy its connection string.
-2. Copy `.env.example` to `.env` and populate `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (at least 16 characters), and `SESSION_SECRET` (at least 32 random characters). Never prefix secrets with `NEXT_PUBLIC_`.
+2. Copy `.env.example` to `.env` and populate `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (at least 8 characters), and `SESSION_SECRET` (at least 32 random characters). Never prefix secrets with `NEXT_PUBLIC_`.
 3. Run `npm run db:migrate` to apply the included migration.
 4. Restart the app and sign in with the administrator email and password. The live database starts empty; synthetic demo records are never silently copied to it.
 

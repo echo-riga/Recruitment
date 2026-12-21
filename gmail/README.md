@@ -11,7 +11,7 @@ Set these server environment variables and redeploy. Use a password manager to g
 | Server variable | What to set |
 | --- | --- |
 | ADMIN_EMAIL | Required web administrator email. |
-| ADMIN_PASSWORD | Required web administrator password of at least 16 characters. |
+| ADMIN_PASSWORD | Required web administrator password of at least 8 characters. |
 | GMAIL_WEBHOOK_SECRET | A different random value of at least 32 characters. Copy this one into Apps Script too. |
 | CLOUDFLARE_ACCOUNT_ID | Shared Cloudflare account identifier for Gmail and Messenger. |
 | CLOUDFLARE_API_TOKEN | Server-only Workers AI token. Missing credentials or failed requests trigger local rules. |

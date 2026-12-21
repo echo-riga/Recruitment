@@ -1,9 +1,14 @@
 import { z } from "zod";
 import type { Thread } from "./messenger";
 import { stageCvBytes } from "./messenger-cv";
-import { handleIntake } from "./recruitment-intake";
+import {
+  applicationReceipt,
+  handleIntake,
+  type IntakeResult,
+} from "./recruitment-intake";
+import type { Candidate } from "./model";
 
-export { classify } from "./recruitment-intake";
+export { classifyMail as classify } from "./recruitment-intake";
 
 export const mailSchema = z.object({
   sender: z.string().email().max(254).toLowerCase(),
@@ -28,10 +33,23 @@ export function latestText(text: string) {
     .trim();
 }
 
-export function handleMail(state: Thread | undefined, mail: Mail) {
+export async function handleMail(
+  state: Thread | undefined,
+  mail: Mail,
+  loadSubmission?: () => Promise<
+    { candidate: Candidate; cv: string | null } | undefined
+  >,
+): Promise<IntakeResult> {
+  const text = latestText(mail.text);
+  if (state?.stage === "complete" && /^review my details[.!]?$/i.test(text)) {
+    const record = await loadSubmission?.();
+    if (!record || record.candidate.email.toLowerCase() !== mail.sender)
+      return { state: { ...state, stage: "paused" }, manual: true };
+    return { state, reply: applicationReceipt(record.candidate, !!record.cv) };
+  }
   const cv = mail.cv;
   return handleIntake(state, {
-    text: latestText(mail.text),
+    text,
     subject: mail.subject,
     email: mail.sender,
     cvLimit: process.env.BLOB_READ_WRITE_TOKEN ? 3 : undefined,

@@ -1,6 +1,6 @@
 # RDFS recruitment project reference
 
-Updated 2026-12-20. This file describes the recruitment app in the repository root. The separate `monster-roam/` folder is unrelated.
+Updated 2026-12-21. This file describes the recruitment app in the repository root. The separate `monster-roam/` folder is unrelated.
 
 ## Working style and web performance
 
@@ -72,6 +72,8 @@ The table describes code requirements. Check Vercel for actual values and deploy
 **Public testing risk.** When ADMIN_PASSWORD is absent, anyone with the link can click Login to view, export, change or delete shared data and change automation settings. Use synthetic data and a test inbox until access is restricted. SESSION_SECRET alone does not restrict who can sign in.
 
 ## Gmail handoff
+
+See the [Gmail cases and expected responses](gmail/CASES.md). A greeting or thanks alone gets no reply and creates no inquiry. Gmail considers the subject and latest body together. For potentially relevant first messages, Groq decides whether to send the form, queue an advisor inquiry or ignore the email. Local rules handle outages and missing credentials. An explicit restart in an existing conversation resets the draft. A request to review a submission requires the completed thread, its linked candidate and a matching sender email. These server changes require redeployment. The Apps Script is unchanged.
 
 Follow the [Gmail setup guide](gmail/README.md). Deploy the app after changing server variables. Use one dedicated mailbox and a private standalone Google Apps Script project. Copy [Code.gs](gmail/Code.gs) into the Google editor after script changes. Deploying the website does not update Google's copy.
 

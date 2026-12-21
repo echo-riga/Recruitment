@@ -35,6 +35,8 @@ Log in and enable **Settings → Allow automations** and **Gmail automation**. C
 
 ## 3. Verify automatic sending
 
+Use the [Gmail case guide](CASES.md) for expected replies, saved records, manual review and delivery errors.
+
 With both switches on, the installed script sends replies automatically. From a different account, send a new email saying “How do I apply to become a financial advisor?” Wait five minutes or run **poll** manually. Check Gmail Sent and the test inbox. Reply from the test address in the same thread, above any quoted text.
 
 1. Check that the first reply contains the full questionnaire and the consent notice.
@@ -42,7 +44,7 @@ With both switches on, the installed script sends replies automatically. From a 
 
 ```text
 Full name: Ana Cruz
-Birth date: 01/12/1995
+Birth date: 12 January 1995
 City of residence: Pasig
 Work location: Makati
 Course: BSIT

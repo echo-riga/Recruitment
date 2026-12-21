@@ -95,6 +95,189 @@ const mail = (state: Thread | undefined, text: string) =>
     subject: "",
     text,
   });
+test("Gmail ignores greetings without sending them to AI or changing a draft", async () => {
+  const original = globalThis.fetch;
+  let calls = 0;
+  try {
+    process.env.GROQ_API_KEY = "fake";
+    globalThis.fetch = async () => {
+      calls++;
+      return Response.json({
+        choices: [{ message: { content: '{"intent":"apply"}' } }],
+      });
+    };
+    for (const text of [
+      "Hi",
+      "Hello!",
+      "Kumusta po?",
+      "Good morning po",
+      "Hi team 👋",
+      "Salamat",
+      "Hi\n> I want to apply",
+    ]) {
+      const result = await mail(undefined, text);
+      assert.equal(result.reply, undefined);
+      assert.equal(result.inquiry, undefined);
+      const state: Thread = { stage: "intake", draft: { firstName: "Ana" } };
+      assert.deepEqual(await mail(state, text), { state });
+    }
+    assert.equal(calls, 0);
+  } finally {
+    delete process.env.GROQ_API_KEY;
+    globalThis.fetch = original;
+  }
+});
+test("Gmail uses model decisions over keywords and falls back on invalid output", async () => {
+  const original = globalThis.fetch;
+  try {
+    process.env.GROQ_API_KEY = "fake";
+    let intent = "ignore";
+    let sent = "";
+    globalThis.fetch = async (_, options) => {
+      sent = String(options?.body);
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify({ intent }) } }],
+      });
+    };
+    const result = await handleMail(undefined, {
+      subject: "Apply",
+      text: "How can I apply the discount? ana@example.org\n> old email",
+      sender: "ana@example.org",
+      thread: "thread",
+      mid: "one",
+    });
+    assert.equal(result.reply, undefined);
+    assert.equal(result.inquiry, undefined);
+    assert.match(sent, /Subject: Apply/);
+    assert.match(sent, /apply the discount/);
+    assert.doesNotMatch(sent, /ana@example|old email/);
+    assert.equal(
+      (await mail(undefined, "How much can I earn?")).inquiry,
+      undefined,
+    );
+    intent = "review";
+    assert.equal((await mail(undefined, "I want to apply")).inquiry, true);
+    intent = "apply";
+    assert.equal(
+      (await mail(undefined, "Gusto ko pong sumali sa team ninyo")).state.stage,
+      "consent",
+    );
+    intent = "bad";
+    assert.equal(
+      (await mail(undefined, "I want to apply")).state.stage,
+      "consent",
+    );
+    assert.equal(
+      (await mail(undefined, "I want to apply for a loan")).reply,
+      undefined,
+    );
+  } finally {
+    delete process.env.GROQ_API_KEY;
+    globalThis.fetch = original;
+  }
+});
+test("Gmail and Facebook route common recruitment messages alike", async () => {
+  for (const text of [
+    "Apply",
+    "I want to apply.",
+    "Become an FA",
+    "Are you hiring financial advisors?",
+    "How much can I earn?",
+    "Magkano ang sahod?",
+    "What are the requirements?",
+    "Talk to an advisor",
+    "STOP",
+  ]) {
+    const fb = await handleIntake(undefined, { text, messenger: true });
+    const gmail = await mail(undefined, text);
+    assert.equal(gmail.state.stage, fb.state.stage, text);
+    assert.equal(gmail.inquiry, fb.inquiry, text);
+    if (fb.state.stage === "consent") {
+      assert.match(gmail.reply!.text, /Full name/);
+      assert.doesNotMatch(gmail.reply!.text, /• Email/);
+    } else assert.equal(gmail.reply?.text, fb.reply?.text, text);
+  }
+});
+test("Gmail reads short subjects, ignores unrelated mail and protects opt-outs", async () => {
+  const open = (subject: string, text = "") =>
+    handleMail(undefined, {
+      sender: "ana@example.org",
+      thread: "thread",
+      mid: "one",
+      subject,
+      text,
+    });
+  for (const [subject, text] of [
+    ["Apply", "Hi"],
+    ["", "Paano po mag-apply?"],
+    ["I want to apply", ""],
+  ])
+    assert.equal((await open(subject, text)).state.stage, "consent");
+  for (const subject of [
+    "Salary inquiry",
+    "General inquiry",
+    "How much can I earn?",
+    "My policy",
+  ])
+    assert.equal((await open(subject, "Hi")).inquiry, true);
+  for (const [subject, text] of [
+    ["OTP", "Apply"],
+    ["Automatic reply", "Hi"],
+    ["", "Lunch tomorrow?"],
+    ["", ""],
+    ["Apply", "No thanks"],
+    ["Stop", "Hi"],
+    ["Lunch tomorrow?", "Hello"],
+    ["Hello", ""],
+    ["Re: Hello", "Hi"],
+    ["Apply", "I need a loan"],
+    ["", "Interested"],
+    ["", "Menu"],
+  ]) {
+    const ignored = await open(subject, text);
+    assert.equal(ignored.reply, undefined);
+    assert.equal(ignored.inquiry, undefined);
+  }
+  const question = await mail(undefined, "How much can I earn?");
+  const followUp = await mail(question.state, "Is it part-time?");
+  assert.ok(followUp.inquiry);
+  assert.equal(followUp.reply, undefined);
+  const stopped = await mail(followUp.state, "Stop");
+  assert.equal((await mail(stopped.state, "Hi")).reply, undefined);
+  assert.equal((await mail(stopped.state, "Apply")).state.stage, "consent");
+});
+test("Gmail only shows submitted details in the matching completed conversation", async () => {
+  const result = await mail(
+    { stage: "consent" },
+    "Full name: Ana Cruz\nBirth date: 12 January 1995\nCity of residence: Pasig\nWork location: Makati\nCourse: BSIT\nMobile number: 09171234567",
+  );
+  const candidate = result.candidate!;
+  const request = {
+    sender: "ana@example.org",
+    thread: "thread",
+    mid: "two",
+    subject: "Re: Apply",
+    text: "Review my details.\n> old reply",
+  };
+  const review = await handleMail(result.state, request, async () => ({
+    candidate,
+    cv: "test.pdf",
+  }));
+  assert.match(review.reply!.text, /Ana Cruz[\s\S]*CV attached/);
+  assert.equal(review.candidate, undefined);
+  for (const record of [
+    undefined,
+    { candidate: { ...candidate, email: "other@example.org" }, cv: null },
+  ]) {
+    const blocked = await handleMail(result.state, request, async () => record);
+    assert.equal(blocked.manual, true);
+    assert.equal(blocked.reply, undefined);
+  }
+  await handleMail(undefined, request, async () =>
+    assert.fail("No lookup across threads"),
+  );
+  assert.equal((await mail(result.state, "Restart")).state.stage, "consent");
+});
 test("Gmail sends one form, saves partial details, and completes without confirmation", async () => {
   const plain = await mail(
     undefined,

@@ -12,6 +12,7 @@ import {
 } from "@/db/schema";
 import { handleMail, latestText, mailSchema } from "@/lib/gmail";
 import { candidateDetails } from "@/lib/messenger";
+import { candidateSchema } from "@/lib/model";
 import { applicationReceipt } from "@/lib/recruitment-intake";
 import { setTtl } from "@vercel/blob";
 
@@ -68,7 +69,19 @@ export async function POST(req: Request) {
             row.pending?.mid === mail.mid ? row.pending.reply.text : undefined,
           manual: row.state.stage === "paused" && !row.state.handoff,
         };
-      const out = await handleMail(row?.state, mail);
+      const out = await handleMail(row?.state, mail, async () => {
+        if (!row?.candidateId) return;
+        const [record] = await tx
+          .select({ candidate: candidates, cv: resumes.pathname })
+          .from(candidates)
+          .leftJoin(resumes, eq(resumes.candidateId, candidates.id))
+          .where(eq(candidates.id, row.candidateId));
+        if (record)
+          return {
+            candidate: candidateSchema.parse(record.candidate),
+            cv: record.cv,
+          };
+      });
       if (out.upload) return { upload: true };
       if (!row && !out.reply && !out.manual && !out.inquiry) return {};
       if (out.inquiry) {
@@ -128,7 +141,10 @@ export async function POST(req: Request) {
       const saved = {
         id,
         state: out.state,
-        candidateId: out.candidate?.id ?? row?.candidateId ?? null,
+        candidateId:
+          out.state.stage === "complete" || out.state.stage === "paused"
+            ? (out.candidate?.id ?? row?.candidateId ?? null)
+            : null,
         recent: [mail.mid, ...(row?.recent ?? [])].slice(0, 128),
         pending: out.reply ? { mid: mail.mid, reply: out.reply } : null,
         updatedAt: new Date(),

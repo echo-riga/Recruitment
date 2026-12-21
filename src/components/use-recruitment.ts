@@ -24,6 +24,7 @@ export function useRecruitment() {
     [mode, setMode] = useState<"loading" | "demo" | "live">("loading"),
     [signedIn, setSignedIn] = useState(false),
     [configured, setConfigured] = useState(true),
+    [publicUntil, setPublicUntil] = useState<number | null>(null),
     [passwordRequired, setPasswordRequired] = useState(false),
     [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
@@ -49,6 +50,7 @@ export function useRecruitment() {
           mode: "demo" | "live";
           authenticated: boolean;
           configured: boolean;
+          publicUntil?: number | null;
           passwordRequired: boolean;
         }>("/api/session", { cache: "no-store" });
         if (data.mode === "demo") {
@@ -66,6 +68,7 @@ export function useRecruitment() {
           }
         } else if (data.authenticated) await refresh();
         setSignedIn(data.authenticated);
+        setPublicUntil(data.publicUntil ?? null);
         setConfigured(data.configured);
         setPasswordRequired(data.passwordRequired);
         setMode(data.mode);
@@ -75,6 +78,14 @@ export function useRecruitment() {
       }
     })();
   }, []);
+  useEffect(() => {
+    if (!publicUntil) return;
+    const timer = window.setTimeout(
+      () => window.location.reload(),
+      Math.max(1000, publicUntil - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [publicUntil]);
   useEffect(() => {
     if (mode === "demo" && ready)
       try {
@@ -281,6 +292,7 @@ export function useRecruitment() {
     importRows,
     login,
     passwordRequired,
+    publicUntil,
     logout,
   };
 }

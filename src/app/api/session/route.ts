@@ -4,14 +4,17 @@ import {
   authConfigured,
   createSession,
   matchesSecret,
+  sampleAccessUntil,
 } from "@/lib/auth";
 export async function GET() {
+  const publicUntil = sampleAccessUntil();
   return NextResponse.json(
     {
       mode: process.env.DATABASE_URL ? "live" : "demo",
       authenticated: await authenticated(),
-      configured: authConfigured(),
-      passwordRequired: !!process.env.ADMIN_PASSWORD,
+      configured: !!publicUntil || authConfigured(),
+      publicUntil,
+      passwordRequired: !publicUntil && !!process.env.ADMIN_PASSWORD,
     },
     { headers: { "Cache-Control": "no-store" } },
   );
@@ -19,6 +22,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   if (req.headers.get("origin") !== req.nextUrl.origin)
     return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
+  if (sampleAccessUntil()) return NextResponse.json({ ok: true });
   if (!authConfigured())
     return NextResponse.json(
       { error: "Check the session secret and administrator password." },

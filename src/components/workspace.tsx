@@ -361,7 +361,7 @@ export default function Workspace() {
           </ListItemIcon>
           Settings
         </MenuItem>
-        {data.mode === "live" && (
+        {data.mode === "live" && !data.publicUntil && (
           <MenuItem
             disabled={data.busy}
             onClick={() => {
@@ -413,6 +413,17 @@ export default function Workspace() {
             {page}
           </Typography>
         </Box>
+        {data.publicUntil && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            Public demo until{" "}
+            {new Date(data.publicUntil).toLocaleString("en-PH", {
+              timeZone: "Asia/Manila",
+              dateStyle: "medium",
+              timeStyle: "short",
+            })}{" "}
+            Manila time. Use sample data only.
+          </Alert>
+        )}
         {data.error && !modalOpen && (
           <Alert
             severity="error"

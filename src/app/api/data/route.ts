@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticated } from "@/lib/auth";
+import { authenticated, sameOrigin } from "@/lib/auth";
 import { getDb } from "@/db";
 import { candidates, activities, resumes } from "@/db/schema";
 import { resumeExtension } from "@/lib/resume";
@@ -60,7 +60,7 @@ const input = z.discriminatedUnion("type", [
 export async function POST(req: NextRequest) {
   if (!(await authenticated()))
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
-  if (req.headers.get("origin") !== req.nextUrl.origin)
+  if (!sameOrigin(req))
     return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
   try {
     const body = input.parse(await req.json());

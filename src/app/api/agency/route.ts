@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { authenticated, gmailConfigured } from "@/lib/auth";
+import { authenticated, gmailConfigured, sameOrigin } from "@/lib/auth";
 import { configured } from "@/lib/facebook";
 import { getDb } from "@/db";
 import { clients, appSettings } from "@/db/schema";
@@ -51,7 +51,7 @@ const input = z.discriminatedUnion("type", [
 export async function POST(req: NextRequest) {
   if (!(await authenticated()))
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
-  if (req.headers.get("origin") !== req.nextUrl.origin)
+  if (!sameOrigin(req))
     return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
   try {
     const body = input.parse(await req.json());

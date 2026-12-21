@@ -55,11 +55,11 @@ The table describes code requirements. Check Vercel for actual values and deploy
 
 | Variable | Current use |
 | --- | --- |
-| `DATABASE_URL` | Neon PostgreSQL runtime connection. Without it the browser uses synthetic demo data and local storage. Webhooks need the live database. |
+| `DATABASE_URL` | Neon PostgreSQL runtime connection. When absent, only local development can use synthetic browser data. Webhooks need the live database. |
 | `DATABASE_URL_UNPOOLED` | Optional direct connection for Drizzle migrations. Defaults to DATABASE_URL. |
 | `SESSION_SECRET` | At least 32 characters for signed eight-hour website sessions. Gmail webhook authentication is independent of website login. |
-| `ADMIN_PASSWORD` | Shared web password, at least 16 characters when set. A temporary public demo on rc-jade.vercel.app skips website sign-in from 21 December 2026 at 15:10 through 22 December 2026 at 15:10 Manila time. Use only sample records and test inboxes during that window. The existing password and session checks resume automatically afterward. Webhook credentials remain required. |
-| `ADMIN_EMAIL` | Previously listed in Vercel. Unused by the current login code. |
+| `ADMIN_EMAIL` | Required administrator email. The server trims whitespace and ignores email case. |
+| `ADMIN_PASSWORD` | Required administrator password of at least 16 characters. The server compares the exact password. |
 | `GMAIL_WEBHOOK_SECRET` | At least 32 random characters. The only new server variable for Gmail replies on an already configured app. Match it in Script Properties. The server checks the X-Gmail-Secret header. |
 | `CLOUDFLARE_ACCOUNT_ID` | Server-side Cloudflare account identifier for Gmail and Messenger. |
 | `CLOUDFLARE_API_TOKEN` | Account-scoped Workers AI token. Both channels use local rules if either credential is missing or the request fails. |
@@ -72,7 +72,7 @@ The table describes code requirements. Check Vercel for actual values and deploy
 | `BLOB_WEBHOOK_PUBLIC_KEY` | Vercel-managed public key for Blob callback verification. The app has no custom Blob webhook handler. |
 | `BLOB_READ_WRITE_TOKEN` | Optional storage credential. Current Gmail attachment handling explicitly checks for it even if BLOB_STORE_ID exists. Without it, Gmail replies work but CVs stay in Gmail. |
 
-**Public testing risk.** When ADMIN_PASSWORD is absent, anyone with the link can click Login to view, export, change or delete shared data and change automation settings. Use synthetic data and a test inbox until access is restricted. SESSION_SECRET alone does not restrict who can sign in.
+**Workspace access.** The temporary sign-in bypass has been removed. All live workspace reads and writes require a signed administrator session. Previous password-only and anonymous sessions are invalid. Production sign-in is disabled if the database or any required sign-in setting is missing. Rotate SESSION_SECRET to invalidate all sessions. Facebook and Gmail webhooks use separate credentials.
 
 ## Gmail handoff
 

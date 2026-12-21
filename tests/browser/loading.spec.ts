@@ -75,6 +75,10 @@ test("sign-in, record retrieval, and sign-out identify the current action", asyn
         json: { mode: "live", authenticated: false, configured: true },
       });
     else if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({
+        email: "admin@example.org",
+        password: "p".repeat(20),
+      });
       await login.promise;
       await route.fulfill({ json: { ok: true } });
     } else {
@@ -97,7 +101,8 @@ test("sign-in, record retrieval, and sign-out identify the current action", asyn
   await page.goto("/");
   const signIn = page.getByRole("button", { name: "Login", exact: true });
   await expect(signIn).toBeVisible();
-  await expect(page.getByLabel(/Email|Password/i)).toHaveCount(0);
+  await page.getByLabel("Email").fill("admin@example.org");
+  await page.getByLabel("Password").fill("p".repeat(20));
   await signIn.click();
   await expect(signIn.getByRole("progressbar")).toBeVisible();
   await expect(signIn).toBeDisabled();
@@ -117,6 +122,7 @@ test("sign-in, record retrieval, and sign-out identify the current action", asyn
   await expect(
     page.getByRole("heading", { name: "RDFS sign in" }),
   ).toBeVisible();
+  await expect(page.getByLabel("Password")).toHaveValue("");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 test("candidate saving prevents duplicate submissions; failed deletion restores controls", async ({

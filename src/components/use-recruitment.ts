@@ -24,8 +24,7 @@ export function useRecruitment() {
     [mode, setMode] = useState<"loading" | "demo" | "live">("loading"),
     [signedIn, setSignedIn] = useState(false),
     [configured, setConfigured] = useState(true),
-    [publicUntil, setPublicUntil] = useState<number | null>(null),
-    [passwordRequired, setPasswordRequired] = useState(false),
+    [remaining, setRemaining] = useState(0),
     [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false),
     [busyLabel, setBusyLabel] = useState(""),
@@ -50,8 +49,7 @@ export function useRecruitment() {
           mode: "demo" | "live";
           authenticated: boolean;
           configured: boolean;
-          publicUntil?: number | null;
-          passwordRequired: boolean;
+          remaining: number;
         }>("/api/session", { cache: "no-store" });
         if (data.mode === "demo") {
           try {
@@ -68,9 +66,8 @@ export function useRecruitment() {
           }
         } else if (data.authenticated) await refresh();
         setSignedIn(data.authenticated);
-        setPublicUntil(data.publicUntil ?? null);
+        setRemaining(data.remaining);
         setConfigured(data.configured);
-        setPasswordRequired(data.passwordRequired);
         setMode(data.mode);
         setReady(true);
       } catch (e) {
@@ -79,13 +76,13 @@ export function useRecruitment() {
     })();
   }, []);
   useEffect(() => {
-    if (!publicUntil) return;
+    if (!signedIn || !remaining) return;
     const timer = window.setTimeout(
       () => window.location.reload(),
-      Math.max(1000, publicUntil - Date.now()),
+      remaining * 1000,
     );
     return () => window.clearTimeout(timer);
-  }, [publicUntil]);
+  }, [signedIn, remaining]);
   useEffect(() => {
     if (mode === "demo" && ready)
       try {
@@ -214,15 +211,16 @@ export function useRecruitment() {
       }
       setNotice("Import complete.");
     }, "Importing records…");
-  const login = async (password: string) =>
+  const login = async (email: string, password: string) =>
     run(async () => {
-      await requestJson("/api/session", {
+      const session = await requestJson<{ remaining: number }>("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ email, password }),
       });
       setBusyLabel("Loading your records…");
       await refresh();
+      setRemaining(session.remaining);
       setSignedIn(true);
     }, "Signing in…");
   const changeResume = (id: string, file?: File) =>
@@ -291,8 +289,6 @@ export function useRecruitment() {
     logFilter,
     importRows,
     login,
-    passwordRequired,
-    publicUntil,
     logout,
   };
 }

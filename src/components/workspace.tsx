@@ -240,26 +240,31 @@ export default function Workspace() {
             component="form"
             onSubmit={(e) => {
               e.preventDefault();
+              const form = new FormData(e.currentTarget);
               void data.login(
-                String(new FormData(e.currentTarget).get("password") ?? ""),
+                String(form.get("email") ?? ""),
+                String(form.get("password") ?? ""),
               );
             }}
           >
-            {data.passwordRequired ? (
-              <TextField
-                type="password"
-                name="password"
-                autoComplete="current-password"
-                label="Administrator password"
-                required
-              />
-            ) : (
-              <Typography>Shared demo. Use sample data only.</Typography>
-            )}
+            <TextField
+              type="email"
+              name="email"
+              autoComplete="username"
+              label="Email"
+              required
+            />
+            <TextField
+              type="password"
+              name="password"
+              autoComplete="current-password"
+              label="Password"
+              required
+            />
             {!data.configured && (
               <Alert severity="warning">
-                Check SESSION_SECRET and ADMIN_PASSWORD in the server
-                configuration.
+                Sign-in is unavailable. Ask the administrator to check the
+                server configuration.
               </Alert>
             )}
             {data.error && <Alert severity="error">{data.error}</Alert>}
@@ -392,7 +397,7 @@ export default function Workspace() {
           </ListItemIcon>
           Settings
         </MenuItem>
-        {data.mode === "live" && !data.publicUntil && (
+        {data.mode === "live" && (
           <MenuItem
             disabled={data.busy}
             onClick={() => {

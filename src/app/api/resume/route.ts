@@ -5,7 +5,7 @@ import { validResume } from "@/lib/validate-resume";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { candidates, resumes } from "@/db/schema";
-import { authenticated } from "@/lib/auth";
+import { authenticated, sameOrigin } from "@/lib/auth";
 import { maxResumeBytes, resumeTypes, resumeExtension } from "@/lib/resume";
 
 const error = (message: string, status: number) =>
@@ -21,7 +21,7 @@ const input = z.discriminatedUnion("action", [
 ]);
 async function handle(req: NextRequest) {
   if (!(await authenticated())) return error("Sign in required", 401);
-  if (req.method === "POST" && req.headers.get("origin") !== req.nextUrl.origin)
+  if (req.method === "POST" && !sameOrigin(req))
     return error("Invalid origin", 403);
   const id = req.nextUrl.searchParams.get("id");
   if (!id || !z.string().uuid().safeParse(id).success)

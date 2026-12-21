@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
 export function matchesSecret(input: unknown, secret: string | undefined) {
   const digest = (v: string) => createHash("sha256").update(v).digest();
   return (
@@ -15,50 +16,68 @@ export function gmailConfigured() {
     (process.env.GMAIL_WEBHOOK_SECRET?.length ?? 0) >= 32
   );
 }
-// Temporary access to the hosted sample workspace only. Never use a request
-// Host header to decide whether access to a database is public.
-export function sampleAccessUntil() {
-  const now = Date.now();
-  const end = Date.parse("2026-12-22T15:10:00+08:00");
-  return process.env.VERCEL_ENV === "production" &&
-    process.env.VERCEL_PROJECT_PRODUCTION_URL === "rc-jade.vercel.app" &&
-    now >= Date.parse("2026-12-21T15:10:00+08:00") &&
-    now < end
-    ? end
-    : null;
+export const sessionSeconds = 8 * 60 * 60;
+export function sameOrigin(req: Request) {
+  const url = new URL(req.url);
+  // Next.js normalizes loopback IPs to localhost. Retain the actual browser host and port.
+  if (url.hostname === "localhost") {
+    const host = req.headers.get("host");
+    if (host === "127.0.0.1" + (url.port ? ":" + url.port : ""))
+      url.hostname = "127.0.0.1";
+  }
+  return req.headers.get("origin") === url.origin;
+}
+function adminEmail() {
+  return process.env.ADMIN_EMAIL?.trim().toLowerCase();
 }
 export function authConfigured() {
-  return !!(
-    process.env.SESSION_SECRET &&
-    process.env.SESSION_SECRET.length >= 32 &&
-    (!process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD.length >= 16)
+  return (
+    z.email().safeParse(adminEmail()).success &&
+    (process.env.SESSION_SECRET?.trim().length ?? 0) >= 32 &&
+    (process.env.ADMIN_PASSWORD?.trim().length ?? 0) >= 16
   );
 }
-export async function authenticated() {
-  if (sampleAccessUntil()) return true;
-  if (!authConfigured()) return false;
+export function matchesAdmin(email: unknown, password: unknown) {
+  const emailMatches = matchesSecret(
+    typeof email === "string" ? email.trim().toLowerCase() : "",
+    adminEmail(),
+  );
+  const passwordMatches = matchesSecret(password, process.env.ADMIN_PASSWORD);
+  return emailMatches && passwordMatches;
+}
+export async function sessionRemaining() {
+  if (!authConfigured()) return 0;
   try {
     const token = (await cookies()).get("rdfs-session")?.value;
-    if (!token) return false;
+    if (!token) return 0;
     const { payload } = await jwtVerify(
       token,
       new TextEncoder().encode(process.env.SESSION_SECRET),
-      { algorithms: ["HS256"], issuer: "rdfs", audience: "rdfs-admin" },
+      {
+        algorithms: ["HS256"],
+        issuer: "rdfs",
+        audience: "rdfs-admin",
+        subject: adminEmail(),
+        requiredClaims: ["exp", "iat"],
+        maxTokenAge: sessionSeconds,
+      },
     );
-    return (
-      payload.sub === (process.env.ADMIN_PASSWORD ? "admin" : "shared-demo")
-    );
+    return Math.max(0, (payload.exp ?? 0) - Math.floor(Date.now() / 1000));
   } catch {
-    return false;
+    return 0;
   }
 }
+export async function authenticated() {
+  return (await sessionRemaining()) > 0;
+}
 export async function createSession() {
+  if (!authConfigured()) throw new Error("Administrator login is unavailable.");
   return new SignJWT({})
     .setProtectedHeader({ alg: "HS256" })
-    .setSubject(process.env.ADMIN_PASSWORD ? "admin" : "shared-demo")
+    .setSubject(adminEmail()!)
     .setIssuer("rdfs")
     .setAudience("rdfs-admin")
     .setIssuedAt()
-    .setExpirationTime("8h")
+    .setExpirationTime(Math.floor(Date.now() / 1000) + sessionSeconds)
     .sign(new TextEncoder().encode(process.env.SESSION_SECRET));
 }

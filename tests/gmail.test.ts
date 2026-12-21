@@ -25,7 +25,7 @@ test("Gmail checks its own credentials independently of web login", async () => 
       GMAIL_WEBHOOK_SECRET: "g".repeat(32),
       ADMIN_PASSWORD: "",
     };
-    assert.equal(authConfigured(), true);
+    assert.equal(authConfigured(), false);
     assert.equal(gmailConfigured(), true);
     process.env.GMAIL_WEBHOOK_SECRET = "";
     assert.equal(gmailConfigured(), false);

@@ -24,7 +24,7 @@ test("Candidates shows the waiting list without a separate Recruits page", async
         mode: "live",
         configured: true,
         authenticated: true,
-        publicUntil: Date.now() + 60000,
+        remaining: 3600,
       },
     }),
   );

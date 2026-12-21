@@ -10,14 +10,15 @@ Set these server environment variables and redeploy. Use a password manager to g
 
 | Server variable | What to set |
 | --- | --- |
-| ADMIN_PASSWORD | Optional web login password. Omit for temporary testing with fake data. If set, use at least 16 characters. |
+| ADMIN_EMAIL | Required web administrator email. |
+| ADMIN_PASSWORD | Required web administrator password of at least 16 characters. |
 | GMAIL_WEBHOOK_SECRET | A different random value of at least 32 characters. Copy this one into Apps Script too. |
 | CLOUDFLARE_ACCOUNT_ID | Shared Cloudflare account identifier for Gmail and Messenger. |
 | CLOUDFLARE_API_TOKEN | Server-only Workers AI token. Missing credentials or failed requests trigger local rules. |
 | CLOUDFLARE_MODEL | Optional override for GPT-OSS 120B. |
 | BLOB_READ_WRITE_TOKEN | Optional private Vercel Blob store for CVs. Without it, files stay in Gmail. |
 
-Without ADMIN_PASSWORD, anyone with the app link can click Login, view or delete records and change automation settings. Use a test inbox and fake data until you restrict access. Keep GMAIL_WEBHOOK_SECRET set for Gmail in either mode.
+The live workspace requires administrator sign-in. Gmail independently authenticates with GMAIL_WEBHOOK_SECRET.
 
 Log in and enable **Settings → Allow automations** and **Gmail automation**. Check the Facebook toggle first if you want it to stay off. Server ready means the backend has credentials. The script still needs installation.
 

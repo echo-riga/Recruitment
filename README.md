@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. With no `DATABASE_URL`, the application runs in clearly marked **demo mode**, using synthetic records stored in this browser's localStorage. No real authentication is claimed in demo mode. Clearing browser storage resets the demo. Do not use demo mode for confidential candidate data.
+Open http://localhost:3000. During development with no `DATABASE_URL`, the application runs in clearly marked **demo mode**, using synthetic records stored in this browser's localStorage. No real authentication is claimed in demo mode. Clearing browser storage resets the demo. Do not use demo mode for confidential candidate data.
 
 ## Features
 
@@ -31,24 +31,24 @@ Open http://localhost:3000. With no `DATABASE_URL`, the application runs in clea
 - Conservative identity matching: names alone are withheld for manual review. Conflicting identities and multiple matches are withheld. Matching names plus email, phone, or birth date permit updates. Blank incoming fields and Unknown values do not erase existing values. Ambiguous records can be corrected and reimported or edited in the directory.
 - Excel and CSV export of **all matching results**, including additional result search, independently of pagination. Exported formula-like strings are escaped.
 - Import, update, deletion, and applied-filter activity is still stored for traceability. There is no separate history screen in the simplified interface.
-- **Access.** Without ADMIN_PASSWORD, anyone with the link can click Login and manage all records and settings, even when Gmail is configured. Use only synthetic data in that mode. Sessions expire after eight hours.
+- **Access.** Sign in with the configured administrator email and password. Sessions expire after eight hours. Rotate SESSION_SECRET to invalidate existing sessions.
 
 Excel processing uses SheetJS 0.20.3 from its official distribution (the npm registry copy is outdated). Legacy `.xls` is not supported; save as `.xlsx` or `.csv`. Imports are limited to 5 MB, 2,000 rows, and 100 columns. CSV must use comma separators and a header row. Use the downloadable template. ISO dates (`YYYY-MM-DD`) and explicit Passed/Failed, Yes/No, and supported status labels give the most reliable imports. Phone and email formatting should be consistent across files.
 
 ## Connect Neon
 
 1. Create a Neon PostgreSQL project and copy its connection string.
-2. Copy `.env.example` to `.env` and populate `DATABASE_URL`, and `SESSION_SECRET` (at least 32 random characters). Never prefix secrets with `NEXT_PUBLIC_`.
+2. Copy `.env.example` to `.env` and populate `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (at least 16 characters), and `SESSION_SECRET` (at least 32 random characters). Never prefix secrets with `NEXT_PUBLIC_`.
 3. Run `npm run db:migrate` to apply the included migration.
-4. Restart the app and click Login. The live database starts empty; synthetic demo records are never silently copied to it.
+4. Restart the app and sign in with the administrator email and password. The live database starts empty; synthetic demo records are never silently copied to it.
 
-Drizzle uses Neon's HTTP driver and batches import writes with the import history event atomically. No filesystem or process memory is used for live persistence. Candidate reads and writes stay on the server. Real imports are revalidated against the database at confirmation time. Simultaneous imports or overlapping edits from multiple operators are not serialized; coordinate imports to avoid conflicting updates. All visitors share the same access.
+Drizzle uses Neon's HTTP driver and batches import writes with the import history event atomically. No filesystem or process memory is used for live persistence. Candidate reads and writes stay on the server. Real imports are revalidated against the database at confirmation time. Simultaneous imports or overlapping edits from multiple operators are not serialized; coordinate imports to avoid conflicting updates. The app supports a single administrator account.
 
 ## Deploy to Vercel
 
-Import this repository into Vercel as a Next.js project, set the two environment variables above, and deploy. Apply migrations from a trusted local/CI environment before first use; migrations intentionally do not run during `next build`. Vercel supplies HTTPS and the application uses secure cookies in production. A missing `DATABASE_URL` produces the sample demo.
+Import this repository into Vercel as a Next.js project, set the four environment variables above, and deploy. Apply migrations from a trusted local/CI environment before first use; migrations intentionally do not run during `next build`. Vercel supplies HTTPS and the application uses secure cookies in production. Production requires database and login configuration. Missing settings disable sign-in.
 
-Before connecting real records or integrations, replace public login with individual authenticated accounts and restrict access to authorized staff.
+Gmail and Messenger authenticate separately from the workspace.
 
 ## Checks
 

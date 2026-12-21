@@ -7,7 +7,7 @@ import {
   messengerThreads,
   recruitInquiries as inquiries,
 } from "@/db/schema";
-import { authenticated } from "@/lib/auth";
+import { authenticated, sameOrigin } from "@/lib/auth";
 
 const pageSize = 25;
 const pageNumber = z.coerce.number().int().min(0).max(100000);
@@ -170,7 +170,7 @@ const change = z.object({
 export async function PATCH(req: Request) {
   if (!(await authenticated()))
     return Response.json({ error: "Sign in required." }, { status: 401 });
-  if (req.headers.get("origin") !== new URL(req.url).origin)
+  if (!sameOrigin(req))
     return Response.json({ error: "Invalid origin." }, { status: 403 });
 
   const input = change.safeParse(await req.json().catch(() => null));

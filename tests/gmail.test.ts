@@ -179,7 +179,14 @@ test("unrelated mail, quoted text, opt-out, human review, no early save", async 
 test("shared Facebook form saves partial fields and queues advisor questions", async () => {
   const submit = (state: Thread | undefined, text: string) =>
     handleIntake(state, { messenger: true, text, cvLimit: 5 });
-  const first = await submit(undefined, "Hi");
+  const greeting = await submit(undefined, "Hi");
+  assert.deepEqual(greeting.reply?.options, [
+    "Become an FA",
+    "I want to get a quote",
+    "General inquiry",
+  ]);
+  assert.doesNotMatch(greeting.reply!.text, /Full name/);
+  const first = await submit(greeting.state, "Become an FA");
   assert.match(first.reply!.text, /Full name[\s\S]*Email/);
   assert.match(first.reply!.text, /advisor can review your application/);
   const partial = await submit(first.state, "Full name: Ana Cruz");

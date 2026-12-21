@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   Alert,
+  Avatar,
   Box,
   Button,
   Chip,
@@ -27,6 +28,7 @@ type Inquiry = {
   id: string;
   channel: Channel;
   sender: string;
+  profile?: { name?: string; photo?: string };
   subject: string;
   message: string;
   receivedAt: string;
@@ -106,6 +108,14 @@ export default function RecruitsPage({ live }: { live: boolean }) {
     };
   }, [live, draftPage, inquiryPage, revision]);
 
+  useEffect(() => {
+    if (!live || inquiryPage !== 0) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh((n) => n + 1);
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [live, inquiryPage]);
+
   async function update(id: string, action: "seen" | "reviewed") {
     setPending(id);
     setError("");
@@ -172,6 +182,27 @@ export default function RecruitsPage({ live }: { live: boolean }) {
               {records.inquiries.map((inquiry) => (
                 <Paper key={inquiry.id} variant="outlined" sx={{ p: 2 }}>
                   <Stack spacing={1.5}>
+                    {inquiry.channel === "facebook" && (
+                      <Stack
+                        direction="row"
+                        spacing={1.5}
+                        sx={{ alignItems: "center" }}
+                      >
+                        <Avatar
+                          src={inquiry.profile?.photo}
+                          alt={inquiry.profile?.name ?? "Facebook user"}
+                          slotProps={{ img: { referrerPolicy: "no-referrer" } }}
+                        >
+                          {inquiry.profile?.name?.[0]?.toUpperCase()}
+                        </Avatar>
+                        <Typography
+                          sx={{ fontWeight: 600, overflowWrap: "anywhere" }}
+                        >
+                          {inquiry.profile?.name ||
+                            "Facebook user " + inquiry.sender}
+                        </Typography>
+                      </Stack>
+                    )}
                     <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>
                       <Chip
                         size="small"
@@ -197,7 +228,9 @@ export default function RecruitsPage({ live }: { live: boolean }) {
                       color="text.secondary"
                       sx={{ overflowWrap: "anywhere" }}
                     >
-                      {channelNames[inquiry.channel]} · {inquiry.sender} ·{" "}
+                      {channelNames[inquiry.channel]} ·{" "}
+                      {inquiry.channel === "gmail" &&
+                        inquiry.sender + " \u00b7 "}
                       {dateFormat.format(new Date(inquiry.receivedAt))}
                     </Typography>
                     <Typography

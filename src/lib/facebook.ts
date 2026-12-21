@@ -331,7 +331,11 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
           channel: "facebook",
           sender: event.sender,
           receivedAt: event.receivedAt,
-          message: event.text.slice(0, 12000),
+          subject:
+            result.inquiryMessage && state.inquiryKind !== "general"
+              ? "Quote inquiry"
+              : "",
+          message: result.inquiryMessage ?? event.text.slice(0, 12000),
         })
         .onConflictDoNothing();
     }
@@ -397,7 +401,8 @@ export async function send(sender: string, reply: Reply) {
           text: reply.text,
           quick_replies: reply.options?.map((title) => ({
             content_type: "text",
-            title,
+            // Messenger truncates quick reply titles after 20 characters.
+            title: title === "I want to get a quote" ? "I want a quote" : title,
             payload: title,
           })),
         },

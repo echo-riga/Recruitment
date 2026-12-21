@@ -1,3 +1,4 @@
+import { browse, planInfo } from "./insurance-plans";
 import { candidateSchema, getAge, type Candidate } from "./model";
 import {
   extract,
@@ -10,7 +11,18 @@ import {
 export { extract };
 export type Thread = {
   stage:
-    "menu" | "consent" | "intake" | "review" | "edit" | "paused" | "complete";
+    | "menu"
+    | "client"
+    | "consent"
+    | "intake"
+    | "review"
+    | "edit"
+    | "paused"
+    | "complete";
+  clientPlan?: string;
+  inquiryKind?: "general";
+  routingHistory?: { user: string; assistant: string }[];
+  selectedPlan?: string;
   draft?: Details;
   cvPath?: string;
   consentAt?: string;
@@ -25,11 +37,109 @@ export type Thread = {
 };
 export type Reply = { text: string; options?: string[] };
 export type Result = { state: Thread; candidate?: Candidate; reply?: Reply };
-const options = ["Become an FA", "General inquiry", "Talk to an advisor"];
-const menu: Reply = {
-  text: "Hi! 👋 I'm the team's chatbot. How can we help you today?",
+const options = ["Become an FA", "I want to get a quote", "General inquiry"];
+export const menu: Reply = {
+  text:
+    "Hi! 👋 I'm the team's chatbot. How can we help you today?\n\n" +
+    options.map((label, i) => i + 1 + ". " + label).join("\n"),
   options,
 };
+export const advisorReply = {
+  text: "Got it! Please wait here while we contact an advisor for you. An advisor will review your message and reply in this chat. You can add more details here while you wait.",
+};
+function planPrompt(): Result {
+  return {
+    state: { stage: "client" },
+    reply: {
+      text: "Which plan would you like a quote for? I can also explain the available Pru Life UK plans.",
+      options: [browse, "Talk to an advisor", "Menu"],
+    },
+  };
+}
+export function clientStep(
+  thread: Thread,
+  text: string,
+): (Result & { inquiry?: boolean; inquiryMessage?: string }) | undefined {
+  const cmd = text
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?]+$/, "")
+    .replace(/ po$/, "");
+  if (
+    /^(?:(?:i want (?:to )?)?(?:get )?a quote|quote|pa quote|pa-quote|become a client|client|change plan)$/.test(
+      cmd,
+    ) ||
+    (thread.stage === "menu" && cmd === "2")
+  ) {
+    return planPrompt();
+  }
+  const direct = thread.stage === "menu";
+  if (!direct && thread.stage !== "client") return;
+  if (
+    /\b(?:general inquiry|human|claims?|talk to|speak (?:to|with)|chat with|hiring|apply|application|recruitment|job|career)\b/.test(
+      cmd,
+    )
+  )
+    return;
+  if (!direct && /^(thanks|thank you|salamat|maraming salamat)$/.test(cmd))
+    return {
+      state: thread,
+      reply: {
+        text: "You are welcome! Let me know if you have any other questions.",
+      },
+    };
+  const info = planInfo(text.trim(), thread.selectedPlan, direct);
+  if (direct && !info) return;
+  if (/^(?:no|no thanks|not now|hindi|menu)$/.test(cmd))
+    return { state: { stage: "menu" }, reply: menu };
+  const yes =
+    /^(?:yes|yes please|yes, please|yes, send it|oo|opo|sige|sure|confirm|send it)$/.test(
+      cmd,
+    );
+  if (thread.clientPlan && yes)
+    return {
+      state: { stage: "paused", handoff: true },
+      inquiry: true,
+      inquiryMessage: thread.clientPlan,
+      reply: advisorReply,
+    };
+  if (!cmd || yes) return planPrompt();
+
+  if (info?.options)
+    return {
+      state: { stage: "client" },
+      reply: {
+        text: info.text,
+        options: [...info.options, "Talk to an advisor", "Menu"],
+      },
+    };
+  if (info?.inquiry)
+    return {
+      state: {
+        stage: "client",
+        selectedPlan: info.selected,
+        clientPlan: info.inquiry,
+      },
+      reply: {
+        text: info.unlisted
+          ? info.text
+          : info.text + "\n\nWould you like me to ask an advisor for a quote?",
+        options: ["Yes, send it", browse, "No thanks"],
+      },
+    };
+  const plan = text.trim();
+
+  return {
+    state: { stage: "client", clientPlan: plan },
+    reply: {
+      text:
+        "I can ask an advisor about that. Would you like me to send your question?\n\n" +
+        plan.slice(0, 1800) +
+        (plan.length > 1800 ? "..." : ""),
+      options: ["Yes, send it", "Change plan", "No thanks"],
+    },
+  };
+}
 const names: Record<Field, string> = {
   firstName: "Name",
   birthDate: "Birth date",
@@ -205,11 +315,8 @@ export function respond(
     )
   ) {
     return {
-      state: { stage: "paused" },
-      reply: {
-        text: "What would you like to ask? Leave your question here for our team.",
-        options: ["Menu"],
-      },
+      state: { stage: "paused", handoff: true },
+      reply: advisorReply,
     };
   }
   const greeting =
@@ -223,6 +330,8 @@ export function respond(
   ) {
     return { state: { stage: "consent" }, reply: consent };
   }
+  const client = clientStep(thread, text);
+  if (client) return client;
   if (thread.stage === "menu") {
     if (greeting && thread.greetedAt && Date.now() - thread.greetedAt < 15000)
       return { state: thread };

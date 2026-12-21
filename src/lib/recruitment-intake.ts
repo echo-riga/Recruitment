@@ -1,5 +1,9 @@
+import { routeMessenger } from "./messenger-routing";
 import { z } from "zod";
 import {
+  advisorReply,
+  clientStep,
+  menu,
   applicationDetails,
   candidateDetails,
   saveApplication,
@@ -134,6 +138,7 @@ export type IntakeResult = Result & {
   manual?: boolean;
   upload?: boolean;
   inquiry?: boolean;
+  inquiryMessage?: string;
   cvPath?: string;
 };
 export function applicationReceipt(candidate: Candidate, hasCv: boolean) {
@@ -164,15 +169,41 @@ export async function handleIntake(
 ): Promise<IntakeResult> {
   const text = message.text.trim();
   const command = text.toLowerCase().replace(/[.!]+$/, "");
+  const choosing = !state || state.stage === "menu";
   const start =
-    /^(?:become an? (?:fa|financial advisor)|apply|start over|restart|menu|i want to apply)$/i.test(
+    (choosing && command === "1") ||
+    /^(?:become an? (?:fa|financial advisor)|apply|fa|i want to apply)$/i.test(
       command,
     );
   const handoff = (): IntakeResult => ({
     state: { ...state, stage: "paused", handoff: true },
-    reply: state?.handoff ? undefined : inquiryReply,
+    reply: state?.handoff
+      ? undefined
+      : message.messenger
+        ? advisorReply
+        : inquiryReply,
     inquiry: true,
   });
+  if (message.messenger) {
+    const greeting =
+      /^(?:hi|hello|hey|good (?:morning|afternoon|evening)|kumusta|kamusta)(?: po)?$/i.test(
+        command,
+      );
+    if (
+      /^(?:menu|start over|restart|get_started)$/.test(command) ||
+      (greeting &&
+        (choosing ||
+          state?.stage === "consent" ||
+          state?.stage === "client" ||
+          state?.stage === "complete"))
+    )
+      return { state: { stage: "menu" }, reply: menu };
+    if (
+      state?.stage === "client" &&
+      /^(?:no|no thanks|hindi)(?: po)?$/.test(command)
+    )
+      return { state: { stage: "menu" }, reply: menu };
+  }
   if (
     /^(?:stop|cancel|no thanks|unsubscribe|no|decline|ayoko|please stop)\b[.! ]*$/i.test(
       text,
@@ -189,15 +220,28 @@ export async function handleIntake(
   const prefilled: Details = message.email ? { email: message.email } : {};
   const initialForm = {
     text: form(prefilled, true, message.cvLimit),
-    options: message.messenger
-      ? ["General inquiry", "Talk to an advisor"]
-      : undefined,
+    options: message.messenger ? ["Menu", "General inquiry"] : undefined,
   };
   if (start && message.messenger)
     return { state: { stage: "consent" }, reply: initialForm };
+  if (
+    message.messenger &&
+    state?.stage !== "paused" &&
+    command !== "general inquiry" &&
+    command !== "talk to an advisor"
+  ) {
+    const thread: Thread = state ?? { stage: "menu" };
+    if (!message.uploadCv && !message.rejected) {
+      const routed = await routeMessenger(thread, text, initialForm, handoff);
+      if (routed) return routed;
+    }
+    const client = clientStep(thread, text);
+    if (client) return client;
+  }
   const general =
     /^(?:human|agent|advisor|general inquir(?:y|ies)|general questions?|talk to an advisor|i have a question)\b/i;
   if (
+    (message.messenger && choosing && command === "3") ||
     general.test(text) ||
     general.test(message.subject?.trim() ?? "") ||
     /\b(?:talk|speak|chat) (?:to|with) (?:an? |your )?(?:human|advisor|person)\b/i.test(
@@ -210,14 +254,11 @@ export async function handleIntake(
   if (state?.stage === "complete")
     return text.includes("?") ? handoff() : { state };
   if (!state || state.stage === "menu") {
-    const greeting =
-      /^(?:hi|hello|hey|good (?:morning|afternoon|evening)|kumusta|kamusta)(?: po)?$/i.test(
-        command,
-      );
+    if (message.messenger) return { state: { stage: "menu" }, reply: menu };
     const intent = await classify((message.subject ?? "") + "\n" + text);
-    if (intent === "apply" || (message.messenger && (greeting || !text)))
+    if (intent === "apply")
       return { state: { stage: "consent" }, reply: initialForm };
-    if (intent === "review" || (message.messenger && text)) return handoff();
+    if (intent === "review") return handoff();
     return { state: { stage: "paused" } };
   }
   if (text.includes("?") && !text.includes(":")) return handoff();

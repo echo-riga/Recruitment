@@ -1,3 +1,4 @@
+import { facebookProfile } from "@/lib/facebook-profile";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
@@ -57,29 +58,35 @@ export async function GET(req: Request) {
           hasCv: !!state.cvPath,
           updatedAt,
         })),
-        inquiries: inquiries
-          .slice(0, pageSize)
-          .map(
-            ({
-              id,
-              channel,
-              sender,
-              subject,
-              message,
-              receivedAt,
-              seenAt,
-              reviewedAt,
-            }) => ({
-              id,
-              channel,
-              sender,
-              subject,
-              message,
-              receivedAt,
-              seenAt,
-              reviewedAt,
-            }),
-          ),
+        inquiries: await Promise.all(
+          inquiries
+            .slice(0, pageSize)
+            .map(
+              async ({
+                id,
+                channel,
+                sender,
+                subject,
+                message,
+                receivedAt,
+                seenAt,
+                reviewedAt,
+              }) => ({
+                profile:
+                  channel === "facebook"
+                    ? await facebookProfile(sender)
+                    : undefined,
+                id,
+                channel,
+                sender,
+                subject,
+                message,
+                receivedAt,
+                seenAt,
+                reviewedAt,
+              }),
+            ),
+        ),
         moreDrafts: drafts.length > pageSize,
         moreInquiries: inquiries.length > pageSize,
       },

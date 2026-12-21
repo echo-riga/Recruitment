@@ -96,6 +96,14 @@ export function clientStep(
     /^(?:yes|yes please|yes, please|yes, send it|oo|opo|sige|sure|confirm|send it)$/.test(
       cmd,
     );
+  if (thread.clientPlan && yes && /[?\uFF1F]/.test(text))
+    return {
+      state: thread,
+      reply: {
+        text: "Would you like me to send your inquiry to the advisor?",
+        options: ["Yes, send it", "No thanks"],
+      },
+    };
   if (thread.clientPlan && yes)
     return {
       state: { stage: "paused", handoff: true },

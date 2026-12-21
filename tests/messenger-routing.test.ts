@@ -15,7 +15,11 @@ function mockRouting(t: TestContext, answers: unknown[]) {
   });
   const requests: string[] = [];
   t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
-    requests.push(JSON.parse(String(init.body)).messages[1].content);
+    const input = JSON.parse(String(init.body)).messages[1].content;
+    // Extraction runs separately after consent. Record only routing requests.
+    if ("asked" in JSON.parse(input))
+      return Response.json({ choices: [{ message: { content: "{}" } }] });
+    requests.push(input);
     const answer = answers.shift();
     if (answer === undefined) throw Error("offline");
     return Response.json({
@@ -111,5 +115,192 @@ test("manual pauses, opt outs, FA forms and handoffs bypass routing", async (t) 
     stage: "intake",
     draft: { firstName: "Ana" },
   });
+  assert.equal(calls.length, 0);
+});
+
+test("advisor questions interrupt the FA form without needing punctuation or Groq", async (t) => {
+  const calls = mockRouting(t, []);
+  const form = await chat("Become an FA");
+  const draft: Thread = {
+    stage: "intake",
+    draft: { firstName: "Ana", lastName: "Cruz" },
+    consentAt: "now",
+  };
+  for (const state of [
+    undefined,
+    form.state,
+    draft,
+    { stage: "client", clientPlan: "PRUShield" } as Thread,
+  ]) {
+    for (const text of [
+      "how old is the advisor",
+      "How old is the advisor?",
+      "Ilang taon na po ang advisor",
+      "Hello po, saan ang financial advisor",
+    ]) {
+      const result = await chat(text, state);
+      assert.ok(result.inquiry, text);
+      assert.equal(result.inquiryMessage, undefined);
+      assert.equal(result.state.handoff, true);
+      assert.deepEqual(result.state.draft, state?.draft);
+      assert.match(result.reply!.text, /please wait/i);
+      const next = await chat("Thanks", result.state);
+      assert.equal(next.reply, undefined);
+    }
+  }
+  assert.ok((await chat("when is the interview", form.state)).inquiry);
+  assert.equal(
+    (await chat("how old is the advisor", { stage: "paused" })).inquiry,
+    undefined,
+  );
+  assert.equal(calls.length, 0);
+});
+test("ordinary application answers and FA interest stay on the recruitment path", async () => {
+  const form = await chat("Become an FA");
+  const next = await chat("Full name: Ana Cruz", form.state);
+  assert.equal(next.state.draft?.lastName, "Cruz");
+  assert.equal(next.inquiry, undefined);
+  assert.equal(
+    (await chat("How do I become a financial advisor")).state.stage,
+    "consent",
+  );
+});
+
+test("questions interrupt every FA stage and preserve the CV and draft", async (t) => {
+  const requests = mockRouting(t, []);
+  for (const stage of [
+    "consent",
+    "intake",
+    "edit",
+    "review",
+    "complete",
+  ] as const) {
+    const state: Thread = {
+      stage,
+      ...(stage === "intake"
+        ? {
+            draft: { firstName: "Ana", lastName: "Cruz" },
+            cvPath: "private.pdf",
+            consentAt: "now",
+          }
+        : {}),
+    };
+    for (const text of [
+      "HOW OLD IS THE ADVISER",
+      "Hello po, ilang taon na yung agent",
+      "advisor age",
+      "tell me about your advisor",
+      "office address",
+      "application status",
+      "exam schedule",
+      "What's the interview schedule",
+      "kailan po ang exam",
+      "san office nyo",
+      "may bayad ba",
+      "can u help me",
+      "pakausap ng tao",
+      "I need to file a claim",
+      "where is the interview for my application",
+      "what time is it?",
+      "question: how old is the advisor",
+    ]) {
+      const out = await chat(text, state);
+      assert.ok(out.inquiry, stage + " / " + text);
+      assert.equal(out.inquiryMessage, undefined);
+      assert.deepEqual(out.state.draft, state.draft);
+      assert.equal(out.state.cvPath, state.cvPath);
+      assert.ok(!out.candidate);
+    }
+  }
+  assert.equal(requests.length, 0);
+});
+test("free text during intake can change topic without exposing a saved draft", async (t) => {
+  const calls = mockRouting(t, [
+    { intent: "advisor" },
+    { intent: "plans", products: ["PRUShield"] },
+    { intent: "service" },
+  ]);
+  const state: Thread = {
+    stage: "intake",
+    draft: { firstName: "Ana", lastName: "Cruz" },
+    cvPath: "private.pdf",
+    consentAt: "now",
+  };
+  const out = await chat("curious lang ako sa humahawak ng team", state);
+  assert.ok(out.inquiry);
+  const plan = await chat("gusto ko rin ng pang hospital", state);
+  assert.equal(plan.state.selectedPlan, "PRUShield");
+  assert.ok(!plan.inquiry);
+  const service = await chat("need more info on what the role pays", state);
+  assert.ok(service.inquiry);
+  assert.equal(calls.length, 3);
+  assert.doesNotMatch(calls.join(""), /Ana|Cruz|private.pdf/);
+});
+test("menu and plan detours retain progress and apply resumes missing fields", async (t) => {
+  mockRouting(t, []);
+  const draft: Thread = {
+    stage: "intake",
+    draft: { firstName: "Ana", lastName: "Cruz" },
+    cvPath: "private.pdf",
+    consentAt: "now",
+  };
+  for (const text of [
+    "Menu",
+    "Do you have PRUShield?",
+    "I want to get a quote",
+    "What plans are available",
+    "Get a quote",
+  ]) {
+    const detour = await chat(text, draft);
+    assert.ok(!detour.inquiry, text);
+    assert.deepEqual(detour.state.draft, draft.draft);
+    assert.ok(["menu", "client"].includes(detour.state.stage), text);
+    const back = await chat("Become an FA", detour.state);
+    assert.equal(back.state.stage, "intake");
+    assert.equal(back.state.cvPath, draft.cvPath);
+    assert.doesNotMatch(back.reply!.text, /Full name/);
+    assert.match(back.reply!.text, /Birth date/);
+  }
+});
+test("pending quote cannot consume questions or explicit handoffs as confirmation", async (t) => {
+  const calls = mockRouting(t, []);
+  const state: Thread = { stage: "client", clientPlan: "PRUShield" };
+  for (const text of ["yes?", "Opo?", "confirm?"]) {
+    const out = await chat(text, state);
+    assert.equal(out.inquiry, undefined);
+    assert.equal(out.state.clientPlan, "PRUShield");
+  }
+  const result = await chat("Please connect me with a human", state);
+  assert.ok(result.inquiry);
+  assert.equal(result.inquiryMessage, undefined);
+  assert.equal(calls.length, 0);
+});
+test("control messages, real answers and staff pauses never get sent to the classifier", async (t) => {
+  const calls = mockRouting(t, []);
+  for (const msg of [
+    "General inquiry",
+    "Talk to an advisor",
+    "Apply",
+    "Hi",
+    "I need help with a claim",
+  ]) {
+    const out = await chat(msg, { stage: "paused", handoff: false });
+    assert.ok(!out.reply && !out.inquiry, msg);
+  }
+  for (const text of [
+    "Full name: Ana Cruz",
+    "Birth date: 12 Jan 1995",
+    "BA Communication",
+    "Work location: Claims Department",
+    "Mobile number: 09171234567",
+    "Ana Cruz",
+    "ana@example.org",
+    "Remove CV",
+    "Thank you",
+  ]) {
+    const out = await chat(text, { stage: "consent" });
+    assert.equal(out.inquiry, undefined, text);
+    if (text === "Remove CV") assert.equal(out.state.stage, "consent");
+  }
   assert.equal(calls.length, 0);
 });

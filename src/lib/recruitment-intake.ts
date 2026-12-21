@@ -167,6 +167,45 @@ export async function handleIntake(
   state: Thread | undefined,
   message: IntakeMessage,
 ): Promise<IntakeResult> {
+  const result = await processIntake(state, message);
+  // The same Messenger thread can browse plans while an application is incomplete.
+  if (
+    message.messenger &&
+    state?.draft &&
+    state.consentAt &&
+    !result.candidate &&
+    state.stage !== "complete" &&
+    !result.state.draft &&
+    (result.state.stage !== "paused" || result.state.handoff) &&
+    ["menu", "client", "paused", "consent"].includes(result.state.stage)
+  ) {
+    if (result.state.stage === "consent") {
+      return {
+        state: {
+          stage: "intake",
+          draft: state.draft,
+          consentAt: state.consentAt,
+          cvPath: state.cvPath,
+          aiConsent: state.aiConsent,
+        },
+        reply: { text: form(state.draft) },
+      };
+    }
+    result.state = {
+      ...result.state,
+      draft: state.draft,
+      consentAt: state.consentAt,
+      cvPath: state.cvPath,
+      aiConsent: state.aiConsent,
+    };
+  }
+  return result;
+}
+
+async function processIntake(
+  state: Thread | undefined,
+  message: IntakeMessage,
+): Promise<IntakeResult> {
   const text = message.text.trim();
   const command = text.toLowerCase().replace(/[.!]+$/, "");
   const choosing = !state || state.stage === "menu";
@@ -216,6 +255,8 @@ export async function handleIntake(
     )
   )
     return { state: { stage: "paused" } };
+  if (message.messenger && state?.stage === "paused")
+    return state.handoff && text ? handoff() : { state };
   const useGroq = !!process.env.GROQ_API_KEY?.trim();
   const prefilled: Details = message.email ? { email: message.email } : {};
   const initialForm = {
@@ -231,9 +272,36 @@ export async function handleIntake(
     command !== "talk to an advisor"
   ) {
     const thread: Thread = state ?? { stage: "menu" };
+    if (
+      command === "remove cv" &&
+      ["consent", "intake", "review", "edit"].includes(thread.stage)
+    ) {
+      return {
+        state: { ...thread, cvPath: undefined },
+        reply: {
+          text: thread.cvPath
+            ? "I removed the CV from your application."
+            : "There is no CV attached to your application.",
+        },
+      };
+    }
     if (!message.uploadCv && !message.rejected) {
       const routed = await routeMessenger(thread, text, initialForm, handoff);
       if (routed) return routed;
+    }
+    if (
+      ["consent", "intake", "edit", "review"].includes(thread.stage) &&
+      /^(?:thank you|thanks|salamat|ok|okay|yes|opo|sige|hi|hello)(?: po)?$/i.test(
+        command,
+      )
+    ) {
+      return {
+        state: thread,
+        reply: {
+          text: "Take your time. You can send your application details here whenever you're ready.",
+          options: ["Menu", "General inquiry"],
+        },
+      };
     }
     const client = clientStep(thread, text);
     if (client) return client;

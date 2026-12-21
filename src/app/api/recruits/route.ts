@@ -31,7 +31,7 @@ export async function GET(req: Request) {
         .where(
           and(
             isNull(messengerThreads.candidateId),
-            sql`jsonb_typeof(${messengerThreads.state}->'draft') = 'object' and ${messengerThreads.state} ? 'consentAt' and ${messengerThreads.state}->>'stage' in ('intake', 'review', 'edit', 'paused')`,
+            sql`jsonb_typeof(${messengerThreads.state}->'draft') = 'object' and ${messengerThreads.state} ? 'consentAt' and ${messengerThreads.state}->>'stage' in ('intake', 'review', 'edit', 'paused', 'menu', 'client')`,
           ),
         )
         .orderBy(desc(messengerThreads.updatedAt), asc(messengerThreads.id))

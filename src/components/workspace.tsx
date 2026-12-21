@@ -57,7 +57,7 @@ import FilterDialog from "./filter-dialog";
 import ImportDialog from "./import-dialog";
 import ClientsPage from "./clients-page";
 import SettingsPage from "./settings-page";
-import RecruitsPage from "./recruits-page";
+import CandidateReviews from "./candidate-reviews";
 import { useAgency } from "./use-agency";
 import { paintLoadingState } from "@/lib/request";
 
@@ -66,9 +66,10 @@ export default function Workspace() {
   const data = useRecruitment();
   const agency = useAgency(data.mode, data.signedIn);
   const [page, setPage] = useState<
-      "Dashboard" | "Candidates" | "Recruits" | "Clients" | "Settings"
+      "Dashboard" | "Candidates" | "Clients" | "Settings"
     >("Dashboard"),
     [navAnchor, setNavAnchor] = useState<HTMLElement | null>(null),
+    [reviewView, setReviewView] = useState<"waiting" | "drafts" | null>(null),
     [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null),
     [search, setSearch] = useState(""),
     [filters, setFilters] = useState<Filters>({ ...emptyFilters }),
@@ -132,7 +133,8 @@ export default function Workspace() {
       format === "xlsx" ? "Preparing Excel export…" : "Preparing CSV export…",
     );
   };
-  const modalOpen = filterOpen || importOpen || !!selected || !!resume;
+  const modalOpen =
+    !!reviewView || filterOpen || importOpen || !!selected || !!resume;
   const openResume = (c: Candidate) => {
     data.setError("");
     setResume(c);
@@ -335,15 +337,6 @@ export default function Workspace() {
           Candidates
         </MenuItem>
         <MenuItem
-          selected={page === "Recruits"}
-          onClick={() => changePage("Recruits")}
-        >
-          <ListItemIcon>
-            <ContactRound size={22} />
-          </ListItemIcon>
-          Recruits
-        </MenuItem>
-        <MenuItem
           selected={page === "Clients"}
           onClick={() => changePage("Clients")}
         >
@@ -403,27 +396,29 @@ export default function Workspace() {
             flexShrink: 0,
             display: "flex",
             alignItems: "center",
-            justifyContent: "space-between",
-            gap: 2,
+            justifyContent: "flex-start",
+            gap: 1.5,
             ml: { xs: 9, sm: 10 },
             mb: 4,
           }}
         >
-          <Typography component="h1" variant="h1">
+          <Typography
+            component="h1"
+            variant="h1"
+            sx={{
+              fontSize: { xs: "clamp(1.35rem,7vw,2.25rem)", sm: "2.25rem" },
+            }}
+          >
             {page}
           </Typography>
+          {page === "Candidates" && (
+            <CandidateReviews
+              live={data.mode === "live"}
+              view={reviewView}
+              onChange={setReviewView}
+            />
+          )}
         </Box>
-        {data.publicUntil && (
-          <Alert severity="warning" sx={{ mb: 2 }}>
-            Public demo until{" "}
-            {new Date(data.publicUntil).toLocaleString("en-PH", {
-              timeZone: "Asia/Manila",
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}{" "}
-            Manila time. Use sample data only.
-          </Alert>
-        )}
         {data.error && !modalOpen && (
           <Alert
             severity="error"
@@ -433,9 +428,7 @@ export default function Workspace() {
             {data.error}
           </Alert>
         )}
-        {page === "Recruits" ? (
-          <RecruitsPage live={data.mode === "live"} />
-        ) : page === "Clients" ? (
+        {page === "Clients" ? (
           <ClientsPage data={agency} />
         ) : page === "Settings" ? (
           <SettingsPage data={agency} />
@@ -740,6 +733,19 @@ export default function Workspace() {
         open={!!moreAnchor}
         onClose={() => setMoreAnchor(null)}
       >
+        {data.mode === "live" && (
+          <MenuItem
+            onClick={() => {
+              setMoreAnchor(null);
+              setReviewView("drafts");
+            }}
+          >
+            <ListItemIcon>
+              <Users size={21} />
+            </ListItemIcon>
+            Applications in progress
+          </MenuItem>
+        )}
         <MenuItem
           onClick={() => {
             setMoreAnchor(null);

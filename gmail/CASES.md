@@ -41,7 +41,9 @@ The form requests full name, birth date, city of residence, work location or sta
 | Magkano po? after selecting a plan | Keep the selected plan in context and offer an advisor quote. |
 | A plan outside the catalog | Offer to ask the advisor to check. |
 | Yes? or an AI prediction of confirmation | No submission. Ask for confirmation when a request is pending. |
-| Yes, send it or Opo with a pending quote | Queue the original question and plan for the advisor. Clear the pending request. |
+| Yes, send it or Opo with a pending quote | Queue the plan and question under Potential clients. Ask for full name, phone and address. Use the sender email unless corrected. |
+| Send only name and phone | Update the same request, show one missing field and ask for the address. |
+| Provide the remaining address | Mark the form complete and acknowledge advisor follow-up. Keep it waiting for review. |
 | No thanks during plan selection | Cancel the request without notifying staff. |
 
 ## Replies and records

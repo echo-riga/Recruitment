@@ -1,3 +1,4 @@
+import { saveReview } from "@/lib/review-queue";
 import { createHash } from "node:crypto";
 import { Client } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-serverless";
@@ -8,7 +9,6 @@ import {
   candidates,
   messengerThreads as threads,
   resumes,
-  recruitInquiries,
 } from "@/db/schema";
 import { handleMail, latestText, mailSchema } from "@/lib/gmail";
 import { candidateDetails } from "@/lib/messenger";
@@ -84,21 +84,6 @@ export async function POST(req: Request) {
       });
       if (out.upload) return { upload: true };
       if (!row && !out.reply && !out.manual && !out.inquiry) return {};
-      if (out.inquiry) {
-        await tx
-          .insert(recruitInquiries)
-          .values({
-            threadId: id,
-            messageId: mail.mid,
-            channel: "gmail",
-            sender: mail.sender,
-            receivedAt: mail.receivedAt ? new Date(mail.receivedAt) : undefined,
-            subject: mail.subject,
-            message:
-              out.inquiryMessage || latestText(mail.text) || mail.subject,
-          })
-          .onConflictDoNothing();
-      }
       if (out.candidate) {
         const email = out.candidate.email.toLowerCase();
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${email}))`);
@@ -139,6 +124,15 @@ export async function POST(req: Request) {
             });
         }
       }
+      await saveReview(tx, row?.state, out, {
+        threadId: id,
+        messageId: mail.mid,
+        channel: "gmail",
+        sender: mail.sender,
+        receivedAt: mail.receivedAt ? new Date(mail.receivedAt) : undefined,
+        subject: mail.subject,
+        message: latestText(mail.text) || mail.subject,
+      });
       const saved = {
         id,
         state: out.state,

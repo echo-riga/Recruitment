@@ -5,6 +5,7 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   let items = [
     {
       id: "one",
+      category: "general",
       channel: "facebook",
       name: "Ana Cruz",
       message: "Could I ask about the exam?",
@@ -12,10 +13,31 @@ test("Candidates shows the waiting list without a separate Recruits page", async
     },
     {
       id: "two",
+      category: "general",
       channel: "gmail",
       name: "Paolo Reyes",
       message: "How much is PRUShield?",
       seen: false,
+    },
+    {
+      id: "app",
+      category: "candidate",
+      channel: "gmail",
+      name: "Ana Cruz",
+      message: "Application in progress",
+      missing: ["Birth date", "Course"],
+      fields: [["Email", "ana@example.org"]],
+      seen: true,
+    },
+    {
+      id: "quote",
+      category: "client",
+      channel: "facebook",
+      name: "Ana Cruz",
+      message: "PRUShield",
+      missing: [],
+      fields: [["Address", "123 Main St, Pasig"]],
+      seen: true,
     },
   ];
   await page.route("**/api/session", (r) =>
@@ -40,7 +62,8 @@ test("Candidates shows the waiting list without a separate Recruits page", async
     }),
   );
   await page.route("**/api/recruits?*", (r) => {
-    const view = new URL(r.request().url()).searchParams.get("view");
+    const params = new URL(r.request().url()).searchParams;
+    const view = params.get("view");
     return r.fulfill({
       json:
         view === "drafts"
@@ -48,7 +71,18 @@ test("Candidates shows the waiting list without a separate Recruits page", async
           : {
               count: items.length,
               unseen: items.some((item) => !item.seen),
-              items: view === "waiting" ? items : undefined,
+              counts: Object.fromEntries(
+                ["candidate", "client", "general"].map((tab) => [
+                  tab,
+                  items.filter((x) => x.category === tab).length,
+                ]),
+              ),
+              items:
+                view === "waiting"
+                  ? items
+                      .filter((x) => x.category === params.get("tab"))
+                      .map((x) => ({ ...x, version: x.id }))
+                  : undefined,
             },
     });
   });
@@ -74,8 +108,24 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   await expect(page.getByRole("menuitem", { name: "Recruits" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Candidates", exact: true }).click();
   await expect(page.getByText(/Public demo until/)).toHaveCount(0);
-  await page.getByRole("button", { name: "2 waiting for review" }).click();
+  await page.getByRole("button", { name: "4 waiting for review" }).click();
   const dialog = page.getByRole("dialog", { name: "Waiting for review" });
+  await expect(dialog.getByRole("tab")).toHaveCount(3);
+  await expect(dialog.getByText("2 fields missing")).toBeVisible();
+  await dialog.getByText("Ana Cruz").click();
+  await expect(
+    dialog.getByText("Still needed: Birth date, Course"),
+  ).toBeVisible();
+  await expect(dialog.getByText("ana@example.org")).toBeVisible();
+  await dialog.getByText("Mark as reviewed").click();
+  await expect(dialog.getByText("Ana Cruz")).toHaveCount(0);
+  await dialog.getByRole("tab", { name: /potential clients/i }).click();
+  await expect(dialog.getByText("Complete")).toBeVisible();
+  await dialog.getByText("PRUShield", { exact: true }).click();
+  await expect(dialog.getByText("123 Main St, Pasig")).toBeVisible();
+  await dialog.getByText("Mark as reviewed").click();
+  await expect(dialog.getByText("Ana Cruz")).toHaveCount(0);
+  await dialog.getByRole("tab", { name: /general inquiries/i }).click();
   await expect(dialog.getByText("Could I ask about the exam?")).toBeVisible();
   await expect(dialog.getByText("How much is PRUShield?")).toBeVisible();
   await expect(dialog.getByText("Mark as reviewed")).toHaveCount(0);

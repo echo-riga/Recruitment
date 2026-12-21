@@ -11,6 +11,7 @@ import {
 import type { Activity } from "@/lib/model";
 import type { AutomationSettings } from "@/lib/agency";
 import type { Thread, Reply } from "@/lib/messenger";
+import type { Contact } from "@/lib/quote-contact";
 export const candidates = pgTable(
   "candidates",
   {
@@ -83,6 +84,13 @@ export const recruitInquiries = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     threadId: text("thread_id").notNull(),
     messageId: text("message_id").notNull(),
+    category: text("category", { enum: ["candidate", "client", "general"] })
+      .notNull()
+      .default("general"),
+    contact: jsonb("contact").$type<Contact>(),
+    candidateId: uuid("candidate_id").references(() => candidates.id, {
+      onDelete: "cascade",
+    }),
     channel: text("channel", { enum: ["gmail", "facebook"] }).notNull(),
     sender: text("sender").notNull(),
     subject: text("subject").notNull().default(""),
@@ -99,5 +107,6 @@ export const recruitInquiries = pgTable(
       t.threadId,
       t.messageId,
     ),
+    index("inquiry_review_idx").on(t.reviewedAt, t.category, t.receivedAt),
   ],
 );

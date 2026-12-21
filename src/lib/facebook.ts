@@ -1,3 +1,4 @@
+import { saveReview } from "@/lib/review-queue";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { setTtl } from "@vercel/blob";
@@ -8,7 +9,6 @@ import {
   appSettings,
   candidates,
   resumes,
-  recruitInquiries,
   messengerThreads as threads,
 } from "@/db/schema";
 import {
@@ -322,23 +322,6 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
           !!record.cv,
         );
     }
-    if (result.inquiry) {
-      await tx
-        .insert(recruitInquiries)
-        .values({
-          threadId: id,
-          messageId: mid,
-          channel: "facebook",
-          sender: event.sender,
-          receivedAt: event.receivedAt,
-          subject:
-            result.inquiryMessage && state.inquiryKind !== "general"
-              ? "Quote inquiry"
-              : "",
-          message: result.inquiryMessage ?? event.text.slice(0, 12000),
-        })
-        .onConflictDoNothing();
-    }
     // A repeated greeting must not displace the first greeting awaiting delivery.
     if (!result.reply && result.state === state && state.stage === "menu")
       return;
@@ -363,6 +346,14 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
           pathname: result.cvPath,
         });
     }
+    await saveReview(tx, state, result, {
+      threadId: id,
+      messageId: mid,
+      channel: "facebook",
+      sender: event.sender,
+      receivedAt: event.receivedAt,
+      message: event.text.slice(0, 12000),
+    });
     const saved = {
       id,
       candidateId:

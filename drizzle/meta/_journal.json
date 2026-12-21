@@ -36,6 +36,13 @@
       "when": 1797777349045,
       "tag": "0004_fantastic_inhumans",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797868637608,
+      "tag": "0005_review_categories",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { browse, planInfo } from "./insurance-plans";
+import type { QuoteContact } from "./quote-contact";
 import { candidateSchema, getAge, type Candidate } from "./model";
 import {
   extract,
@@ -20,6 +21,7 @@ export type Thread = {
     | "paused"
     | "complete";
   clientPlan?: string;
+  quoteContact?: QuoteContact;
   hasSubmission?: boolean;
   inquiryKind?: "general";
   routingHistory?: { user: string; assistant: string }[];
@@ -140,6 +142,7 @@ export function clientStep(
         stage: "client",
         selectedPlan: info.selected,
         clientPlan: info.inquiry,
+        inquiryKind: info.unlisted ? "general" : undefined,
       },
       reply: {
         text: info.unlisted
@@ -151,7 +154,7 @@ export function clientStep(
   const plan = text.trim();
 
   return {
-    state: { stage: "client", clientPlan: plan },
+    state: { stage: "client", clientPlan: plan, inquiryKind: "general" },
     reply: {
       text:
         "I can ask an advisor about that. Would you like me to send your question?\n\n" +

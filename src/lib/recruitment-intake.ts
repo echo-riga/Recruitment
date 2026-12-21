@@ -1,5 +1,11 @@
 import { aiConfigured } from "./cloudflare-ai";
 import { routeConversation } from "./messenger-routing";
+import {
+  contactPrompt,
+  missingContact,
+  readContact,
+  type QuoteContact,
+} from "./quote-contact";
 
 import {
   advisorReply,
@@ -133,6 +139,7 @@ export type IntakeResult = Result & {
   upload?: boolean;
   inquiry?: boolean;
   inquiryMessage?: string;
+  quoteUpdate?: QuoteContact;
   cvPath?: string;
 };
 export function applicationReceipt(candidate: Candidate, hasCv: boolean) {
@@ -167,6 +174,34 @@ export async function handleIntake(
     state?.stage === "paused" && state.handoff
       ? { stage: "menu", handoff: true, selectedPlan: state.selectedPlan }
       : state;
+  const pending = current?.quoteContact;
+  const input = message.text.trim();
+  if (
+    pending &&
+    current.stage !== "paused" &&
+    !/^(?:stop|cancel|no thanks|no|ayoko|decline|restart|start over|apply|menu|i want to apply)\b|(?:do not contact|unsubscribe|please stop|not interested)/i.test(
+      input,
+    ) &&
+    !automated.test(input) &&
+    !/^(?:birth date|work location|course|city of residence)\s*[:=]/im.test(
+      input,
+    )
+  ) {
+    const details = readContact(input, pending.details);
+    if (details) {
+      const update = { ...pending, details };
+      const changed =
+        JSON.stringify(details) !== JSON.stringify(pending.details);
+      return {
+        state: {
+          ...current,
+          quoteContact: missingContact(details).length ? update : undefined,
+        },
+        quoteUpdate: changed ? update : undefined,
+        reply: { text: contactPrompt(details) },
+      };
+    }
+  }
   const result = await processIntake(current, message);
   if (result.inquiry) {
     // The queue owns review status. Clear stale quote prompts before the next turn.
@@ -175,7 +210,28 @@ export async function handleIntake(
       handoff: true,
       selectedPlan: current?.selectedPlan,
     };
+    if (
+      result.inquiryMessage &&
+      current?.clientPlan &&
+      current.inquiryKind !== "general"
+    ) {
+      const details = message.email ? { email: message.email } : {};
+      result.quoteUpdate = {
+        id: crypto.randomUUID(),
+        question: result.inquiryMessage,
+        details,
+      };
+      result.state.quoteContact = result.quoteUpdate;
+      result.reply = { text: contactPrompt(details, true) };
+    }
   }
+  if (
+    pending &&
+    !result.quoteUpdate &&
+    ["menu", "client"].includes(result.state.stage) &&
+    !/^(?:menu|start over|restart)$/i.test(input)
+  )
+    result.state = { ...result.state, quoteContact: pending };
   if (
     message.email &&
     (state?.stage === "complete" || state?.hasSubmission) &&

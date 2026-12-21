@@ -1,3 +1,6 @@
+import { applicationFields, missingFields } from "@/lib/recruitment-intake";
+import { contactFields, missingContact } from "@/lib/quote-contact";
+import type { Details } from "@/lib/messenger-extract";
 import { facebookProfile, messengerDestination } from "@/lib/facebook-profile";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -84,75 +87,136 @@ export async function GET(req: Request) {
       });
     }
     const pending = isNull(inquiries.reviewedAt);
-    if (view === "count") {
-      const [row] = await db
-        .select({
-          unseen: sql<boolean>`coalesce(bool_or(${inquiries.seenAt} is null), false)`,
-          count: sql<number>`count(distinct (${inquiries.channel}, ${inquiries.sender}))::int`,
-        })
-        .from(inquiries)
-        .where(pending);
-      return json(row);
-    }
-
-    // Group before pagination. The same sender can have several email threads.
-    const latest = db
-      .selectDistinctOn([inquiries.channel, inquiries.sender])
+    const [totals] = await db
+      .select({
+        unseen: sql<boolean>`coalesce(bool_or(${inquiries.seenAt} is null), false)`,
+        candidate: sql<number>`count(*) filter (where ${inquiries.category}='candidate')::int`,
+        client: sql<number>`count(*) filter (where ${inquiries.category}='client')::int`,
+        general: sql<number>`count(distinct (${inquiries.channel}, ${inquiries.sender})) filter (where ${inquiries.category}='general')::int`,
+      })
       .from(inquiries)
-      .where(pending)
-      .orderBy(
-        inquiries.channel,
-        inquiries.sender,
-        desc(inquiries.receivedAt),
-        desc(inquiries.id),
-      )
+      .where(pending);
+    const { unseen, ...counts } = totals;
+    const summary = {
+      counts,
+      unseen,
+      count: counts.candidate + counts.client + counts.general,
+    };
+    if (view === "count") return json(summary);
+    const tab = z
+      .enum(["candidate", "client", "general"])
+      .safeParse(params.get("tab") ?? "candidate");
+    if (!tab.success)
+      return Response.json({ error: "Invalid category." }, { status: 400 });
+    const category = tab.data;
+    // Group general messages by sender only. Keep distinct applications and quote requests.
+    const group =
+      category === "general"
+        ? [inquiries.channel, inquiries.sender]
+        : [inquiries.id];
+    const latest = db
+      .selectDistinctOn(group)
+      .from(inquiries)
+      .where(and(pending, eq(inquiries.category, category)))
+      .orderBy(...group, desc(inquiries.receivedAt), desc(inquiries.id))
       .as("latest");
+    const candidateKey =
+      category === "candidate"
+        ? latest.candidateId
+        : messengerThreads.candidateId;
     const rows = await db
       .select({
         id: latest.id,
+        version: latest.messageId,
         channel: latest.channel,
         sender: latest.sender,
         message: latest.message,
         subject: latest.subject,
         seenAt: latest.seenAt,
-        name: sql<string>`concat_ws(' ', coalesce(${candidates.firstName},${messengerThreads.state}->'draft'->>'firstName'),coalesce(${candidates.lastName},${messengerThreads.state}->'draft'->>'lastName'))`,
-        unseen: sql<boolean>`bool_or(${latest.seenAt} is null) over()`,
-        count: sql<number>`count(*) over()::int`,
+        receivedAt: latest.receivedAt,
+        contact: latest.contact,
+        draft: sql<Details | null>`${messengerThreads.state}->'draft'`,
+        candidate: {
+          firstName: candidates.firstName,
+          lastName: candidates.lastName,
+          birthDate: candidates.birthDate,
+          email: candidates.email,
+          phone: candidates.phone,
+          residence: candidates.residence,
+          employment: candidates.employment,
+          degree: candidates.degree,
+        },
       })
       .from(latest)
       .leftJoin(messengerThreads, eq(latest.threadId, messengerThreads.id))
-      .leftJoin(candidates, eq(candidates.id, messengerThreads.candidateId))
+      .leftJoin(candidates, eq(candidates.id, candidateKey))
       .orderBy(desc(latest.receivedAt), desc(latest.id))
       .limit(pageSize)
       .offset(page.data * pageSize);
-
     const items = await Promise.all(
       rows.map(async (row) => {
         const profile =
           row.channel === "facebook"
             ? await facebookProfile(row.sender)
             : undefined;
+        const person: Details = row.candidate ?? row.draft ?? {};
+        const applicant = [person.firstName, person.lastName]
+          .filter(Boolean)
+          .join(" ");
+        const contact = row.contact ?? {};
+        const name =
+          (category === "client" ? contact.name : applicant) ||
+          profile?.name ||
+          row.sender ||
+          "Name pending";
+        const missing =
+          category === "candidate"
+            ? missingFields(person).map((key) => applicationFields[key])
+            : category === "client"
+              ? missingContact(contact).map((key) => contactFields[key])
+              : undefined;
+        const fields =
+          category === "candidate"
+            ? Object.entries(applicationFields).map(([key, label]) => [
+                label,
+                key === "firstName" ? applicant : person[key as keyof Details],
+              ])
+            : category === "client"
+              ? Object.entries(contactFields).map(([key, label]) => [
+                  label,
+                  contact[key as keyof typeof contact],
+                ])
+              : [];
         return {
           id: row.id,
+          version: row.version,
           channel: row.channel,
+          receivedAt: row.receivedAt,
           name:
-            profile?.name ||
-            row.name.trim() ||
-            (row.channel === "gmail"
-              ? row.sender
-              : "Facebook user " + row.sender),
+            row.channel === "facebook" && name === row.sender
+              ? "Facebook user " + row.sender
+              : name,
           photo: profile?.photo,
-          message:
-            row.message.trim() || row.subject.trim() || "General inquiry",
           seen: !!row.seenAt,
+          missing,
+          fields: fields.filter(([, value]) => !!value),
+          message:
+            category === "candidate"
+              ? row.candidate
+                ? "Application submitted"
+                : missing?.length
+                  ? "Application in progress"
+                  : "Application needs manual review"
+              : row.message.trim() ||
+                row.subject.trim() ||
+                (category === "client" ? "Quote request" : "General inquiry"),
         };
       }),
     );
     return json({
-      count: rows[0]?.count ?? 0,
-      unseen: rows[0]?.unseen ?? false,
+      ...summary,
       items,
-      more: (page.data + 1) * pageSize < (rows[0]?.count ?? 0),
+      more: (page.data + 1) * pageSize < counts[category],
     });
   } catch {
     return Response.json(
@@ -164,6 +228,7 @@ export async function GET(req: Request) {
 
 const change = z.object({
   id: z.string().uuid(),
+  version: z.string().min(1),
   action: z.enum(["seen", "reviewed"]),
 });
 
@@ -177,21 +242,23 @@ export async function PATCH(req: Request) {
   if (!input.success)
     return Response.json({ error: "Invalid review action." }, { status: 400 });
   try {
-    const { id, action } = input.data;
+    const { id, action, version } = input.data;
     // Clear only messages through the row the reviewer actually saw.
     const result = await getDb().execute(sql`
       update ${inquiries} as pending
       set seen_at=coalesce(pending.seen_at,now())
         ${action === "reviewed" ? sql`, reviewed_at=now()` : sql``}
       from ${inquiries} as shown
-      where shown.id=${id} and pending.reviewed_at is null
+      where shown.id=${id} and shown.message_id=${version} and pending.reviewed_at is null
+        and pending.category=shown.category
+        and (shown.category='general' or pending.id=shown.id)
         and pending.channel=shown.channel and pending.sender=shown.sender
         and (pending.received_at,pending.id) <= (shown.received_at,shown.id)
     `);
     return result.rowCount
       ? json({ ok: true })
       : Response.json(
-          { error: "This inquiry is no longer waiting." },
+          { error: "The review changed. Refresh to see the latest details." },
           { status: 404 },
         );
   } catch {

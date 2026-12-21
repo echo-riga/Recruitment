@@ -13,6 +13,8 @@ import {
   ListItemButton,
   Paper,
   Stack,
+  Tab,
+  Tabs,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -23,6 +25,10 @@ import { LoadingState } from "./loading-feedback";
 
 type Inquiry = {
   id: string;
+  version: string;
+  receivedAt: string;
+  missing?: string[];
+  fields?: [string, string][];
   channel: "facebook" | "gmail";
   name: string;
   message: string;
@@ -30,6 +36,7 @@ type Inquiry = {
   seen: boolean;
 };
 type Data = {
+  counts?: Record<Category, number>;
   count?: number;
   unseen?: boolean;
   items?: Inquiry[];
@@ -37,6 +44,12 @@ type Data = {
   more?: boolean;
 };
 type View = "waiting" | "drafts" | null;
+const tabs = {
+  candidate: "Candidates",
+  client: "Potential clients",
+  general: "General inquiries",
+} as const;
+type Category = keyof typeof tabs;
 
 export default function CandidateReviews({
   live,
@@ -53,6 +66,8 @@ export default function CandidateReviews({
 }) {
   const closeButton = useRef<HTMLButtonElement>(null);
   const [count, setCount] = useState<number>();
+  const [counts, setCounts] = useState<Data["counts"]>();
+  const [tab, setTab] = useState<Category>("candidate");
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Data>();
   const [selected, setSelected] = useState("");
@@ -69,7 +84,12 @@ export default function CandidateReviews({
   useEffect(() => {
     if (!live) return;
     let current = true;
-    const url = "/api/recruits?view=" + (view ?? "count") + "&page=" + page;
+    const url =
+      "/api/recruits?view=" +
+      (view ?? "count") +
+      "&page=" +
+      page +
+      (view === "waiting" ? "&tab=" + tab : "");
     void requestJson<Data>(url).then(
       (result) => {
         if (!current) return;
@@ -80,6 +100,7 @@ export default function CandidateReviews({
           return;
         }
         if (result.count !== undefined) setCount(result.count);
+        if (result.counts) setCounts(result.counts);
         if (result.unseen !== undefined) onUnseen(result.unseen);
         setData(result);
       },
@@ -90,7 +111,7 @@ export default function CandidateReviews({
     return () => {
       current = false;
     };
-  }, [live, page, view, refresh, onUnseen]);
+  }, [live, page, view, tab, refresh, onUnseen]);
 
   useEffect(() => {
     if (!live) return;
@@ -105,13 +126,13 @@ export default function CandidateReviews({
     };
   }, [live]);
 
-  async function update(id: string, action: "seen" | "reviewed") {
+  async function update({ id, version }: Inquiry, action: "seen" | "reviewed") {
     setPending(true);
     try {
       await requestJson("/api/recruits", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, action }),
+        body: JSON.stringify({ id, version, action }),
       });
       closeButton.current?.focus({ preventScroll: true });
       setSelected("");
@@ -133,7 +154,18 @@ export default function CandidateReviews({
         <Button
           aria-label={number + " waiting for review"}
           aria-haspopup="dialog"
-          onClick={() => reset("waiting")}
+          onClick={() => {
+            setTab(
+              counts?.candidate
+                ? "candidate"
+                : counts?.client
+                  ? "client"
+                  : counts?.general
+                    ? "general"
+                    : "candidate",
+            );
+            reset("waiting");
+          }}
           sx={{
             borderRadius: 10,
             minHeight: 36,
@@ -179,7 +211,81 @@ export default function CandidateReviews({
             <X size={22} />
           </IconButton>
         </DialogTitle>
-        <DialogContent dividers sx={{ p: 0 }}>
+        {view === "waiting" && (
+          <Tabs
+            value={tab}
+            aria-label="Review categories"
+            variant="fullWidth"
+            onChange={(_, next: Category) => {
+              setTab(next);
+              reset("waiting");
+            }}
+            sx={{
+              flexShrink: 0,
+              "& .MuiTab-root": {
+                minWidth: 0,
+                px: 0.5,
+                py: 1,
+                minHeight: 72,
+                textTransform: "none",
+                fontSize: { xs: 12, sm: 14 },
+                lineHeight: 1.25,
+              },
+            }}
+          >
+            {(Object.keys(tabs) as Category[]).map((key) => (
+              <Tab
+                key={key}
+                value={key}
+                disabled={pending}
+                id={"review-tab-" + key}
+                aria-controls="review-panel"
+                label={
+                  <Stack spacing={0.5} sx={{ alignItems: "center" }}>
+                    <Box
+                      sx={{
+                        fontWeight: 700,
+                        fontSize: 14,
+                        lineHeight: "22px",
+                        borderRadius: 4,
+                        minWidth: 28,
+                        px: 1,
+                        bgcolor: tab === key ? "primary.main" : "action.hover",
+                        color:
+                          tab === key
+                            ? "primary.contrastText"
+                            : "text.secondary",
+                      }}
+                    >
+                      {counts?.[key] ?? (live ? "…" : 0)}
+                    </Box>
+                    <Box
+                      sx={{
+                        minHeight: { xs: 30, sm: 18 },
+                        display: "grid",
+                        placeItems: "center",
+                      }}
+                    >
+                      {tabs[key]}
+                    </Box>
+                  </Stack>
+                }
+              />
+            ))}
+          </Tabs>
+        )}
+        <DialogContent
+          key={tab}
+          dividers
+          sx={{ p: 0 }}
+          {...(view === "waiting"
+            ? {
+                role: "tabpanel",
+                id: "review-panel",
+                "aria-labelledby": "review-tab-" + tab,
+              }
+            : {})}
+        >
           {error && (
             <Alert
               severity="error"
@@ -200,7 +306,9 @@ export default function CandidateReviews({
                   sx={{ p: 4, textAlign: "center" }}
                   color="text.secondary"
                 >
-                  No one is waiting for review.
+                  {count
+                    ? "No pending reviews in this category."
+                    : "No one is waiting for review."}
                 </Typography>
               )}
               {!!data?.items?.length && (
@@ -260,6 +368,43 @@ export default function CandidateReviews({
                               {item.name}
                             </Typography>
                             <Typography
+                              component="div"
+                              variant="caption"
+                              color="text.secondary"
+                            >
+                              {channelNames[item.channel]}
+                              {item.receivedAt &&
+                                " · " +
+                                  dateFormat.format(new Date(item.receivedAt))}
+                            </Typography>
+                            {item.missing && (
+                              <Box
+                                component="span"
+                                sx={{
+                                  display: "inline-block",
+                                  mt: 0.6,
+                                  px: 1,
+                                  py: 0.25,
+                                  fontWeight: 600,
+                                  fontSize: 13,
+                                  borderRadius: 1,
+                                  bgcolor: item.missing.length
+                                    ? "#fff0d8"
+                                    : "#e0f5ea",
+                                  color: item.missing.length
+                                    ? "#924700"
+                                    : "#125c39",
+                                }}
+                              >
+                                {item.missing.length
+                                  ? item.missing.length +
+                                    (item.missing.length === 1
+                                      ? " field missing"
+                                      : " fields missing")
+                                  : "Complete"}
+                              </Box>
+                            )}
+                            <Typography
                               sx={{
                                 mt: 0.3,
                                 fontSize: 15,
@@ -277,6 +422,50 @@ export default function CandidateReviews({
                             </Typography>
                           </Box>
                         </ListItemButton>
+                        {expanded && item.missing && (
+                          <Box
+                            sx={{
+                              px: { xs: 2, sm: 3 },
+                              pb: 2,
+                              overflowWrap: "anywhere",
+                            }}
+                          >
+                            <Box
+                              component="dl"
+                              sx={{
+                                m: 0,
+                                display: "grid",
+                                gridTemplateColumns:
+                                  "minmax(80px, 1fr) minmax(0,2fr)",
+                                gap: 1,
+                                "& dd": { m: 0 },
+                              }}
+                            >
+                              {item.fields?.map(([key, value]) => (
+                                <Box key={key} sx={{ display: "contents" }}>
+                                  <Typography
+                                    component="dt"
+                                    variant="body2"
+                                    color="text.secondary"
+                                  >
+                                    {key}
+                                  </Typography>
+                                  <Typography component="dd" variant="body2">
+                                    {value}
+                                  </Typography>
+                                </Box>
+                              ))}
+                            </Box>
+                            {!!item.missing.length && (
+                              <Typography
+                                variant="body2"
+                                sx={{ mt: 1, color: "#924700" }}
+                              >
+                                Still needed: {item.missing.join(", ")}
+                              </Typography>
+                            )}
+                          </Box>
+                        )}
                         {item.channel === "facebook" && (
                           <Button
                             component="a"
@@ -334,7 +523,7 @@ export default function CandidateReviews({
                             {!item.seen && (
                               <Button
                                 disabled={pending}
-                                onClick={() => void update(item.id, "seen")}
+                                onClick={() => void update(item, "seen")}
                               >
                                 Mark as seen
                               </Button>
@@ -342,7 +531,7 @@ export default function CandidateReviews({
                             <Button
                               disabled={pending}
                               variant="contained"
-                              onClick={() => void update(item.id, "reviewed")}
+                              onClick={() => void update(item, "reviewed")}
                             >
                               Mark as reviewed
                             </Button>

@@ -23,6 +23,7 @@ import { LoadingState } from "./loading-feedback";
 
 type Inquiry = {
   id: string;
+  channel: "facebook" | "gmail";
   name: string;
   message: string;
   photo?: string;
@@ -268,6 +269,44 @@ export default function CandidateReviews({
                             </Typography>
                           </Box>
                         </ListItemButton>
+                        {item.channel === "facebook" && (
+                          <Button
+                            component="a"
+                            href={
+                              "/api/recruits?view=messenger&id=" +
+                              encodeURIComponent(item.id)
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            sx={{
+                              ml: { xs: 8.25, sm: 9.25 },
+                              mt: -1.5,
+                              mb: 1,
+                              color: "#075ee4",
+                              fontSize: 14,
+                              minHeight: 36,
+                            }}
+                            startIcon={
+                              <svg
+                                width="20"
+                                height="20"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                              >
+                                <path
+                                  fill="#0866ff"
+                                  d="M12 1C5.8 1 1 5.5 1 11.5c0 3.3 1.4 6.2 4 8.1V23l3.6-2A12 12 0 0012 22c6.2 0 11-4.5 11-10.5S18.2 1 12 1Z"
+                                />
+                                <path
+                                  fill="white"
+                                  d="m4.7 15.3 6-6.5 3.2 2.5 5.4-3.1-6 6.5-3.2-2.5z"
+                                />
+                              </svg>
+                            }
+                          >
+                            Open in Messenger
+                          </Button>
+                        )}
                         {expanded && (
                           <Box
                             sx={{

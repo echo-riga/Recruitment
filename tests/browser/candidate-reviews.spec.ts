@@ -5,12 +5,14 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   let items = [
     {
       id: "one",
+      channel: "facebook",
       name: "Ana Cruz",
       message: "Could I ask about the exam?",
       seen: false,
     },
     {
       id: "two",
+      channel: "gmail",
       name: "Paolo Reyes",
       message: "How much is PRUShield?",
       seen: false,
@@ -68,6 +70,14 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   await expect(dialog.getByText("Could I ask about the exam?")).toBeVisible();
   await expect(dialog.getByText("How much is PRUShield?")).toBeVisible();
   await expect(dialog.getByText("Mark as reviewed")).toHaveCount(0);
+  const messenger = dialog.getByRole("link", { name: "Open in Messenger" });
+  await expect(messenger).toHaveCount(1);
+  await expect(messenger).toHaveAttribute(
+    "href",
+    "/api/recruits?view=messenger&id=one",
+  );
+  await expect(messenger).toHaveAttribute("target", "_blank");
+  await expect(messenger.locator("svg")).toBeVisible();
   await dialog.getByText("Ana Cruz").click();
   await dialog.getByText("Mark as seen").click();
   await expect(dialog.getByText("Mark as reviewed")).toHaveCount(0);

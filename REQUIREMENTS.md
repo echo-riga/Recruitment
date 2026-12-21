@@ -32,7 +32,7 @@ RDFS tracks financial advisor applicants and agency clients. Staff make hiring d
 - **Candidates** supports search, filters, editing, spreadsheet import and export, and private résumé management.
 - **Clients** maintains a separate contact directory with spreadsheet import and export.
 - **Settings** stores a master automation switch and separate Facebook and Gmail switches in Neon. All default to off. Both the master and relevant channel must be enabled.
-- **Candidates.** Select the number beside the title to open **Waiting for review**. Count each sender once per channel. Show only the profile icon, name and latest pending message, newest first. Open **More actions → Applications in progress** for drafts. Complete applications appear in **Candidates** as soon as the required details are received.
+- **Candidates.** Select the number beside the title to open **Waiting for review**. Count each sender once per channel. Show only the profile icon, name and latest pending message, newest first. Facebook entries include a Messenger icon and **Open in Messenger**. Open the conversation in a new tab or fall back to the Page inbox if Meta cannot return a link. Leave the review status unchanged. Open **More actions → Applications in progress** for drafts. Complete applications appear in **Candidates** as soon as the required details are received.
 
 ## Automated replies across every platform
 

@@ -1,4 +1,4 @@
-import { facebookProfile } from "@/lib/facebook-profile";
+import { facebookProfile, messengerDestination } from "@/lib/facebook-profile";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
@@ -14,6 +14,12 @@ const pageNumber = z.coerce.number().int().min(0).max(100000);
 const json = (body: unknown) =>
   Response.json(body, { headers: { "Cache-Control": "no-store" } });
 
+const jsonError = () =>
+  Response.json(
+    { error: "This Messenger inquiry is no longer waiting." },
+    { status: 404 },
+  );
+
 export async function GET(req: Request) {
   if (!(await authenticated()))
     return Response.json({ error: "Sign in required." }, { status: 401 });
@@ -25,6 +31,29 @@ export async function GET(req: Request) {
   const view = params.get("view");
   try {
     const db = getDb();
+    if (view === "messenger") {
+      const id = z.string().uuid().safeParse(params.get("id"));
+      if (!id.success) return jsonError();
+      const [item] = await db
+        .select({ sender: inquiries.sender })
+        .from(inquiries)
+        .where(
+          and(
+            eq(inquiries.id, id.data),
+            eq(inquiries.channel, "facebook"),
+            isNull(inquiries.reviewedAt),
+          ),
+        );
+      if (!item) return jsonError();
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: await messengerDestination(item.sender),
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+        },
+      });
+    }
     if (view === "drafts") {
       const drafts = await db
         .select({
@@ -103,6 +132,7 @@ export async function GET(req: Request) {
             : undefined;
         return {
           id: row.id,
+          channel: row.channel,
           name:
             profile?.name ||
             row.name.trim() ||

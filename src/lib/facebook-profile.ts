@@ -43,3 +43,46 @@ async function lookup(sender: string, token: string): Promise<Profile> {
       : undefined,
   };
 }
+
+// Resolve on click. A Page-scoped sender ID is not a Messenger thread ID.
+export async function messengerDestination(sender: string): Promise<string> {
+  const page = process.env.FACEBOOK_PAGE_ID?.trim();
+  const token = process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim();
+  const inbox = new URL("https://business.facebook.com/latest/inbox/messenger");
+  if (!page || !/^\d+$/.test(page)) return inbox.href;
+  inbox.searchParams.set("asset_id", page);
+  if (!token || !/^\d+$/.test(sender)) return inbox.href;
+  try {
+    const endpoint = new URL(
+      "https://graph.facebook.com/v25.0/" + page + "/conversations",
+    );
+    endpoint.search = new URLSearchParams({
+      platform: "messenger",
+      user_id: sender,
+      fields: "link",
+      limit: "1",
+    }).toString();
+    const response = await fetch(endpoint, {
+      headers: { Authorization: "Bearer " + token },
+      cache: "no-store",
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!response.ok) return inbox.href;
+    const link = (await response.json()).data?.[0]?.link;
+    if (typeof link === "string" && link) {
+      const url = new URL(link, "https://www.facebook.com");
+      if (
+        [
+          "https://www.facebook.com",
+          "https://facebook.com",
+          "https://business.facebook.com",
+        ].includes(url.origin) &&
+        url.pathname.includes("/inbox/")
+      )
+        return url.href;
+    }
+  } catch {
+    // Staff can still search the Page inbox if Meta cannot return a thread.
+  }
+  return inbox.href;
+}

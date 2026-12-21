@@ -176,16 +176,25 @@ test("Gmail uses model decisions over keywords and falls back on invalid output"
     globalThis.fetch = original;
   }
 });
-test("Gmail and Facebook route common recruitment messages alike", async () => {
+test("Gmail queues recruitment questions and waits for an advisor", async () => {
+  for (const text of [
+    "How much can I earn?",
+    "Magkano ang sahod?",
+    "What are the requirements?",
+    "Talk to an advisor",
+  ]) {
+    const result = await mail(undefined, text);
+    assert.equal(result.state.stage, "paused", text);
+    assert.equal(result.inquiry, true, text);
+    assert.match(result.reply!.text, /advisor will review/, text);
+  }
+});
+test("Gmail and Facebook recognize applications and opt-outs alike", async () => {
   for (const text of [
     "Apply",
     "I want to apply.",
     "Become an FA",
     "Are you hiring financial advisors?",
-    "How much can I earn?",
-    "Magkano ang sahod?",
-    "What are the requirements?",
-    "Talk to an advisor",
     "STOP",
   ]) {
     const fb = await handleIntake(undefined, { text, messenger: true });
@@ -362,7 +371,14 @@ test("unrelated mail, quoted text, opt-out, human review, no early save", async 
 test("shared Facebook form saves partial fields and queues advisor questions", async () => {
   const submit = (state: Thread | undefined, text: string) =>
     handleIntake(state, { messenger: true, text, cvLimit: 5 });
-  const first = await submit(undefined, "Hi");
+  const greeting = await submit(undefined, "Hi");
+  assert.deepEqual(greeting.reply?.options, [
+    "How to apply for FA",
+    "I want to get a quote",
+    "General inquiry",
+  ]);
+  assert.doesNotMatch(greeting.reply!.text, /Full name/);
+  const first = await submit(greeting.state, "Become an FA");
   assert.match(first.reply!.text, /Full name[\s\S]*Email/);
   assert.match(first.reply!.text, /advisor can review your application/);
   const partial = await submit(first.state, "Full name: Ana Cruz");
@@ -375,7 +391,7 @@ test("shared Facebook form saves partial fields and queues advisor questions", a
   assert.equal(help.state.draft?.firstName, "Ana");
   const followUp = await submit(help.state, "What would it cost?");
   assert.equal(followUp.inquiry, true);
-  assert.equal(followUp.reply, undefined);
+  assert.match(followUp.reply!.text, /passed that along/i);
   const emailHelp = await mail(undefined, "I have a question about my policy.");
   assert.equal(emailHelp.inquiry, true);
   assert.match(emailHelp.reply!.text, /advisor will review/);

@@ -1,5 +1,10 @@
+import { routeMessenger } from "./messenger-routing";
 import { z } from "zod";
 import {
+  advisorReply,
+  applyLabel,
+  clientStep,
+  menu,
   applicationDetails,
   candidateDetails,
   saveApplication,
@@ -217,6 +222,7 @@ export type IntakeResult = Result & {
   manual?: boolean;
   upload?: boolean;
   inquiry?: boolean;
+  inquiryMessage?: string;
   cvPath?: string;
 };
 export function applicationReceipt(candidate: Candidate, hasCv: boolean) {
@@ -245,21 +251,111 @@ export async function handleIntake(
   state: Thread | undefined,
   message: IntakeMessage,
 ): Promise<IntakeResult> {
+  // Older conversations stored a queued inquiry as a pause. Manual takeover and
+  // opt-out have handoff=false or absent and must remain silent.
+  const current: Thread | undefined =
+    message.messenger && state?.stage === "paused" && state.handoff
+      ? { stage: "menu", handoff: true, selectedPlan: state.selectedPlan }
+      : state;
+  const result = await processIntake(current, message);
+  if (message.messenger && result.inquiry) {
+    // The queue owns review status. Clear stale quote prompts before the next turn.
+    result.state = {
+      stage: "menu",
+      handoff: true,
+      selectedPlan: current?.selectedPlan,
+    };
+  }
+  // The same Messenger thread can browse plans while an application is incomplete.
+  if (
+    message.messenger &&
+    state?.draft &&
+    state.consentAt &&
+    !result.candidate &&
+    state.stage !== "complete" &&
+    !result.state.draft &&
+    (result.state.stage !== "paused" || result.state.handoff) &&
+    ["menu", "client", "paused", "consent"].includes(result.state.stage)
+  ) {
+    if (result.state.stage === "consent") {
+      return {
+        state: {
+          stage: "intake",
+          draft: state.draft,
+          consentAt: state.consentAt,
+          cvPath: state.cvPath,
+          aiConsent: state.aiConsent,
+        },
+        reply: { text: form(state.draft) },
+      };
+    }
+    result.state = {
+      ...result.state,
+      draft: state.draft,
+      consentAt: state.consentAt,
+      cvPath: state.cvPath,
+      aiConsent: state.aiConsent,
+    };
+  }
+  return result;
+}
+
+async function processIntake(
+  state: Thread | undefined,
+  message: IntakeMessage,
+): Promise<IntakeResult> {
   const text = message.text.trim();
   const command = text.toLowerCase().replace(/[.!]+$/, "");
-  const start =
-    /^(?:become an? (?:fa|financial advisor)|apply|start over|restart|menu|i want to apply)$/i;
+  const choosing = !state || state.stage === "menu";
+  const gmailStart =
+    /^(?:become an? (?:fa|financial advisor)|apply|start over|restart|menu|i want to apply)$/i.test(
+      command,
+    );
   const subject = message.subject?.trim() ?? "";
   const context = subject + "\n" + text;
+  const messengerStart =
+    (choosing && command === "1") ||
+    command === applyLabel.toLowerCase() ||
+    /^(?:become an? (?:fa|financial advisor)|apply|fa|i want to apply)$/i.test(
+      command,
+    );
   const handoff = (): IntakeResult => ({
     state: { ...state, stage: "paused", handoff: true },
-    reply: state?.handoff ? undefined : inquiryReply,
+    reply: message.messenger
+      ? state?.handoff
+        ? {
+            text: "I've passed that along to the advisor too. Is there anything else I can help with?",
+          }
+        : advisorReply
+      : state?.handoff
+        ? undefined
+        : inquiryReply,
     inquiry: true,
   });
   const stop =
     /^(?:stop|cancel|no thanks|unsubscribe|no|decline|ayoko|please stop)\b[.! ]*$/i;
   const optOut =
     /\b(?:stop emailing|do not contact|not interested|unsubscribe|cancel (?:my )?application|please stop)\b/i;
+  if (message.messenger) {
+    const greeting =
+      /^(?:hi|hello|hey|good (?:morning|afternoon|evening)|kumusta|kamusta)(?: po)?$/i.test(
+        command,
+      );
+    if (
+      /^(?:menu|start over|restart|get_started)$/.test(command) ||
+      (greeting &&
+        (choosing ||
+          state?.stage === "consent" ||
+          state?.stage === "client" ||
+          state?.stage === "complete"))
+    )
+      return { state: { stage: "menu" }, reply: menu };
+    if (
+      state?.stage === "client" &&
+      /^(?:no|no thanks|hindi)(?: po)?$/.test(command)
+    )
+      return { state: { stage: "menu" }, reply: menu };
+  }
   if (
     stop.test(text) ||
     optOut.test(text) ||
@@ -268,13 +364,21 @@ export async function handleIntake(
     return { state: { stage: "paused" } };
   if (message.email && automated.test(context))
     return { state: state ?? { stage: "paused" } };
+  if (message.messenger && state?.stage === "paused") return { state };
+  if (
+    message.messenger &&
+    state?.handoff &&
+    /^(thanks|thank you|ok|okay|salamat|maraming salamat)( po)?$/.test(command)
+  )
+    return {
+      state,
+      reply: { text: "You're welcome! I'm here if you have another question." },
+    };
   const useGroq = !!process.env.GROQ_API_KEY?.trim();
   const prefilled: Details = message.email ? { email: message.email } : {};
   const initialForm = {
     text: form(prefilled, true, message.cvLimit),
-    options: message.messenger
-      ? ["General inquiry", "Talk to an advisor"]
-      : undefined,
+    options: message.messenger ? ["Menu", "General inquiry"] : undefined,
   };
   if (message.email) {
     if (!state || state.stage === "menu") {
@@ -287,11 +391,53 @@ export async function handleIntake(
     if (greetingOnly.test(text) && !message.hasCv && !message.rejected)
       return { state };
   }
-  if (start.test(command))
+  if (message.messenger ? messengerStart : gmailStart)
     return { state: { stage: "consent" }, reply: initialForm };
+  if (
+    message.messenger &&
+    state?.stage !== "paused" &&
+    command !== "general inquiry" &&
+    command !== "talk to an advisor"
+  ) {
+    const thread: Thread = state ?? { stage: "menu" };
+    if (
+      command === "remove cv" &&
+      ["consent", "intake", "review", "edit"].includes(thread.stage)
+    ) {
+      return {
+        state: { ...thread, cvPath: undefined },
+        reply: {
+          text: thread.cvPath
+            ? "I removed the CV from your application."
+            : "There is no CV attached to your application.",
+        },
+      };
+    }
+    if (!message.uploadCv && !message.rejected) {
+      const routed = await routeMessenger(thread, text, initialForm, handoff);
+      if (routed) return routed;
+    }
+    if (
+      ["consent", "intake", "edit", "review"].includes(thread.stage) &&
+      /^(?:thank you|thanks|salamat|ok|okay|yes|opo|sige|hi|hello)(?: po)?$/i.test(
+        command,
+      )
+    ) {
+      return {
+        state: thread,
+        reply: {
+          text: "Take your time. You can send your application details here whenever you're ready.",
+          options: ["Menu", "General inquiry"],
+        },
+      };
+    }
+    const client = clientStep(thread, text);
+    if (client) return client;
+  }
   const general =
     /^(?:human|agent|advisor|general inquir(?:y|ies)|general questions?|talk to an advisor|i have a question)\b/i;
   if (
+    (message.messenger && choosing && command === "3") ||
     general.test(text) ||
     ((!state || state.stage === "menu") && general.test(subject)) ||
     /\b(?:talk|speak|chat) (?:to|with) (?:an? |your )?(?:human|advisor|person)\b/i.test(
@@ -304,15 +450,12 @@ export async function handleIntake(
   if (state?.stage === "complete")
     return text.includes("?") ? handoff() : { state };
   if (!state || state.stage === "menu") {
-    const greeting =
-      /^(?:hi|hello|hey|good (?:morning|afternoon|evening)|kumusta|kamusta)(?: po)?[.!]*$/i;
-    const intent = await classify(context);
-    if (
-      intent === "apply" ||
-      (message.messenger && (greeting.test(text) || !text))
-    )
+    if (message.messenger && state?.handoff && text) return handoff();
+    if (message.messenger) return { state: { stage: "menu" }, reply: menu };
+    const intent = await classify((message.subject ?? "") + "\n" + text);
+    if (intent === "apply")
       return { state: { stage: "consent" }, reply: initialForm };
-    if (intent === "review" || (message.messenger && text)) return handoff();
+    if (intent === "review") return handoff();
     return { state: { stage: "paused" } };
   }
   if (text.includes("?") && !text.includes(":")) return handoff();

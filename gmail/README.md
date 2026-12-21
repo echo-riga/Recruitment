@@ -51,8 +51,8 @@ Course: BSIT
 Mobile number: 09171234567
 ```
 
-3. Check **Recruits** as soon as you send partial details. Reply with any missing fields or corrections. Once all required details arrive, look for the record in **Candidates** and the thank-you email with the received details.
-4. Send a separate email with the subject “General inquiry”. Verify the advisor acknowledgment and check **Recruits → Advisor inquiries** for the **Waiting for review** notification. Use **Mark as seen** to acknowledge it and **Mark as reviewed** after handling it. Unrelated emails should get no reply. Check Gmail's **RDFS-Review** label for exceptions such as mixed participants, failed replies and duplicate candidate matches. Apply the label before staff take over a Gmail thread. STOP pauses the conversation.
+3. Check **Candidates → More actions → Applications in progress** as soon as you send partial details. Reply with any missing fields or corrections. Once all required details arrive, look for the record in **Candidates** and the thank-you email with the received details.
+4. Send a separate email with the subject “General inquiry”. Verify the advisor acknowledgment and select the number beside **Candidates** for the **Waiting for review** notification. Use **Mark as seen** to acknowledge it and **Mark as reviewed** after handling it. Unrelated emails should get no reply. Check Gmail's **RDFS-Review** label for exceptions such as mixed participants, failed replies and duplicate candidate matches. Apply the label before staff take over a Gmail thread. STOP pauses the conversation.
 5. To pause, disable Gmail automation in the app. To disconnect, delete the poll trigger and revoke script access in your Google account.
 
 ## Scope and data handling

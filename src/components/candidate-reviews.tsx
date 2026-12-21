@@ -1,0 +1,461 @@
+"use client";
+import { useState, useEffect, useRef } from "react";
+import {
+  Alert,
+  Avatar,
+  Box,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  List,
+  ListItemButton,
+  Paper,
+  Stack,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import { Bell, X } from "lucide-react";
+import type { Details } from "@/lib/messenger-extract";
+import { requestJson } from "@/lib/request";
+import { LoadingState } from "./loading-feedback";
+
+type Inquiry = {
+  id: string;
+  channel: "facebook" | "gmail";
+  name: string;
+  message: string;
+  photo?: string;
+  seen: boolean;
+};
+type Data = {
+  count?: number;
+  unseen?: boolean;
+  items?: Inquiry[];
+  drafts?: Draft[];
+  more?: boolean;
+};
+type View = "waiting" | "drafts" | null;
+
+export default function CandidateReviews({
+  live,
+  visible,
+  onUnseen,
+  view,
+  onChange,
+}: {
+  live: boolean;
+  visible: boolean;
+  onUnseen: (unseen: boolean) => void;
+  view: View;
+  onChange: (view: View) => void;
+}) {
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [count, setCount] = useState<number>();
+  const [page, setPage] = useState(0);
+  const [data, setData] = useState<Data>();
+  const [selected, setSelected] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  function reset(next: View, p = 0) {
+    setSelected("");
+    setPage(p);
+    setData(undefined);
+    setError("");
+    onChange(next);
+  }
+  useEffect(() => {
+    if (!live) return;
+    let current = true;
+    const url = "/api/recruits?view=" + (view ?? "count") + "&page=" + page;
+    void requestJson<Data>(url).then(
+      (result) => {
+        if (!current) return;
+        setError("");
+        if (page && !result.items?.length && !result.drafts?.length) {
+          setPage(0);
+          setData(undefined);
+          return;
+        }
+        if (result.count !== undefined) setCount(result.count);
+        if (result.unseen !== undefined) onUnseen(result.unseen);
+        setData(result);
+      },
+      (reason: Error) => {
+        if (current) setError(reason.message);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [live, page, view, refresh, onUnseen]);
+
+  useEffect(() => {
+    if (!live) return;
+    const reload = () => {
+      if (!document.hidden) setRefresh((n) => n + 1);
+    };
+    const timer = window.setInterval(reload, 30000);
+    document.addEventListener("visibilitychange", reload);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", reload);
+    };
+  }, [live]);
+
+  async function update(id: string, action: "seen" | "reviewed") {
+    setPending(true);
+    try {
+      await requestJson("/api/recruits", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action }),
+      });
+      closeButton.current?.focus({ preventScroll: true });
+      setSelected("");
+      setRefresh((n) => n + 1);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  // Keep polling the shared menu notification on every workspace page.
+  if (!visible) return null;
+  const label =
+    view === "drafts" ? "Applications in progress" : "Waiting for review";
+  const number = live ? (count ?? (error ? "!" : "...")) : 0;
+  return (
+    <>
+      <Tooltip title="Waiting for review">
+        <Button
+          aria-label={number + " waiting for review"}
+          aria-haspopup="dialog"
+          onClick={() => reset("waiting")}
+          sx={{
+            borderRadius: 10,
+            minHeight: 36,
+            minWidth: 54,
+            px: 1.4,
+            py: 0.5,
+            gap: 0.8,
+            fontSize: 16,
+            fontWeight: 700,
+            bgcolor: count ? "#fff0d8" : "#e8edf5",
+            color: count ? "#924700" : "#41536a",
+            "&:hover": { bgcolor: count ? "#ffe1aa" : "#d9e3ef" },
+          }}
+        >
+          <Bell size={17} aria-hidden />
+          {number}
+        </Button>
+      </Tooltip>
+      <Dialog
+        open={!!view}
+        onClose={() => reset(null)}
+        maxWidth="sm"
+        aria-labelledby="review-title"
+        slotProps={{ paper: { sx: { borderRadius: 3, width: "100%", m: 2 } } }}
+      >
+        <DialogTitle
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 1,
+            py: 1.5,
+            pr: 1.5,
+            fontSize: 22,
+          }}
+        >
+          <span id="review-title">{label}</span>
+          <IconButton
+            ref={closeButton}
+            aria-label="Close"
+            onClick={() => reset(null)}
+          >
+            <X size={22} />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers sx={{ p: 0 }}>
+          {error && (
+            <Alert
+              severity="error"
+              action={
+                <Button size="small" onClick={() => setRefresh((n) => n + 1)}>
+                  Retry
+                </Button>
+              }
+            >
+              {error}
+            </Alert>
+          )}
+          {live && !data && !error && <LoadingState label="Loading..." />}
+          {view === "waiting" && (
+            <>
+              {(!live || data?.items?.length === 0) && (
+                <Typography
+                  sx={{ p: 4, textAlign: "center" }}
+                  color="text.secondary"
+                >
+                  No one is waiting for review.
+                </Typography>
+              )}
+              {!!data?.items?.length && (
+                <List disablePadding>
+                  {data.items.map((item) => {
+                    const expanded = selected === item.id;
+                    return (
+                      <Box
+                        key={item.id}
+                        component="li"
+                        sx={{
+                          "&:not(:last-child)": {
+                            borderBottom: 1,
+                            borderColor: "divider",
+                          },
+                        }}
+                      >
+                        <ListItemButton
+                          aria-expanded={expanded}
+                          onClick={() => setSelected(expanded ? "" : item.id)}
+                          sx={{
+                            px: { xs: 2, sm: 3 },
+                            py: 2,
+                            alignItems: "flex-start",
+                            gap: 1.75,
+                          }}
+                        >
+                          <Avatar
+                            src={item.photo}
+                            alt=""
+                            slotProps={{
+                              img: { referrerPolicy: "no-referrer" },
+                            }}
+                            sx={{
+                              width: 44,
+                              height: 44,
+                              bgcolor: "#e5eefa",
+                              color: "#244e83",
+                              fontSize: 17,
+                              fontWeight: 600,
+                            }}
+                          >
+                            {item.name
+                              .split(/\s+/)
+                              .slice(0, 2)
+                              .map((word) => word[0])
+                              .join("")
+                              .toUpperCase()}
+                          </Avatar>
+                          <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                            <Typography
+                              sx={{
+                                fontSize: 17,
+                                fontWeight: item.seen ? 500 : 700,
+                              }}
+                            >
+                              {item.name}
+                            </Typography>
+                            <Typography
+                              sx={{
+                                mt: 0.3,
+                                fontSize: 15,
+                                color: "text.secondary",
+                                whiteSpace: expanded ? "pre-wrap" : "normal",
+                                ...(!expanded && {
+                                  display: "-webkit-box",
+                                  WebkitBoxOrient: "vertical",
+                                  WebkitLineClamp: 2,
+                                  overflow: "hidden",
+                                }),
+                              }}
+                            >
+                              {item.message}
+                            </Typography>
+                          </Box>
+                        </ListItemButton>
+                        {item.channel === "facebook" && (
+                          <Button
+                            component="a"
+                            href={
+                              "/api/recruits?view=messenger&id=" +
+                              encodeURIComponent(item.id)
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            sx={{
+                              ml: { xs: 8.25, sm: 9.25 },
+                              mt: -1.5,
+                              mb: 1,
+                              color: "#075ee4",
+                              fontSize: 14,
+                              minHeight: 36,
+                            }}
+                            startIcon={
+                              <svg
+                                width="20"
+                                height="20"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                              >
+                                <path
+                                  fill="#0866ff"
+                                  d="M12 1C5.8 1 1 5.5 1 11.5c0 3.3 1.4 6.2 4 8.1V23l3.6-2A12 12 0 0012 22c6.2 0 11-4.5 11-10.5S18.2 1 12 1Z"
+                                />
+                                <path
+                                  fill="white"
+                                  d="m4.7 15.3 6-6.5 3.2 2.5 5.4-3.1-6 6.5-3.2-2.5z"
+                                />
+                              </svg>
+                            }
+                          >
+                            Open in Messenger
+                          </Button>
+                        )}
+                        {expanded && (
+                          <Box
+                            sx={{
+                              display: "flex",
+                              flexWrap: "wrap",
+                              justifyContent: "end",
+                              px: 2,
+                              pb: 1.5,
+                              gap: 1,
+                              "& button": {
+                                minHeight: 38,
+                                fontSize: 14,
+                                px: 1.5,
+                              },
+                            }}
+                          >
+                            {!item.seen && (
+                              <Button
+                                disabled={pending}
+                                onClick={() => void update(item.id, "seen")}
+                              >
+                                Mark as seen
+                              </Button>
+                            )}
+                            <Button
+                              disabled={pending}
+                              variant="contained"
+                              onClick={() => void update(item.id, "reviewed")}
+                            >
+                              Mark as reviewed
+                            </Button>
+                          </Box>
+                        )}
+                      </Box>
+                    );
+                  })}
+                </List>
+              )}
+            </>
+          )}
+          {view === "drafts" && data?.drafts && <Drafts drafts={data.drafts} />}
+          {(!!page || data?.more) && (
+            <Stack
+              direction="row"
+              sx={{ justifyContent: "space-between", px: 1 }}
+            >
+              <Button disabled={!page} onClick={() => reset(view, page - 1)}>
+                Previous
+              </Button>
+              <Button
+                disabled={!data?.more}
+                onClick={() => reset(view, page + 1)}
+              >
+                Next
+              </Button>
+            </Stack>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+type Channel = "gmail" | "facebook";
+type Draft = {
+  id: string;
+  channel: Channel;
+  stage: string;
+  details: Details;
+  hasCv: boolean;
+  updatedAt: string;
+};
+const channelNames = { gmail: "Gmail", facebook: "Facebook" };
+const dateFormat = new Intl.DateTimeFormat("en-PH", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Manila",
+});
+
+function Drafts({ drafts }: { drafts: Draft[] }) {
+  return (
+    <Stack spacing={2} sx={{ p: 2 }}>
+      {!drafts.length && (
+        <Typography color="text.secondary">
+          No applications in progress on this page.
+        </Typography>
+      )}
+      {drafts.map(({ id, channel, details, stage, hasCv, updatedAt }) => {
+        const name = [details.firstName, details.lastName]
+          .filter(Boolean)
+          .join(" ");
+        const fields = [
+          ["Birth date", details.birthDate],
+          ["Age", details.age],
+          ["City of residence", details.residence],
+          ["Work location", details.employment],
+          ["Course", details.degree],
+          ["Mobile number", details.phone],
+          ["Email", details.email],
+        ].filter(([, value]) => value);
+        return (
+          <Paper key={id} variant="outlined" sx={{ p: 2 }}>
+            <Stack spacing={1}>
+              <Typography variant="subtitle1">
+                {name || "Name pending"}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {channelNames[channel]} ·{" "}
+                {stage === "review"
+                  ? "Pending submission"
+                  : stage === "paused"
+                    ? "Paused"
+                    : "Incomplete"}{" "}
+                · {dateFormat.format(new Date(updatedAt))}
+              </Typography>
+              <Box
+                component="dl"
+                sx={{
+                  m: 0,
+                  display: "grid",
+                  gridTemplateColumns: "max-content minmax(0, 1fr)",
+                  gap: "4px 12px",
+                  overflowWrap: "anywhere",
+                  "& dd": { m: 0 },
+                }}
+              >
+                {fields.map(([label, value]) => (
+                  <Box key={label} sx={{ display: "contents" }}>
+                    <Typography component="dt" variant="body2">
+                      {label}
+                    </Typography>
+                    <Typography component="dd" variant="body2">
+                      {value}
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
+              {hasCv && <Typography variant="body2">CV attached</Typography>}
+            </Stack>
+          </Paper>
+        );
+      })}
+    </Stack>
+  );
+}

@@ -35,7 +35,7 @@ The form requests full name, birth date, city of residence, work location or sta
 | --- | --- |
 | A standalone greeting or thanks during intake | No reply. Preserve the current draft. |
 | “Yes” without recognizable application details | Repeat the form at the consent step. |
-| “Full name: Ana Cruz” | Save an incomplete application in Recruits and ask for the remaining fields together. |
+| “Full name: Ana Cruz” | Save an incomplete application in **Candidates → More actions → Applications in progress** and ask for the remaining fields together. |
 | Another partial reply or correction | Update the same draft. Ask only for missing details. |
 | “03/04/1998” as a birth date | Ask for the month in words. Keep other valid answers. |
 | Impossible or future birth date | Ask the applicant to check the date. |
@@ -56,7 +56,7 @@ The form requests full name, birth date, city of residence, work location or sta
 
 > Thanks for reaching out. An advisor will review your message and get back to you. You can reply here with any other details you'd like them to see.
 
-Look in **Recruits → Advisor inquiries** for the message, subject, sender, channel, received time and **Waiting for review** status. Marking it seen does not mark it reviewed. **RDFS-Review** is a separate Gmail label for exceptions and staff takeover.
+Look in **Candidates → Waiting for review** for the message, subject, sender, channel, received time and **Waiting for review** status. Marking it seen does not mark it reviewed. **RDFS-Review** is a separate Gmail label for exceptions and staff takeover.
 
 ## Attachments
 

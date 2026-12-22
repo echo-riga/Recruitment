@@ -63,27 +63,53 @@ test("résumé ranking uses filtered attachments and keeps draft filters", async
   );
   const calls: string[][] = [];
   await page.route("**/api/resume/rank", (r) => {
-    const { ids, prompt } = r.request().postDataJSON() as {
+    const { ids, prompt, criteria } = r.request().postDataJSON() as {
       ids: string[];
       prompt?: string;
+      criteria?: { groups: unknown[] };
     };
     calls.push(ids);
     return r.fulfill({
       json: {
         criteria: prompt
-          ? { minimum: prompt.includes("4 years") ? 48 : 24 }
+          ? {
+              minimum: prompt.includes("programming")
+                ? 0
+                : prompt.includes("4 years")
+                  ? 48
+                  : 24,
+              groups: prompt.includes("programming")
+                ? [{ label: "Programming", terms: ["Python"] }]
+                : [],
+              mode: "all",
+              source: "AI",
+            }
           : undefined,
         rows: ids.map((id) => {
           const months = [24, 60, 23, 36, 0][
             candidates.findIndex((c) => c.id === id)
           ];
+          if (criteria?.groups.length)
+            return {
+              id,
+              reading: {
+                score: months ? 1 : 3,
+                evidence: [months ? "Python" : "Built Python apps"],
+                missing: [],
+              },
+            };
           return months
             ? {
                 id,
-                experience: {
-                  months,
-                  estimated: false,
-                  evidence: ["Job history " + months],
+                reading: {
+                  score: months,
+                  evidence: [],
+                  missing: [],
+                  experience: {
+                    months,
+                    estimated: false,
+                    evidence: ["Job history " + months],
+                  },
                 },
               }
             : { id, problem: "No readable text" };
@@ -127,6 +153,17 @@ test("résumé ranking uses filtered attachments and keeps draft filters", async
   await rank.click();
   await expect(bars).toHaveCount(1);
   expect(calls.at(-1)).toEqual([candidates[4].id]);
+  await dialog.getByRole("button", { name: "Edit prompt" }).click();
+  await prompt.fill("Rank candidates with skills of programming");
+  await rank.click();
+  await expect(
+    dialog
+      .getByRole("group", { name: "Evidence points" })
+      .getByRole("button")
+      .first(),
+  ).toHaveAccessibleName("Rank 1, Andrea Reyes, 3 pts");
+  await expect(dialog.getByText("Built Python apps")).toBeVisible();
+  await expect(dialog.getByText(/5 matches.*AI search/)).toBeVisible();
   await dialog.getByRole("button", { name: "Back to filters" }).click();
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Reyes");
 });

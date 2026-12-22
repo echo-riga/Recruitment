@@ -3,10 +3,6 @@ export type Experience = {
   evidence: string[];
   estimated: boolean;
 };
-export type Assessment = { id: string } & (
-  { experience: Experience } | { problem: string }
-);
-export type Minimum = { minimum: number };
 
 export function duration(months: number) {
   const years = Math.floor(months / 12),
@@ -53,6 +49,7 @@ const role =
 export function employment(
   text: string,
   asOf = new Date(),
+  relevant?: (line: string) => boolean,
 ): Experience | undefined {
   const today = new Date(asOf.getTime() + 8 * 3600000);
   const now = today.getUTCFullYear() * 12 + today.getUTCMonth();
@@ -70,9 +67,12 @@ export function employment(
     .replace(/\b(0?[1-9]|1[012])\/\d{1,2}\/((?:19|20)\d{2})\b/g, "$1/$2")
     .replace(/(\d{4})\s*([-–—]|to)\s*\n/gi, "$1 $2 ")
     .split(/\r?\n/);
+  let previous = "";
   for (const raw of lines) {
     const line = raw.trim().replace(/^[•*|\s]+/, "");
     if (!line) continue;
+    const title = previous;
+    previous = line;
     if (other.test(line)) {
       inWork = false;
       priorRole = false;
@@ -87,6 +87,16 @@ export function employment(
       )
     ) {
       for (const match of line.matchAll(ranges)) {
+        if (
+          relevant &&
+          !relevant(line) &&
+          !(
+            line.replace(match[0], "").trim().length < 4 &&
+            !/\d{4}/.test(title) &&
+            relevant(title)
+          )
+        )
+          continue;
         const start = index(match[1], now, false),
           end = index(match[2], now, true);
         if (start >= end || end > now + 1 || end - start > 12 * 80) continue;
@@ -99,6 +109,7 @@ export function employment(
     priorRole = job && !/\d{4}/.test(line);
   }
   if (!intervals.length) {
+    if (relevant) return;
     // A standalone total is a fallback, never added to dated jobs.
     const compound = text.match(
       /\b(\d{1,2})\s*(?:years?|yrs?)\s*(?:,|and)?\s*(\d{1,2})\s*(?:months?|mos?)\s+(?:of\s+)?(?:(?:professional|work|employment)\s+)?experience\b/i,

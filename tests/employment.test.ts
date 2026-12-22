@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { zipSync, strToU8 } from "fflate";
 import { employment } from "../src/lib/employment";
-import { interpretMinimum } from "../src/lib/rank-prompt";
+import { interpretPrompt } from "../src/lib/rank-prompt";
 import { readText } from "../src/lib/messenger-cv";
 
 test("numeric periods and combined totals use complete months", () => {
@@ -20,14 +20,30 @@ test("inclusive employment prompts work offline without silently ignoring extra 
     "2 years minimum exp",
     "rank candidates with at least 24 months of work experience",
   ]) {
-    assert.deepEqual(await interpretMinimum(prompt), { minimum: 24 });
+    assert.deepEqual(await interpretPrompt(prompt), {
+      minimum: 24,
+      groups: [],
+      mode: "all",
+      scoped: false,
+      source: "Local",
+    });
   }
-  assert.deepEqual(await interpretMinimum("1.5 yrs"), { minimum: 18 });
-  assert.deepEqual(await interpretMinimum("Rank by work experience"), {
-    minimum: 0,
+  assert.deepEqual(await interpretPrompt("1.5 yrs"), {
+    minimum: 18,
+    groups: [],
+    mode: "all",
+    scoped: false,
+    source: "Local",
   });
-  assert.equal(await interpretMinimum("2 years in sales"), undefined);
-  assert.equal(await interpretMinimum("less than 2 years"), undefined);
+  assert.deepEqual(await interpretPrompt("Rank by work experience"), {
+    minimum: 0,
+    groups: [],
+    mode: "all",
+    scoped: false,
+    source: "Local",
+  });
+  assert.equal((await interpretPrompt("2 years in sales"))?.scoped, true);
+  assert.equal(await interpretPrompt("less than 2 years"), undefined);
 });
 test("AI fallback receives only the prompt and validates month limits", async (t) => {
   process.env.CLOUDFLARE_API_TOKEN = "mock";
@@ -42,12 +58,24 @@ test("AI fallback receives only the prompt and validates month limits", async (t
     const messages = JSON.parse(String(opts.body)).messages;
     assert.deepEqual(JSON.parse(messages[1].content), { prompt });
     return Response.json({
-      choices: [{ message: { content: JSON.stringify({ minimum }) } }],
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({ valid: true, criteria: { minimum } }),
+          },
+        },
+      ],
     });
   });
-  assert.deepEqual(await interpretMinimum(prompt), { minimum: 24 });
+  assert.deepEqual(await interpretPrompt(prompt), {
+    minimum: 24,
+    groups: [],
+    mode: "all",
+    scoped: false,
+    source: "AI",
+  });
   minimum = -1;
-  assert.equal(await interpretMinimum(prompt), undefined);
+  assert.notEqual((await interpretPrompt(prompt))?.source, "AI");
 });
 test("jobs merge across overlapping months, excluding school and gaps", () => {
   const text =

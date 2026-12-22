@@ -18,15 +18,17 @@ import {
 import { ArrowLeft, ChartColumn, Trophy, X } from "lucide-react";
 
 import type { Candidate } from "@/lib/model";
-import {
-  duration,
-  type Assessment,
-  type Minimum,
-  type Experience,
-} from "@/lib/employment";
+import { duration } from "@/lib/employment";
+import type { Plan } from "@/lib/rank-prompt";
+import { qualifies, type Reading, type Assessment } from "@/lib/resume-match";
 import { requestJson } from "@/lib/request";
 
-type Match = Experience & { id: string; name: string };
+type Match = Reading & { id: string; name: string };
+function metric(cv: Match) {
+  return cv.evidence.length
+    ? cv.score + " pts"
+    : duration(cv.experience!.months);
+}
 function ExperienceChart({ matches }: { matches: Match[] }) {
   const [selected, setSelected] = useState(0);
   const ranked = matches.slice(0, 5);
@@ -47,7 +49,9 @@ function ExperienceChart({ matches }: { matches: Match[] }) {
     >
       <Box
         role="group"
-        aria-label="Years of experience"
+        aria-label={
+          active.evidence.length ? "Evidence points" : "Years of experience"
+        }
         sx={{
           display: "grid",
           gridTemplateColumns: "repeat(" + (2 * center - 1) + ",minmax(0,1fr))",
@@ -69,10 +73,10 @@ function ExperienceChart({ matches }: { matches: Match[] }) {
               onClick={() => setSelected(i)}
               aria-pressed={selected === i}
               aria-label={
-                "Rank " + (i + 1) + ", " + cv.name + ", " + duration(cv.months)
+                "Rank " + (i + 1) + ", " + cv.name + ", " + metric(cv)
               }
               sx={{
-                "--bar-height": `calc(38px + ${cv.months / Math.max(1, ranked[0].months)} * clamp(88px, 19vh, 180px))`,
+                "--bar-height": `calc(38px + ${cv.score / Math.max(1, ranked[0].score)} * clamp(88px, 19vh, 180px))`,
                 "@media (prefers-reduced-motion: no-preference)": {
                   animation: `podiumRise 800ms cubic-bezier(.22,.7,.25,1) ${delay}ms backwards`,
                 },
@@ -114,7 +118,7 @@ function ExperienceChart({ matches }: { matches: Match[] }) {
                   color: "text.secondary",
                 }}
               >
-                {duration(cv.months)}
+                {metric(cv)}
               </Typography>
               <Box
                 component="span"
@@ -144,12 +148,29 @@ function ExperienceChart({ matches }: { matches: Match[] }) {
         sx={{ mt: 2, p: 2, bgcolor: "background.default", borderRadius: 2 }}
       >
         <Typography sx={{ fontWeight: 700, overflowWrap: "anywhere" }}>
-          #{selected + 1} · {active.name} · {duration(active.months)}
+          #{selected + 1} · {active.name} · {metric(active)}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>
-          {active.estimated ? "Estimated from résumé" : "Employment dates"} ·{" "}
-          {active.evidence.join(" · ")}
-        </Typography>
+        {active.evidence.map((line, i) => (
+          <Typography
+            key={i}
+            variant="body2"
+            sx={{ my: 1, overflowWrap: "anywhere" }}
+          >
+            {line}
+          </Typography>
+        ))}
+        {!!active.missing.length && (
+          <Typography variant="body2">
+            Not found · {active.missing.join(", ")}
+          </Typography>
+        )}
+        {active.experience && (
+          <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>
+            {active.experience.estimated ? "Estimated" : "Dated work"} ·{" "}
+            {duration(active.experience.months)} ·{" "}
+            {active.experience.evidence.join(" · ")}
+          </Typography>
+        )}
         <Button
           size="small"
           href={"/api/resume?id=" + active.id}
@@ -184,7 +205,7 @@ function ExperienceChart({ matches }: { matches: Match[] }) {
               <Typography sx={{ flex: 1, overflowWrap: "anywhere" }}>
                 {cv.name}
               </Typography>
-              <Typography>{duration(cv.months)}</Typography>
+              <Typography>{metric(cv)}</Typography>
             </ButtonBase>
           ))}
         </Box>
@@ -195,7 +216,7 @@ function ExperienceChart({ matches }: { matches: Match[] }) {
 
 type Ranking = {
   matches: Match[];
-  minimum: number;
+  plan: Plan;
   below: Match[];
   unknown: { id: string; name: string; reason: string }[];
 };
@@ -212,12 +233,16 @@ export default function ResumeRanking({
   onClose: () => void;
 }) {
   const [prompt, setPrompt] = useState(
-    "Rank candidates with 2+ years of employment",
+    "Rank candidates with programming skills",
   );
   const [results, setResults] = useState<Ranking>();
   const [progress, setProgress] = useState<number>();
   const [error, setError] = useState("");
-  const cache = useRef(new Map<string, Experience>());
+  const cache = useRef(new Map<string, Reading>());
+  const lastPlan = useRef<{ prompt: string; plan: Plan } | undefined>(
+    undefined,
+  );
+  const cacheKey = useRef("");
   const run = useRef(0);
   useEffect(
     () => () => {
@@ -230,25 +255,42 @@ export default function ResumeRanking({
   async function submit() {
     const token = ++run.current;
     setError("");
-    const pending = files.filter((c) => !cache.current.has(c.id));
-    const problems = new Map<string, string>();
-    setProgress(files.length - pending.length);
+    setProgress(0);
     try {
-      let minimum = 0;
-      for (let i = 0; i === 0 || i < pending.length; i += 4) {
+      const plan =
+        lastPlan.current?.prompt === prompt
+          ? lastPlan.current.plan
+          : (
+              await requestJson<{ criteria: Plan }>("/api/resume/rank", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ids: [], prompt }),
+              })
+            ).criteria;
+      if (token !== run.current) return;
+      lastPlan.current = { prompt, plan };
+      const key = JSON.stringify([
+        plan.groups,
+        plan.scoped,
+        !!plan.minimum && !!plan.groups.length,
+      ]);
+      if (cacheKey.current !== key) cache.current.clear();
+      cacheKey.current = key;
+      const pending = files.filter((c) => !cache.current.has(c.id));
+      const problems = new Map<string, string>();
+      for (let i = 0; i < pending.length; i += 4) {
         const ids = pending.slice(i, i + 4).map((c) => c.id);
-        const data = await requestJson<{
-          criteria?: Minimum;
-          rows: Assessment[];
-        }>("/api/resume/rank", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ids, prompt: i === 0 ? prompt : undefined }),
-        });
+        const data = await requestJson<{ rows: Assessment[] }>(
+          "/api/resume/rank",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ids, criteria: plan }),
+          },
+        );
         if (token !== run.current) return;
-        if (i === 0) minimum = data.criteria!.minimum;
         for (const row of data.rows) {
-          if ("experience" in row) cache.current.set(row.id, row.experience);
+          if ("reading" in row) cache.current.set(row.id, row.reading);
           else problems.set(row.id, row.problem);
         }
         setProgress(files.length - pending.length + i + ids.length);
@@ -263,16 +305,14 @@ export default function ResumeRanking({
         if (!entry)
           unknown.push({ id, name, reason: problems.get(id) ?? "Unavailable" });
         else
-          (entry.months >= minimum ? matches : below).push({
+          (qualifies(entry, plan) ? matches : below).push({
             ...entry,
             id,
             name,
           });
       }
-      matches.sort(
-        (a, b) => b.months - a.months || a.name.localeCompare(b.name),
-      );
-      setResults({ matches, minimum, below, unknown });
+      matches.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+      setResults({ matches, plan, below, unknown });
     } catch (e) {
       if (token === run.current)
         setError(e instanceof Error ? e.message : "Please retry.");
@@ -337,7 +377,7 @@ export default function ResumeRanking({
                   setPrompt(e.target.value);
                   setError("");
                 }}
-                helperText="Ask for a minimum amount of total work experience in years or months. Results show the longest experience first."
+                helperText="Try “programming skills”, “Python and SQL”, “banking or sales” or “2+ years in customer service”. Only the search prompt may go to Cloudflare."
               />
               {!files.length && (
                 <Alert severity="info">
@@ -360,7 +400,9 @@ export default function ResumeRanking({
               <Typography component="h3" variant="h2">
                 {results.matches.length}{" "}
                 {results.matches.length === 1 ? "match" : "matches"} ·{" "}
-                {duration(results.minimum)} minimum
+                {results.plan.groups.length
+                  ? results.plan.source + " search"
+                  : duration(results.plan.minimum) + " minimum"}
               </Typography>
               <Typography
                 color="text.secondary"
@@ -368,11 +410,45 @@ export default function ResumeRanking({
               >
                 {prompt}
               </Typography>
+              {!!results.plan.groups.length && (
+                <Box sx={{ mt: 2 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    {results.plan.groups
+                      .map((g) => g.label)
+                      .join(results.plan.mode === "all" ? " AND " : " OR ")}
+                    {results.plan.minimum > 0
+                      ? " · " +
+                        duration(results.plan.minimum) +
+                        (results.plan.scoped
+                          ? " in this field"
+                          : " total experience")
+                      : ""}
+                  </Typography>
+                  <details>
+                    <summary>Search terms and scoring</summary>
+                    {results.plan.groups.map((g, i) => (
+                      <Typography
+                        key={i}
+                        variant="body2"
+                        sx={{ my: 1, overflowWrap: "anywhere" }}
+                      >
+                        {g.label} · {g.terms.join(", ")}
+                      </Typography>
+                    ))}
+                    <Typography variant="body2">
+                      Each criterion earns one point per distinct term, up to
+                      three, plus two for an action such as “built” or “managed”
+                      near a match. These points measure résumé evidence, not
+                      proficiency.
+                    </Typography>
+                  </details>
+                </Box>
+              )}
               {results.matches.length ? (
                 <ExperienceChart matches={results.matches} />
               ) : (
                 <Alert severity="info" sx={{ mt: 2 }}>
-                  No readable résumé met this minimum.
+                  No readable résumé matched these requirements.
                 </Alert>
               )}
               <Typography variant="body2" color="text.secondary" sx={{ my: 2 }}>
@@ -399,7 +475,12 @@ export default function ResumeRanking({
               )}
               {!!results.below.length && (
                 <details>
-                  <summary>Below minimum ({results.below.length})</summary>
+                  <summary>
+                    {results.plan.groups.length
+                      ? "Other résumés"
+                      : "Below minimum"}{" "}
+                    ({results.below.length})
+                  </summary>
                   {results.below.map((c) => (
                     <Typography key={c.id} sx={{ my: 1 }}>
                       <a
@@ -409,7 +490,11 @@ export default function ResumeRanking({
                       >
                         {c.name}
                       </a>{" "}
-                      · {duration(c.months)} · {c.evidence.join(", ")}
+                      ·{" "}
+                      {c.missing.length
+                        ? "Not found: " + c.missing.join(", ")
+                        : c.experience && duration(c.experience.months)}{" "}
+                      {c.experience && " · " + c.experience.evidence.join(", ")}
                     </Typography>
                   ))}
                 </details>

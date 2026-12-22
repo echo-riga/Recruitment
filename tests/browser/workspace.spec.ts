@@ -127,6 +127,11 @@ test("résumé ranking uses filtered attachments and keeps draft filters", async
     name: "What do you want to look for?",
   });
   const query = "rank them with the employment that has 2+ years";
+  await expect(prompt).toHaveValue("");
+  await expect(rank).toBeDisabled();
+  await expect(
+    dialog.getByText(/résumés attached|Only the search prompt/),
+  ).toHaveCount(0);
   await prompt.fill(query);
   await rank.click();
   const bars = dialog

@@ -232,9 +232,7 @@ export default function ResumeRanking({
   onBack: () => void;
   onClose: () => void;
 }) {
-  const [prompt, setPrompt] = useState(
-    "Rank candidates with programming skills",
-  );
+  const [prompt, setPrompt] = useState("");
   const [results, setResults] = useState<Ranking>();
   const [progress, setProgress] = useState<number>();
   const [error, setError] = useState("");
@@ -326,13 +324,15 @@ export default function ResumeRanking({
       fullWidth
       maxWidth="sm"
       onClose={onClose}
-      aria-labelledby="rank-title"
+      aria-labelledby={results ? "rank-title" : "ranking-question"}
     >
       <DialogTitle
         id="rank-title"
         sx={{ display: "flex", alignItems: "center" }}
       >
-        Résumé ranking
+        <span id="ranking-question">
+          {results ? "Résumé ranking" : "What do you want to look for?"}
+        </span>
         <IconButton
           aria-label="Close ranking"
           sx={{ ml: "auto" }}
@@ -352,13 +352,6 @@ export default function ResumeRanking({
         <DialogContent dividers key={String(!!results)}>
           {!results ? (
             <Box sx={{ display: "grid", gap: 2 }}>
-              <Typography component="h3" variant="h2" id="ranking-question">
-                What do you want to look for?
-              </Typography>
-              <Typography color="text.secondary">
-                {files.length} résumés attached across {candidates.length}{" "}
-                candidates matching your current filters.
-              </Typography>
               <TextField
                 autoFocus
                 fullWidth
@@ -377,7 +370,6 @@ export default function ResumeRanking({
                   setPrompt(e.target.value);
                   setError("");
                 }}
-                helperText="Try “programming skills”, “Python and SQL”, “banking or sales” or “2+ years in customer service”. Only the search prompt may go to Cloudflare."
               />
               {!files.length && (
                 <Alert severity="info">

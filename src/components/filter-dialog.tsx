@@ -24,6 +24,7 @@ import {
 } from "@/lib/model";
 export default function FilterDialog({
   filters,
+  resumes,
   candidates,
   busy,
   error,
@@ -31,6 +32,7 @@ export default function FilterDialog({
   onApply,
 }: {
   filters: Filters;
+  resumes: Record<string, string>;
   candidates: Candidate[];
   busy: boolean;
   error: string;
@@ -54,7 +56,14 @@ export default function FilterDialog({
     void onApply(draft);
   };
   if (ranking)
-    return <ResumeRanking onBack={() => setRanking(false)} onClose={onClose} />;
+    return (
+      <ResumeRanking
+        candidates={filterCandidates(candidates, draft)}
+        resumes={resumes}
+        onBack={() => setRanking(false)}
+        onClose={onClose}
+      />
+    );
   return (
     <Dialog
       open

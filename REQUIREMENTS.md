@@ -1,5 +1,7 @@
 # RDFS recruitment project reference
 
+- **Résumé ranking.** In Candidates → Filters → Résumé ranking, enter a minimum total employment duration such as “Rank them with the employment that has 2+ years”. The draft filters set the candidate pool. The signed-in app reads attached PDF and DOCX files in batches of four. It interprets ordinary duration prompts locally. Only unfamiliar prompts go to Workers AI, without candidate records or document text. Use generic wording. Unsupported criteria require a revised prompt.
+- **Reviewing results.** Rank by months of work, longest first. Merge overlapping periods, include a stated final month and count only completed months for ongoing jobs in Manila. Year-only dates use January boundaries and are estimates. A stated experience total is a fallback when no dated jobs are detected. Inspect the evidence and original files before making decisions. Missing files, unreadable text, PDFs over 20 pages and unclear histories do not receive a zero score. No OCR is performed. Successful readings stay in memory while editing the prompt and clear on leaving the ranker. Ranking does not change candidate records.
 Updated 2026-12-22. This file describes the recruitment app in the repository root. The separate `monster-roam/` folder is unrelated.
 
 ## Working style and web performance

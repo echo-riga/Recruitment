@@ -25,9 +25,72 @@ async function candidatesPage(page: Page) {
   ).toBeVisible();
 }
 
-test("résumé ranking uses sample data and keeps draft filters", async ({
+test("résumé ranking uses filtered attachments and keeps draft filters", async ({
   page,
+  request,
 }) => {
+  expect(
+    (await request.post("/api/resume/rank", { data: { ids: [] } })).status(),
+  ).toBe(401);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const candidates = sampleCandidates
+    .slice(0, 7)
+    .map((c, i) => ({ ...c, lastName: i === 6 ? "Other" : "Reyes" }));
+  await page.route("**/api/session", (r) =>
+    r.fulfill({
+      json: { mode: "live", authenticated: true, configured: true },
+    }),
+  );
+  await page.route("**/api/agency", (r) =>
+    r.fulfill({
+      json: {
+        clients: [],
+        settings: { enabled: false, gmail: false, facebook: false },
+      },
+    }),
+  );
+  await page.route("**/api/data", (r) =>
+    r.fulfill({
+      json: {
+        candidates,
+        activities: [],
+        storageReady: true,
+        resumes: Object.fromEntries(
+          candidates.filter((_, i) => i !== 5).map((c) => [c.id, "pdf"]),
+        ),
+      },
+    }),
+  );
+  const calls: string[][] = [];
+  await page.route("**/api/resume/rank", (r) => {
+    const { ids, prompt } = r.request().postDataJSON() as {
+      ids: string[];
+      prompt?: string;
+    };
+    calls.push(ids);
+    return r.fulfill({
+      json: {
+        criteria: prompt
+          ? { minimum: prompt.includes("4 years") ? 48 : 24 }
+          : undefined,
+        rows: ids.map((id) => {
+          const months = [24, 60, 23, 36, 0][
+            candidates.findIndex((c) => c.id === id)
+          ];
+          return months
+            ? {
+                id,
+                experience: {
+                  months,
+                  estimated: false,
+                  evidence: ["Job history " + months],
+                },
+              }
+            : { id, problem: "No readable text" };
+        }),
+      },
+    });
+  });
   await candidatesPage(page);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -37,31 +100,33 @@ test("résumé ranking uses sample data and keeps draft filters", async ({
   const prompt = dialog.getByRole("textbox", {
     name: "What do you want to look for?",
   });
-  const query = "2 years minimum exp";
-  await expect(prompt).toHaveValue(query);
+  const query = "rank them with the employment that has 2+ years";
+  await prompt.fill(query);
   await rank.click();
   const bars = dialog
     .getByRole("group", { name: "Years of experience" })
     .getByRole("button");
-  await expect(bars).toHaveCount(5);
-  await expect(bars.first()).toHaveAccessibleName("Rank 1, Leo Reyes, 6 years");
-  const positions = await bars.evaluateAll((elements) =>
-    elements.map((el) => {
-      const rect = el.lastElementChild!.getBoundingClientRect();
-      return { x: rect.x, height: rect.height };
-    }),
+  await expect(bars).toHaveCount(3);
+  expect(calls.flat().sort()).toEqual(
+    candidates
+      .slice(0, 5)
+      .map((c) => c.id)
+      .sort(),
   );
-  expect(positions[1].x).toBeLessThan(positions[0].x);
-  expect(positions[2].x).toBeGreaterThan(positions[0].x);
-  for (let i = 1; i < positions.length; i++)
-    expect(positions[i].height).toBeLessThan(positions[i - 1].height);
-  await bars.nth(3).click();
-  await expect(dialog.getByText(/Managed client accounts/)).toBeVisible();
+  await expect(bars.first()).toHaveAccessibleName(
+    "Rank 1, Miguel Reyes, 5 yrs",
+  );
+  await bars.last().click();
+  await expect(dialog.getByText(/Job history 24/)).toBeVisible();
+  await expect(dialog.getByText("Needs review (1)")).toBeVisible();
+  await expect(dialog.getByText("Below minimum (1)")).toBeVisible();
+  await expect(dialog.getByText("1 without a résumé")).toBeVisible();
   await dialog.getByRole("button", { name: "Edit prompt" }).click();
   await expect(prompt).toHaveValue(query);
-  await prompt.fill("I want someone with at least 4 years of experience.");
+  await prompt.fill("4 years");
   await rank.click();
-  await expect(bars).toHaveCount(3);
+  await expect(bars).toHaveCount(1);
+  expect(calls.at(-1)).toEqual([candidates[4].id]);
   await dialog.getByRole("button", { name: "Back to filters" }).click();
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Reyes");
 });

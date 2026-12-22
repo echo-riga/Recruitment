@@ -822,6 +822,7 @@ export default function Workspace() {
       </Menu>
       {filterOpen && (
         <FilterDialog
+          resumes={data.resumes}
           filters={filters}
           candidates={data.candidates}
           busy={data.busy}

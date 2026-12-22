@@ -34,13 +34,14 @@ async function download(url: string) {
   return Buffer.concat(chunks);
 }
 
-async function readText(bytes: Buffer, ext: ResumeType) {
+export async function readText(bytes: Buffer, ext: ResumeType, fullDocument = false) {
   if (ext === "pdf") {
     const { getDocumentProxy, extractText } = await import("unpdf");
     const pdf = await getDocumentProxy(new Uint8Array(bytes));
     try {
+      if (fullDocument && pdf.numPages > 20) throw new Error("Too many pages");
       const pages = Array.from(
-        { length: Math.min(pdf.numPages, 5) },
+        { length: fullDocument ? pdf.numPages : Math.min(pdf.numPages, 5) },
         (_, i) => i + 1,
       );
       return (await extractText(pdf, { pages })).text.join("\n");

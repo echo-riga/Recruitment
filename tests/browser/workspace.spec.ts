@@ -147,11 +147,20 @@ test("résumé ranking uses filtered attachments and keeps draft filters", async
   await expect(bars.first()).toHaveAccessibleName(
     "Rank 1, Miguel Reyes, 5 yrs",
   );
-  await bars.last().click();
+  await expect(dialog.getByText("Open résumé")).toHaveCount(0);
+  await bars.last().hover();
   await expect(dialog.getByText(/Job history 24/)).toBeVisible();
-  await expect(dialog.getByText("Needs review (1)")).toBeVisible();
-  await expect(dialog.getByText("Below minimum (1)")).toBeVisible();
-  await expect(dialog.getByText("1 without a résumé")).toBeVisible();
+  await expect(dialog.getByText("Open résumé")).toHaveAttribute(
+    "href",
+    "/api/resume?id=" + candidates[0].id,
+  );
+  await dialog.getByText("Open résumé").hover();
+  await expect(dialog.getByText(/Job history 24/)).toBeVisible();
+  await dialog.getByText("Edit prompt").hover();
+  await expect(dialog.getByText("Open résumé")).toHaveCount(0);
+  await expect(
+    dialog.getByText(/Needs review|Below minimum|without a résumé/),
+  ).toHaveCount(0);
   await dialog.getByRole("button", { name: "Edit prompt" }).click();
   await expect(prompt).toHaveValue(query);
   await prompt.fill("4 years");
@@ -163,12 +172,23 @@ test("résumé ranking uses filtered attachments and keeps draft filters", async
   await rank.click();
   await expect(
     dialog
-      .getByRole("group", { name: "Evidence points" })
+      .getByRole("group", { name: "Skill matches" })
       .getByRole("button")
       .first(),
   ).toHaveAccessibleName("Rank 1, Andrea Reyes, 3 pts");
+  const first = dialog.getByRole("button", { name: /Rank 1,/ });
+  await expect(dialog.getByText("Built Python apps")).toHaveCount(0);
+  await first.focus();
   await expect(dialog.getByText("Built Python apps")).toBeVisible();
-  await expect(dialog.getByText(/5 matches.*AI search/)).toBeVisible();
+  await first.press("Tab");
+  await expect(dialog.getByText("Open résumé")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByText("Open résumé")).toHaveCount(0);
+  await first.click();
+  await expect(dialog.getByText("Built Python apps")).toBeVisible();
+  await expect(
+    dialog.getByText(/Search terms|AI search|Local search/),
+  ).toHaveCount(0);
   await dialog.getByRole("button", { name: "Back to filters" }).click();
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Reyes");
 });

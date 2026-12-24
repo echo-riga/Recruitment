@@ -1,4 +1,7 @@
 "use client";
+import { useState } from "react";
+import { requestJson } from "@/lib/request";
+import { welcomeGreeting, welcomeQuestions } from "@/lib/messenger-welcome";
 import {
   Alert,
   Button,
@@ -12,6 +15,64 @@ import {
 } from "@mui/material";
 import { useAgency } from "./use-agency";
 import { LoadingState } from "./loading-feedback";
+function MessengerWelcome({ disabled }: { disabled: boolean }) {
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState<{ error: boolean; message: string }>();
+  async function publish() {
+    setSaving(true);
+    setResult(undefined);
+    try {
+      await requestJson("/api/facebook/welcome", { method: "POST" });
+      setResult({
+        error: false,
+        message: "Meta confirmed the greeting and all three questions.",
+      });
+    } catch (e) {
+      setResult({
+        error: true,
+        message:
+          e instanceof Error
+            ? e.message
+            : "Could not verify the welcome screen.",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Box sx={{ mt: 2 }}>
+      <Typography sx={{ fontWeight: 600 }}>Messenger welcome screen</Typography>
+      <Typography variant="body2" color="text.secondary">
+        Replace the default greeting and questions for first-time visitors.
+      </Typography>
+      <Box sx={{ my: 2, p: 2, borderRadius: 2, bgcolor: "background.default" }}>
+        <Typography sx={{ mb: 1 }}>{welcomeGreeting}</Typography>
+        {welcomeQuestions.map(({ question }) => (
+          <Typography
+            key={question}
+            color="primary"
+            variant="body2"
+            sx={{ mt: 0.5 }}
+          >
+            {question}
+          </Typography>
+        ))}
+      </Box>
+      <Button
+        variant="outlined"
+        onClick={publish}
+        disabled={disabled || saving}
+      >
+        {saving ? "Publishing…" : "Publish welcome screen"}
+      </Button>
+      {result && (
+        <Alert severity={result.error ? "error" : "success"} sx={{ mt: 1 }}>
+          {result.message}
+        </Alert>
+      )}
+    </Box>
+  );
+}
 export default function SettingsPage({
   data,
 }: {
@@ -147,6 +208,13 @@ export default function SettingsPage({
                 </Box>
               }
             />
+            {channel.key === "facebook" && data.facebookConfigured && (
+              <MessengerWelcome
+                disabled={
+                  data.busy || !data.settings.enabled || !data.settings.facebook
+                }
+              />
+            )}
           </Box>
         ))}
       </Paper>

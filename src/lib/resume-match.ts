@@ -2,6 +2,7 @@ import type { Criteria } from "./rank-prompt";
 import { employment, type Experience } from "./employment";
 
 export type Reading = {
+  semantic?: boolean;
   experience?: Experience;
   score: number;
   evidence: string[];

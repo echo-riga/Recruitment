@@ -1,8 +1,9 @@
 import { get } from "@vercel/blob";
-import { inArray } from "drizzle-orm";
+import { assessEvidence, workExcerpts } from "@/lib/resume-evidence";
+import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { resumes } from "@/db/schema";
+import { candidates, resumes } from "@/db/schema";
 import { authenticated, sameOrigin } from "@/lib/auth";
 import { maxResumeBytes, resumeExtension } from "@/lib/resume";
 import { validResume } from "@/lib/validate-resume";
@@ -24,9 +25,11 @@ const input = z.union([
 async function assess(
   id: string,
   criteria: Criteria,
-  path?: string,
+  lines: string[],
+  record?: { path: string; first: string; last: string },
 ): Promise<Assessment> {
-  if (!path) return { id, problem: "No résumé attached" };
+  const path = record?.path;
+  if (!record || !path) return { id, problem: "No résumé attached" };
   try {
     const ext = resumeExtension(path);
     const file = await get(path, { access: "private", useCache: false });
@@ -35,7 +38,10 @@ async function assess(
     const bytes = Buffer.from(await new Response(file.stream).arrayBuffer());
     if (!validResume(bytes, ext)) throw new Error();
     const text = await readText(bytes, ext, true);
-    return assessText(id, text, criteria);
+    const row = assessText(id, text, criteria);
+    if (criteria.groups.length && "reading" in row)
+      lines.push(...workExcerpts(text, criteria, [record.first, record.last]));
+    return row;
   } catch {
     return { id, problem: "Could not read this résumé" };
   }
@@ -51,7 +57,7 @@ export async function POST(req: Request) {
     const criteria = await interpretPrompt(parsed.data.prompt);
     if (!criteria)
       return error(
-        "Try a job-related skill, role, industry or experience requirement, such as “Python and SQL” or “2 years in sales”.",
+        "Describe a skill, role or type of experience to rank.",
         422,
       );
     return Response.json(
@@ -62,20 +68,31 @@ export async function POST(req: Request) {
   const { ids, criteria } = parsed.data;
   try {
     const files = await getDb()
-      .select()
+      .select({
+        candidateId: resumes.candidateId,
+        path: resumes.pathname,
+        first: candidates.firstName,
+        last: candidates.lastName,
+      })
       .from(resumes)
+      .innerJoin(candidates, eq(candidates.id, resumes.candidateId))
       .where(inArray(resumes.candidateId, ids));
     const rows: Assessment[] = [];
+    const excerpts: string[][] = [];
     for (const id of new Set(ids)) {
       if (req.signal.aborted) return error("Ranking cancelled", 499);
+      const lines: string[] = [];
+      excerpts.push(lines);
       rows.push(
         await assess(
           id,
           criteria,
-          files.find((f) => f.candidateId === id)?.pathname,
+          lines,
+          files.find((f) => f.candidateId === id),
         ),
       );
     }
+    if (!req.signal.aborted) await assessEvidence(criteria, rows, excerpts);
     return Response.json(
       { rows },
       { headers: { "Cache-Control": "private, no-store" } },

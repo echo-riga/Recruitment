@@ -16,27 +16,33 @@ import {
 import { useAgency } from "./use-agency";
 import { LoadingState } from "./loading-feedback";
 function MessengerWelcome({ disabled }: { disabled: boolean }) {
-  const [saving, setSaving] = useState(false);
-  const [result, setResult] = useState<{ error: boolean; message: string }>();
-  async function publish() {
-    setSaving(true);
+  const [saving, setSaving] = useState<"GET" | "POST">();
+  const [result, setResult] = useState<{
+    severity: "success" | "warning" | "error";
+    message: string;
+  }>();
+  async function verify(method: "GET" | "POST") {
+    setSaving(method);
     setResult(undefined);
     try {
-      await requestJson("/api/facebook/welcome", { method: "POST" });
+      const status = await requestJson<{ ok: boolean; message: string }>(
+        "/api/facebook/welcome",
+        { method },
+      );
       setResult({
-        error: false,
-        message: "Meta confirmed the greeting and all three questions.",
+        severity: status.ok ? "success" : "warning",
+        message: status.message,
       });
     } catch (e) {
       setResult({
-        error: true,
+        severity: "error",
         message:
           e instanceof Error
             ? e.message
             : "Could not verify the welcome screen.",
       });
     } finally {
-      setSaving(false);
+      setSaving(undefined);
     }
   }
   return (
@@ -60,13 +66,16 @@ function MessengerWelcome({ disabled }: { disabled: boolean }) {
       </Box>
       <Button
         variant="outlined"
-        onClick={publish}
-        disabled={disabled || saving}
+        onClick={() => verify("POST")}
+        disabled={disabled || !!saving}
       >
-        {saving ? "Publishing…" : "Publish welcome screen"}
+        {saving === "POST" ? "Publishing…" : "Publish welcome screen"}
+      </Button>
+      <Button disabled={!!saving} onClick={() => verify("GET")}>
+        {saving === "GET" ? "Checking…" : "Check status"}
       </Button>
       {result && (
-        <Alert severity={result.error ? "error" : "success"} sx={{ mt: 1 }}>
+        <Alert severity={result.severity} sx={{ mt: 1 }}>
           {result.message}
         </Alert>
       )}

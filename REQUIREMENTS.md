@@ -69,7 +69,7 @@ The table describes code requirements. Check Vercel for actual values and deploy
 | `CLOUDFLARE_API_TOKEN` | Account-scoped Workers AI token. Both channels use local rules if either credential is missing or the request fails. |
 | `CLOUDFLARE_MODEL` | Optional model override. The default is GPT-OSS 120B on Workers AI. |
 | `FACEBOOK_PAGE_ID` | Numeric ID of the connected Facebook Page. |
-| `FACEBOOK_PAGE_ACCESS_TOKEN` | Authorizes Messenger replies and Messenger Profile updates for the configured Page. |
+| `FACEBOOK_PAGE_ACCESS_TOKEN` | Authorizes Messenger replies and Messenger Profile reads and updates. In Settings, **Check status** reads the default greeting and questions independently without publishing. **Publish welcome screen** updates only unconfirmed fields, preserves translations and retries verification without repeating the write. |
 | `FACEBOOK_APP_SECRET` | Verifies Meta signatures on incoming POST requests. |
 | `FACEBOOK_VERIFY_TOKEN` | Matches Meta's verification token during the GET handshake. |
 | `BLOB_STORE_ID` | Identifies the connected private Vercel Blob store. The dashboard accepts this as a storage configuration signal. |

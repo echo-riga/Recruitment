@@ -3,15 +3,25 @@ import { getDb } from "@/db";
 import { appSettings } from "@/db/schema";
 import { authenticated, sameOrigin } from "@/lib/auth";
 import { configured } from "@/lib/facebook";
-import { publishWelcome, ProfileError } from "@/lib/messenger-profile";
+import {
+  checkWelcome,
+  publishWelcome,
+  ProfileError,
+} from "@/lib/messenger-profile";
 
-export async function POST(req: Request) {
+async function handle(req: Request) {
   const error = (message: string, status: number) =>
     Response.json({ error: message }, { status });
   if (!(await authenticated())) return error("Sign in required", 401);
-  if (!sameOrigin(req)) return error("Invalid origin", 403);
+  if (req.method === "POST" && !sameOrigin(req))
+    return error("Invalid origin", 403);
   if (!configured()) return error("Connect the Facebook Page first.", 503);
   try {
+    const json = (status: Awaited<ReturnType<typeof checkWelcome>>) =>
+      Response.json(status, {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    if (req.method === "GET") return json(await checkWelcome());
     const [settings] = await getDb()
       .select()
       .from(appSettings)
@@ -21,8 +31,7 @@ export async function POST(req: Request) {
         "Enable Allow automations and Facebook Page automation first.",
         409,
       );
-    await publishWelcome();
-    return Response.json({ ok: true });
+    return json(await publishWelcome());
   } catch (e) {
     return error(
       e instanceof ProfileError
@@ -32,3 +41,4 @@ export async function POST(req: Request) {
     );
   }
 }
+export { handle as GET, handle as POST };

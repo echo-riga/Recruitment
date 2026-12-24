@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { events } from "../src/lib/facebook";
 import { handleIntake } from "../src/lib/recruitment-intake";
-import { publishWelcome } from "../src/lib/messenger-profile";
+import { checkWelcome, publishWelcome } from "../src/lib/messenger-profile";
 import {
   welcomeGreeting,
   welcomeQuestions,
@@ -63,15 +63,21 @@ test("publish preserves translations, verifies Meta and avoids repeat writes", a
   });
   await publishWelcome();
   await publishWelcome();
-  assert.deepEqual(methods, ["GET", "POST", "GET", "GET"]);
+  assert.deepEqual(methods, ["GET", "GET", "POST", "GET", "GET", "GET", "GET"]);
   assert.deepEqual(profile, {
     greeting: [{ locale: "default", text: welcomeGreeting }, translation],
     ice_breakers: [{ locale: "default", call_to_actions: welcomeQuestions }],
   });
 });
 test("profile update cannot report success until Meta confirms it", async (t) => {
-  t.mock.method(globalThis, "fetch", async () => Response.json({ data: [] }));
-  await assert.rejects(publishWelcome(), /not confirmed/);
+  const mock = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ data: [] }),
+  );
+  const status = await publishWelcome();
+  assert.equal(status.ok, false);
+  assert.match(status.message, /no default greeting/);
+  assert.match(status.message, /insurance quote/);
+  assert.equal(mock.mock.calls.length, 9);
 });
 test("permission errors do not expose raw Meta error messages", async (t) => {
   t.mock.method(globalThis, "fetch", async () =>
@@ -84,4 +90,53 @@ test("permission errors do not expose raw Meta error messages", async (t) => {
     message:
       "Meta denied access. Check the Page token and pages_messaging permission.",
   });
+});
+test("status checks accept reordered actions but reject incorrect routing", async (t) => {
+  const actions = welcomeQuestions.map((q) => ({ ...q })).reverse();
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(init.method, "GET");
+    return Response.json({
+      data: [
+        url.endsWith("fields=greeting")
+          ? { greeting: [{ locale: "default", text: welcomeGreeting + " " }] }
+          : { ice_breakers: [{ locale: "default", call_to_actions: actions }] },
+      ],
+    });
+  });
+  assert.equal((await checkWelcome()).ok, true);
+  actions[0].payload = "wrong";
+  const status = await checkWelcome();
+  assert.equal(status.ok, false);
+  assert.match(status.message, /Greeting confirmed.*general inquiry/);
+});
+test("delayed confirmation only writes the missing greeting once", async (t) => {
+  let writes = 0,
+    reads = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      writes++;
+      assert.deepEqual(Object.keys(JSON.parse(String(init.body))), [
+        "greeting",
+      ]);
+      return Response.json({ result: "success" });
+    }
+    if (url.endsWith("fields=greeting"))
+      return Response.json({
+        data:
+          ++reads < 3
+            ? []
+            : [{ greeting: [{ locale: "default", text: welcomeGreeting }] }],
+      });
+    return Response.json({
+      data: [
+        {
+          ice_breakers: [
+            { locale: "default", call_to_actions: welcomeQuestions },
+          ],
+        },
+      ],
+    });
+  });
+  assert.equal((await publishWelcome()).ok, true);
+  assert.equal(writes, 1);
 });

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { authenticated, gmailConfigured, sameOrigin } from "@/lib/auth";
-import { configured } from "@/lib/facebook";
+import { configured } from "@/lib/facebook-pages";
 import { getDb } from "@/db";
 import { clients, appSettings } from "@/db/schema";
 import {
@@ -25,6 +25,7 @@ export async function GET() {
         clients: records,
         settings: settings[0]?.value ?? defaultAutomation,
         facebookConfigured: configured(),
+        inquiryConfigured: configured("inquiry"),
         gmailConfigured: gmailConfigured(),
       },
       { headers: { "Cache-Control": "no-store" } },

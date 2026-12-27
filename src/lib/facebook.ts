@@ -24,20 +24,11 @@ import { stageCv } from "./messenger-cv";
 import { candidateSchema } from "./model";
 import { converseWithAI } from "./recruitment-ai";
 import { extract } from "./messenger-extract";
-import {
-  applicationReceipt,
-  handleIntake,
-  type IntakeResult,
-} from "./recruitment-intake";
+import { applicationReceipt, type IntakeResult } from "./recruitment-intake";
 
-export function configured() {
-  return !!(
-    process.env.FACEBOOK_VERIFY_TOKEN &&
-    process.env.FACEBOOK_APP_SECRET &&
-    process.env.FACEBOOK_PAGE_ACCESS_TOKEN &&
-    process.env.FACEBOOK_PAGE_ID?.trim().match(/^\d+$/)
-  );
-}
+import { pageCredentials, threadPage } from "./facebook-pages";
+import type { FacebookPage } from "./messenger-welcome";
+import { pageIntake } from "./facebook-intake";
 export function matches(a: string, b: string) {
   const x = Buffer.from(a),
     y = Buffer.from(b);
@@ -85,7 +76,7 @@ export type Incoming = {
 };
 export function events(
   body: unknown,
-  page: string,
+  pages: string | string[],
   skipped: (reason: string) => void = () => {},
 ): Incoming[] {
   const payload = z
@@ -105,7 +96,8 @@ export function events(
     return result;
   }
   for (const entry of payload.data.entry) {
-    if (entry.id !== page) {
+    const page = entry.id;
+    if (!(Array.isArray(pages) ? pages : [pages]).includes(page)) {
       skipped("different Page ID");
       continue;
     }
@@ -281,7 +273,8 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
       .select()
       .from(appSettings)
       .where(eq(appSettings.id, "automation"));
-    if (!config?.value.enabled || !config.value.facebook) return;
+    const kind = threadPage(id);
+    if (!kind || !config?.value.enabled || !config.value[kind]) return;
     const [row] = await tx
       .select()
       .from(threads)
@@ -293,7 +286,7 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
     const state: Thread = row?.state ?? { stage: "menu" };
     let result: IntakeResult = event.manual
       ? { state: { ...state, stage: "paused", handoff: false } }
-      : await handleIntake(state, {
+      : await pageIntake(kind, state, {
           text: event.text.slice(0, 12000),
           messenger: true,
           cvLimit: 5,
@@ -374,16 +367,19 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
     return result.reply;
   });
 }
-export async function send(sender: string, reply: Reply) {
+export async function send(
+  sender: string,
+  reply: Reply,
+  kind: FacebookPage = "facebook",
+) {
+  const page = pageCredentials(kind);
+  if (!page) throw new Error("Facebook Page unavailable");
   const response = await fetch(
-    "https://graph.facebook.com/v25.0/" +
-      process.env.FACEBOOK_PAGE_ID?.trim() +
-      "/messages",
+    "https://graph.facebook.com/v25.0/" + page.id + "/messages",
     {
       method: "POST",
       headers: {
-        Authorization:
-          "Bearer " + process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim(),
+        Authorization: "Bearer " + page.token,
         "Content-Type": "application/json",
       },
       signal: AbortSignal.timeout(5500),
@@ -441,7 +437,9 @@ export async function receive(incoming: Incoming[]) {
           )
           .returning({ id: threads.id });
         if (claimed.length) {
-          await send(event.sender, reply);
+          const kind = threadPage(event.id);
+          if (!kind) throw new Error("Unknown Facebook Page");
+          await send(event.sender, reply, kind);
           sent++;
         }
       });

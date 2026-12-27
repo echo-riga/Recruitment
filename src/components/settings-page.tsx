@@ -1,7 +1,11 @@
 "use client";
 import { useState } from "react";
 import { requestJson } from "@/lib/request";
-import { welcomeGreeting, welcomeQuestions } from "@/lib/messenger-welcome";
+import {
+  welcomeGreeting,
+  starters,
+  type FacebookPage,
+} from "@/lib/messenger-welcome";
 import {
   Alert,
   Button,
@@ -15,7 +19,14 @@ import {
 } from "@mui/material";
 import { useAgency } from "./use-agency";
 import { LoadingState } from "./loading-feedback";
-function MessengerWelcome({ disabled }: { disabled: boolean }) {
+function MessengerWelcome({
+  disabled,
+  kind,
+}: {
+  disabled: boolean;
+  kind: FacebookPage;
+}) {
+  const welcomeQuestions = starters[kind];
   const [saving, setSaving] = useState<"GET" | "POST">();
   const [result, setResult] = useState<{
     severity: "success" | "warning" | "error";
@@ -26,7 +37,7 @@ function MessengerWelcome({ disabled }: { disabled: boolean }) {
     setResult(undefined);
     try {
       const status = await requestJson<{ ok: boolean; message: string }>(
-        "/api/facebook/welcome",
+        "/api/facebook/welcome?page=" + kind,
         { method },
       );
       setResult({
@@ -123,6 +134,7 @@ export default function SettingsPage({
           )}
         </Box>
         <Alert severity="info" sx={{ mb: 3 }}>
+          {data.demo && "No messages are being read or sent. "}
           Turn on Allow automations and each channel you want to use. Facebook
           requires a Page subscription in Meta. Gmail requires the Google Apps
           Script in the project setup guide. Once installed, it sends replies
@@ -164,7 +176,14 @@ export default function SettingsPage({
         {(
           [
             { key: "gmail", label: "Gmail automation" },
-            { key: "facebook", label: "Facebook Page automation" },
+            {
+              key: "facebook",
+              label: "Facebook Page automation · Recruitment",
+            },
+            {
+              key: "inquiry",
+              label: "Facebook Page automation · Insurance plans",
+            },
           ] as const
         ).map((channel) => (
           <Box
@@ -208,7 +227,11 @@ export default function SettingsPage({
                         ? data.gmailConfigured
                           ? "Server ready · verify Apps Script"
                           : "Server setup required"
-                        : data.facebookConfigured
+                        : (
+                              channel.key === "facebook"
+                                ? data.facebookConfigured
+                                : data.inquiryConfigured
+                            )
                           ? "Credentials configured"
                           : "Not connected"
                     }
@@ -217,13 +240,19 @@ export default function SettingsPage({
                 </Box>
               }
             />
-            {channel.key === "facebook" && data.facebookConfigured && (
-              <MessengerWelcome
-                disabled={
-                  data.busy || !data.settings.enabled || !data.settings.facebook
-                }
-              />
-            )}
+            {channel.key !== "gmail" &&
+              (channel.key === "facebook"
+                ? data.facebookConfigured
+                : data.inquiryConfigured) && (
+                <MessengerWelcome
+                  kind={channel.key}
+                  disabled={
+                    data.busy ||
+                    !data.settings.enabled ||
+                    !data.settings[channel.key]
+                  }
+                />
+              )}
           </Box>
         ))}
       </Paper>

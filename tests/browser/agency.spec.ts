@@ -117,7 +117,7 @@ test("automation settings start off, persist changes, and clearly show disconnec
   const master = page.getByRole("switch", { name: /Allow automations/ });
   const gmail = page.getByRole("switch", { name: /Gmail automation/ });
   const facebook = page.getByRole("switch", {
-    name: /Facebook Page automation/,
+    name: /Facebook Page automation · Recruitment/,
   });
   await expect(master).not.toBeChecked();
   await expect(gmail).toBeDisabled();
@@ -125,11 +125,17 @@ test("automation settings start off, persist changes, and clearly show disconnec
   await expect(gmail).toBeEnabled();
   await gmail.check();
   await facebook.check();
+  const inquiry = page.getByRole("switch", {
+    name: /Facebook Page automation · Insurance plans/,
+  });
+  await expect(inquiry).not.toBeChecked();
+  await inquiry.check();
   await page.reload();
   await open(page, "Settings");
   await expect(master).toBeChecked();
   await expect(gmail).toBeChecked();
   await expect(facebook).toBeChecked();
+  await expect(inquiry).toBeChecked();
   await master.uncheck();
   await expect(gmail).toBeDisabled();
   await page.reload();

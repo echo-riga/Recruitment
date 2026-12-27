@@ -1,3 +1,5 @@
+import { pageCredentials } from "./facebook-pages";
+import type { FacebookPage } from "./messenger-welcome";
 import { z } from "zod";
 
 type Profile = { name?: string; photo?: string };
@@ -7,10 +9,13 @@ const profiles = new Map<
 >();
 
 // Resolve existing and new inquiries alike. Messenger photo URLs can expire.
-export function facebookProfile(sender: string): Promise<Profile> {
-  const token = process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim();
+export function facebookProfile(
+  sender: string,
+  kind: FacebookPage = "facebook",
+): Promise<Profile> {
+  const token = pageCredentials(kind)?.token;
   if (!token || !/^\d+$/.test(sender)) return Promise.resolve({});
-  const key = process.env.FACEBOOK_PAGE_ID + ":" + sender;
+  const key = pageCredentials(kind)?.id + ":" + sender;
   const cached = profiles.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
   if (profiles.size >= 500) profiles.delete(profiles.keys().next().value!);
@@ -45,9 +50,12 @@ async function lookup(sender: string, token: string): Promise<Profile> {
 }
 
 // Resolve on click. A Page-scoped sender ID is not a Messenger thread ID.
-export async function messengerDestination(sender: string): Promise<string> {
-  const page = process.env.FACEBOOK_PAGE_ID?.trim();
-  const token = process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim();
+export async function messengerDestination(
+  sender: string,
+  kind: FacebookPage = "facebook",
+): Promise<string> {
+  const page = pageCredentials(kind)?.id;
+  const token = pageCredentials(kind)?.token;
   const inbox = new URL("https://business.facebook.com/latest/inbox/messenger");
   if (!page || !/^\d+$/.test(page)) return inbox.href;
   inbox.searchParams.set("asset_id", page);

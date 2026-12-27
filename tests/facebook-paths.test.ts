@@ -39,6 +39,12 @@ test("a client can change or decline a plan before sending the original question
 });
 
 test("Facebook profiles are cached and unavailable profiles do not block inquiries", async (t) => {
+  const oldPage = process.env.FACEBOOK_PAGE_ID;
+  process.env.FACEBOOK_PAGE_ID = "111";
+  t.after(() => {
+    if (oldPage === undefined) delete process.env.FACEBOOK_PAGE_ID;
+    else process.env.FACEBOOK_PAGE_ID = oldPage;
+  });
   const old = process.env.FACEBOOK_PAGE_ACCESS_TOKEN;
   process.env.FACEBOOK_PAGE_ACCESS_TOKEN = "test-token";
   t.after(() => {

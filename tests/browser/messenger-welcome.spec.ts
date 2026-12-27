@@ -19,17 +19,28 @@ test("only signed-in admins can publish a Page welcome from Settings", async ({
       json: {
         clients: [],
         facebookConfigured: true,
-        settings: { enabled: true, facebook: true, gmail: false },
+        inquiryConfigured: true,
+        settings: {
+          enabled: true,
+          facebook: true,
+          inquiry: true,
+          gmail: false,
+        },
       },
     }),
   );
   let calls = 0;
-  await page.route("**/api/facebook/welcome", (r) => {
+  await page.route("**/api/facebook/welcome?*", (r) => {
+    const kind = new URL(r.request().url()).searchParams.get("page");
+    if (kind === "inquiry")
+      return r.fulfill({ json: { ok: true, message: "Plans confirmed." } });
+    expect(kind).toBe("facebook");
     if (r.request().method() === "GET")
       return r.fulfill({
         json: {
           ok: false,
-          message: "Greeting confirmed. Unconfirmed questions: General inquiry",
+          message:
+            "Greeting confirmed. Unconfirmed questions: Talk to an advisor",
         },
       });
     expect(r.request().method()).toBe("POST");
@@ -39,17 +50,22 @@ test("only signed-in admins can publish a Page welcome from Settings", async ({
       : r.fulfill({
           json: {
             ok: true,
-            message: "Meta confirmed the greeting and all three questions.",
+            message: "Meta confirmed the greeting and both questions.",
           },
         });
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Open page menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
-  const publish = page.getByRole("button", { name: "Publish welcome screen" });
+  const publish = page
+    .getByRole("button", { name: "Publish welcome screen" })
+    .first();
   await expect(publish).toBeVisible();
   await expect(page.getByText("Can I get an insurance quote?")).toBeVisible();
-  await page.getByRole("button", { name: "Check status" }).click();
+  await expect(page.getByText("I want to talk to an advisor")).toHaveCount(2);
+  await page.getByRole("button", { name: "Check status" }).last().click();
+  await expect(page.getByText("Plans confirmed.")).toBeVisible();
+  await page.getByRole("button", { name: "Check status" }).first().click();
   await expect(page.getByText(/Greeting confirmed/)).toBeVisible();
   expect(calls).toBe(0);
   await publish.click();

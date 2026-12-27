@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { appSettings } from "@/db/schema";
 import { authenticated, sameOrigin } from "@/lib/auth";
-import { configured } from "@/lib/facebook";
+import { configured } from "@/lib/facebook-pages";
 import {
   checkWelcome,
   publishWelcome,
@@ -15,23 +15,26 @@ async function handle(req: Request) {
   if (!(await authenticated())) return error("Sign in required", 401);
   if (req.method === "POST" && !sameOrigin(req))
     return error("Invalid origin", 403);
-  if (!configured()) return error("Connect the Facebook Page first.", 503);
+  const kind = new URL(req.url).searchParams.get("page") ?? "facebook";
+  if (kind !== "facebook" && kind !== "inquiry")
+    return error("Invalid Facebook Page", 400);
+  if (!configured(kind)) return error("Connect the Facebook Page first.", 503);
   try {
     const json = (status: Awaited<ReturnType<typeof checkWelcome>>) =>
       Response.json(status, {
         headers: { "Cache-Control": "private, no-store" },
       });
-    if (req.method === "GET") return json(await checkWelcome());
+    if (req.method === "GET") return json(await checkWelcome(kind));
     const [settings] = await getDb()
       .select()
       .from(appSettings)
       .where(eq(appSettings.id, "automation"));
-    if (!settings?.value.enabled || !settings.value.facebook)
+    if (!settings?.value.enabled || !settings.value[kind])
       return error(
         "Enable Allow automations and Facebook Page automation first.",
         409,
       );
-    return json(await publishWelcome());
+    return json(await publishWelcome(kind));
   } catch (e) {
     return error(
       e instanceof ProfileError

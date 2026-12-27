@@ -30,6 +30,7 @@ type Inquiry = {
   missing?: string[];
   fields?: [string, string][];
   channel: "facebook" | "gmail";
+  pageLabel?: string;
   name: string;
   message: string;
   photo?: string;
@@ -373,6 +374,7 @@ export default function CandidateReviews({
                               color="text.secondary"
                             >
                               {channelNames[item.channel]}
+                              {item.pageLabel && " · " + item.pageLabel}
                               {item.receivedAt &&
                                 " · " +
                                   dateFormat.format(new Date(item.receivedAt))}

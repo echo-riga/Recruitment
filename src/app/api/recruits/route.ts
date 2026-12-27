@@ -1,3 +1,5 @@
+import { threadPage } from "@/lib/facebook-pages";
+import { pageLabels } from "@/lib/messenger-welcome";
 import { applicationFields, missingFields } from "@/lib/recruitment-intake";
 import { contactFields, missingContact } from "@/lib/quote-contact";
 import type { Details } from "@/lib/messenger-extract";
@@ -38,7 +40,7 @@ export async function GET(req: Request) {
       const id = z.string().uuid().safeParse(params.get("id"));
       if (!id.success) return jsonError();
       const [item] = await db
-        .select({ sender: inquiries.sender })
+        .select({ sender: inquiries.sender, threadId: inquiries.threadId })
         .from(inquiries)
         .where(
           and(
@@ -48,10 +50,12 @@ export async function GET(req: Request) {
           ),
         );
       if (!item) return jsonError();
+      const kind = threadPage(item.threadId);
+      if (!kind) return jsonError();
       return new Response(null, {
         status: 302,
         headers: {
-          Location: await messengerDestination(item.sender),
+          Location: await messengerDestination(item.sender, kind),
           "Cache-Control": "no-store",
           "Referrer-Policy": "no-referrer",
         },
@@ -87,12 +91,13 @@ export async function GET(req: Request) {
       });
     }
     const pending = isNull(inquiries.reviewedAt);
+    const scope = sql`case when ${inquiries.channel}='facebook' then ${inquiries.threadId} else ${inquiries.sender} end`;
     const [totals] = await db
       .select({
         unseen: sql<boolean>`coalesce(bool_or(${inquiries.seenAt} is null), false)`,
         candidate: sql<number>`count(*) filter (where ${inquiries.category}='candidate')::int`,
         client: sql<number>`count(*) filter (where ${inquiries.category}='client')::int`,
-        general: sql<number>`count(distinct (${inquiries.channel}, ${inquiries.sender})) filter (where ${inquiries.category}='general')::int`,
+        general: sql<number>`count(distinct (${inquiries.channel}, ${scope})) filter (where ${inquiries.category}='general')::int`,
       })
       .from(inquiries)
       .where(pending);
@@ -109,11 +114,9 @@ export async function GET(req: Request) {
     if (!tab.success)
       return Response.json({ error: "Invalid category." }, { status: 400 });
     const category = tab.data;
-    // Group general messages by sender only. Keep distinct applications and quote requests.
+    // Group Facebook by Page thread and Gmail by sender. Keep distinct applications and quote requests.
     const group =
-      category === "general"
-        ? [inquiries.channel, inquiries.sender]
-        : [inquiries.id];
+      category === "general" ? [inquiries.channel, scope] : [inquiries.id];
     const latest = db
       .selectDistinctOn(group)
       .from(inquiries)
@@ -129,6 +132,7 @@ export async function GET(req: Request) {
         id: latest.id,
         version: latest.messageId,
         channel: latest.channel,
+        threadId: latest.threadId,
         sender: latest.sender,
         message: latest.message,
         subject: latest.subject,
@@ -155,10 +159,11 @@ export async function GET(req: Request) {
       .offset(page.data * pageSize);
     const items = await Promise.all(
       rows.map(async (row) => {
-        const profile =
-          row.channel === "facebook"
-            ? await facebookProfile(row.sender)
-            : undefined;
+        const kind =
+          row.channel === "facebook" ? threadPage(row.threadId) : undefined;
+        const profile = kind
+          ? await facebookProfile(row.sender, kind)
+          : undefined;
         const person: Details = row.candidate ?? row.draft ?? {};
         const applicant = [person.firstName, person.lastName]
           .filter(Boolean)
@@ -191,6 +196,7 @@ export async function GET(req: Request) {
           id: row.id,
           version: row.version,
           channel: row.channel,
+          pageLabel: kind ? pageLabels[kind] : undefined,
           receivedAt: row.receivedAt,
           name:
             row.channel === "facebook" && name === row.sender
@@ -252,6 +258,7 @@ export async function PATCH(req: Request) {
       where shown.id=${id} and shown.message_id=${version} and pending.reviewed_at is null
         and pending.category=shown.category
         and (shown.category='general' or pending.id=shown.id)
+        and (shown.channel<>'facebook' or pending.thread_id=shown.thread_id)
         and pending.channel=shown.channel and pending.sender=shown.sender
         and (pending.received_at,pending.id) <= (shown.received_at,shown.id)
     `);

@@ -1,48 +1,52 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { events } from "../src/lib/facebook";
-import { handleIntake } from "../src/lib/recruitment-intake";
+import { pageIntake } from "../src/lib/facebook-intake";
 import { checkWelcome, publishWelcome } from "../src/lib/messenger-profile";
-import {
-  welcomeGreeting,
-  welcomeQuestions,
-} from "../src/lib/messenger-welcome";
+import { welcomeGreeting, starters } from "../src/lib/messenger-welcome";
+const welcomeQuestions = starters.facebook;
 delete process.env.CLOUDFLARE_API_TOKEN;
 process.env.FACEBOOK_PAGE_ID = "123";
 process.env.FACEBOOK_PAGE_ACCESS_TOKEN = "test";
 test("new visitors can tap each starter without a prior message", async () => {
   const replies = [];
-  for (const { payload, question } of welcomeQuestions) {
-    const [event] = events(
-      {
-        object: "page",
-        entry: [
-          {
-            id: "123",
-            messaging: [
-              {
-                sender: { id: "456" },
-                recipient: { id: "123" },
-                timestamp: Date.now(),
-                postback: { mid: "m", title: question, payload },
-              },
-            ],
-          },
-        ],
-      },
-      "123",
-    );
-    const result = await handleIntake(undefined, {
-      text: event.text,
-      messenger: true,
-    });
-    replies.push(result);
-  }
+  for (const kind of ["facebook", "inquiry"] as const)
+    for (const { payload, question } of starters[kind]) {
+      const [event] = events(
+        {
+          object: "page",
+          entry: [
+            {
+              id: "123",
+              messaging: [
+                {
+                  sender: { id: "456" },
+                  recipient: { id: "123" },
+                  timestamp: Date.now(),
+                  postback: { mid: "m", title: question, payload },
+                },
+              ],
+            },
+          ],
+        },
+        "123",
+      );
+      const result = await pageIntake(
+        kind,
+        { stage: "menu" },
+        {
+          text: event.text,
+          messenger: true,
+        },
+      );
+      replies.push(result);
+    }
   assert.match(replies[0].reply!.text, /financial advisor helps/i);
   assert.equal(replies[0].reply!.options?.[0], "How to apply for FA");
-  assert.equal(replies[1].state.stage, "client");
-  assert.match(replies[1].reply!.text, /which plan/i);
-  assert.ok(replies[2].inquiry);
+  assert.equal(replies[2].state.stage, "client");
+  assert.match(replies[2].reply!.text, /which plan/i);
+  assert.ok(replies[1].inquiry);
+  assert.ok(replies[3].inquiry);
 });
 test("publish preserves translations, verifies Meta and avoids repeat writes", async (t) => {
   const translation = { locale: "fr_FR", text: "Bonjour" };
@@ -76,7 +80,7 @@ test("profile update cannot report success until Meta confirms it", async (t) =>
   const status = await publishWelcome();
   assert.equal(status.ok, false);
   assert.match(status.message, /no default greeting/);
-  assert.match(status.message, /insurance quote/);
+  assert.match(status.message, /financial advisor/);
   assert.equal(mock.mock.calls.length, 9);
 });
 test("permission errors do not expose raw Meta error messages", async (t) => {
@@ -107,7 +111,7 @@ test("status checks accept reordered actions but reject incorrect routing", asyn
   actions[0].payload = "wrong";
   const status = await checkWelcome();
   assert.equal(status.ok, false);
-  assert.match(status.message, /Greeting confirmed.*general inquiry/);
+  assert.match(status.message, /Greeting confirmed.*talk to an advisor/);
 });
 test("delayed confirmation only writes the missing greeting once", async (t) => {
   let writes = 0,
@@ -137,6 +141,6 @@ test("delayed confirmation only writes the missing greeting once", async (t) => 
       ],
     });
   });
-  assert.equal((await publishWelcome()).ok, true);
+  assert.equal((await publishWelcome()).questionsOk, true);
   assert.equal(writes, 1);
 });

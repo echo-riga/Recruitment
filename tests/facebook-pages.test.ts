@@ -1,0 +1,150 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { pageIntake } from "../src/lib/facebook-intake";
+import { events, send } from "../src/lib/facebook";
+import { threadPage, pageCredentials } from "../src/lib/facebook-pages";
+import { automationSchema } from "../src/lib/agency";
+import { publishWelcome } from "../src/lib/messenger-profile";
+import { starters, welcomeGreeting } from "../src/lib/messenger-welcome";
+import { messengerDestination } from "../src/lib/facebook-profile";
+import type { Thread } from "../src/lib/messenger";
+delete process.env.CLOUDFLARE_API_TOKEN;
+Object.assign(process.env, {
+  FACEBOOK_PAGE_ID: "111",
+  FACEBOOK_PAGE_ACCESS_TOKEN: "first",
+  FACEBOOK_INQUIRY_PAGE_ID: "222",
+  FACEBOOK_INQUIRY_PAGE_ACCESS_TOKEN: "second",
+});
+const chat = (
+  kind: "facebook" | "inquiry",
+  text: string,
+  state: Thread = { stage: "menu" },
+) => pageIntake(kind, state, { text });
+test("each Page offers two paths including advisor handoff", async () => {
+  for (const kind of ["facebook", "inquiry"] as const) {
+    const greeting = await chat(kind, "hi");
+    assert.deepEqual(greeting.reply?.options, [
+      kind === "facebook" ? "Become an advisor" : "I want a quote",
+      "Talk to an advisor",
+    ]);
+    assert.equal((await chat(kind, "2")).inquiry, true);
+    assert.ok((await chat(kind, "I want to talk to an advisor")).inquiry);
+    assert.equal(
+      (await chat(kind, "Talk to an advisor", { stage: "paused" })).reply,
+      undefined,
+    );
+  }
+  assert.equal((await chat("inquiry", "1")).state.stage, "client");
+  assert.equal((await chat("facebook", "Apply")).state.stage, "consent");
+  assert.equal(
+    automationSchema.parse({ facebook: true, gmail: true, enabled: true })
+      .inquiry,
+    false,
+  );
+});
+test("wrong Page safely redirects, including attachments, typed messages and previous buttons", async () => {
+  for (const text of [
+    "I want a quote",
+    "Do you have PRUShield?",
+    "View plans",
+  ]) {
+    const result = await chat("facebook", text);
+    assert.match(result.reply!.text, /m.me\/222/);
+    assert.equal(result.quoteUpdate, undefined);
+  }
+  for (const text of [
+    "Apply",
+    "How to apply for FA",
+    "How do I become a financial advisor?",
+  ]) {
+    const result = await chat("inquiry", text);
+    assert.match(result.reply!.text, /m.me\/111/);
+    assert.equal(result.candidate, undefined);
+  }
+  const result = await pageIntake(
+    "inquiry",
+    { stage: "menu" },
+    {
+      text: "",
+      uploadCv: async () => {
+        throw Error("unexpected CV");
+      },
+    },
+  );
+  assert.match(result.reply!.text, /m.me\/111/);
+  const plan = await chat("inquiry", "Do you have PRUShield?");
+  const quote = await chat("inquiry", "Yes", plan.state);
+  assert.ok(quote.quoteUpdate);
+  assert.ok((await chat("inquiry", "Talk to an advisor", quote.state)).inquiry);
+});
+test("mixed webhooks and replies use each Page token even with identical sender IDs", async (t) => {
+  const incoming = events(
+    {
+      object: "page",
+      entry: ["111", "222", "333"].map((id) => ({
+        id,
+        messaging: [
+          {
+            timestamp: Date.now(),
+            recipient: { id },
+            sender: { id: "42" },
+            message: { mid: "test", text: "hi" },
+          },
+        ],
+      })),
+    },
+    ["111", "222"],
+  );
+  assert.deepEqual(
+    incoming.map((e) => e.id),
+    ["111:42", "222:42"],
+  );
+  assert.equal(threadPage("333:42"), undefined);
+  const calls: string[] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string | URL, init: RequestInit) => {
+      const id = String(url).includes("/222/") ? "222" : "111";
+      calls.push(
+        id + " " + (init.headers as Record<string, string>).Authorization,
+      );
+      return Response.json({ data: [] });
+    },
+  );
+  for (const event of incoming)
+    await send(event.sender, { text: "Test" }, threadPage(event.id)!);
+  assert.match(await messengerDestination("42", "inquiry"), /asset_id=222/);
+  assert.deepEqual(calls, [
+    "111 Bearer first",
+    "222 Bearer second",
+    "222 Bearer second",
+  ]);
+});
+test("publishing plans only touches the plans Page and rejects duplicate credentials", async (t) => {
+  let actions: typeof starters.inquiry = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.match(url, /222\/messenger_profile/);
+    assert.equal(
+      (init.headers as Record<string, string>).Authorization,
+      "Bearer second",
+    );
+    if (init.method === "POST") {
+      actions = JSON.parse(String(init.body)).ice_breakers[0].call_to_actions;
+      return Response.json({ result: "success" });
+    }
+    return Response.json({
+      data: [
+        {
+          greeting: [{ locale: "default", text: welcomeGreeting }],
+          ice_breakers: [{ locale: "default", call_to_actions: actions }],
+        },
+      ],
+    });
+  });
+  assert.ok((await publishWelcome("inquiry")).ok);
+  assert.deepEqual(actions, starters.inquiry);
+  process.env.FACEBOOK_INQUIRY_PAGE_ID = "111";
+  assert.equal(pageCredentials("inquiry"), undefined);
+  assert.equal(threadPage("111:42"), "facebook");
+});

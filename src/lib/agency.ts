@@ -110,10 +110,12 @@ export const automationSchema = z.object({
   enabled: z.boolean(),
   gmail: z.boolean(),
   facebook: z.boolean(),
+  inquiry: z.boolean().default(false),
 });
 export type AutomationSettings = z.infer<typeof automationSchema>;
 export const defaultAutomation: AutomationSettings = {
   enabled: false,
   gmail: false,
   facebook: false,
+  inquiry: false,
 };

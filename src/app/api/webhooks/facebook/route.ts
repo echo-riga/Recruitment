@@ -1,4 +1,5 @@
-import { configured, events, matches, receive, signed } from "@/lib/facebook";
+import { configured, pageKinds, pageCredentials } from "@/lib/facebook-pages";
+import { events, matches, receive, signed } from "@/lib/facebook";
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -17,7 +18,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!configured()) {
+  const pages = pageKinds
+    .filter((kind) => configured(kind))
+    .map((kind) => pageCredentials(kind)!.id);
+  if (!pages.length) {
     console.error("Messenger credentials incomplete");
     return new Response(null, { status: 503 });
   }
@@ -33,10 +37,8 @@ export async function POST(request: Request) {
     return new Response(null, { status: 403 });
   }
   try {
-    const incoming = events(
-      JSON.parse(raw.toString("utf8")),
-      process.env.FACEBOOK_PAGE_ID!.trim(),
-      (reason) => console.info("Messenger skipped event", reason),
+    const incoming = events(JSON.parse(raw.toString("utf8")), pages, (reason) =>
+      console.info("Messenger skipped event", reason),
     );
     console.info("Messenger signed webhook", { accepted: incoming.length });
     const sent = await receive(incoming);

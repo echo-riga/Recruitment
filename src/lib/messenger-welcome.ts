@@ -5,9 +5,9 @@ export const pageLabels = {
 };
 export const welcomeGreeting = {
   facebook:
-    "Hi! 👋 Welcome to RDFS, your trusted career partner. I’m the team’s automated assistant. How can I help you today?",
+    "Hi! Welcome to RDFS, your trusted career partner. I’m the team’s automated assistant. How can I help you today?",
   inquiry:
-    "Hi! 👋 Welcome to RDFS, your trusted financial advisor. I’m the team’s automated assistant. How can I help you today?",
+    "Hi! Welcome to RDFS, your trusted financial advisor. I’m the team’s automated assistant. How can I help you today?",
 };
 export const advisorLabel = "Talk to an advisor";
 const advisor = {

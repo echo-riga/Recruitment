@@ -23,6 +23,7 @@ const chat = (
 test("each Page offers two paths including advisor handoff", async () => {
   for (const kind of ["facebook", "inquiry"] as const) {
     const greeting = await chat(kind, "hi");
+    assert.doesNotMatch(greeting.reply!.text, /\p{Extended_Pictographic}/u);
     assert.match(
       greeting.reply!.text,
       kind === "facebook"
@@ -73,6 +74,7 @@ test("typed starters, quick replies and numbered choices start the same intake",
       /which insurance plan would you like to inquire about/i,
     );
     assert.equal(start.reply!.options, undefined);
+    assert.doesNotMatch(start.reply!.text, /\p{Extended_Pictographic}/u);
     assert.match(
       start.reply!.text,
       /Plan name[\s\S]*Full name[\s\S]*Phone number[\s\S]*Email address[\s\S]*Address[\s\S]*still unsure/,

@@ -7,7 +7,7 @@ export function startPlanForm(): IntakeResult {
   return {
     state: { stage: "client", planDraft: {} },
     reply: {
-      text: `Hi! 👋 Which insurance plan would you like to inquire about?
+      text: `Hi! Which insurance plan would you like to inquire about?
 
 To help our advisor assist you, kindly provide the following details:
 
@@ -19,7 +19,7 @@ To help our advisor assist you, kindly provide the following details:
 
 By sharing your details, you agree that we can use them to respond to your inquiry.
 
-If you’re still unsure which plan to choose, I’d be happy to walk you through our available options. 😊`,
+If you’re still unsure which plan to choose, I’d be happy to walk you through our available options.`,
     },
   };
 }

@@ -56,7 +56,7 @@ export function faOverview(filipino = false): Result {
 const options = [applyLabel, "I want to get a quote", "General inquiry"];
 export const menu: Reply = {
   text:
-    "Hi! 👋 I'm the team's chatbot. How can we help you today?\n\n" +
+    "Hi! I'm the team's chatbot. How can we help you today?\n\n" +
     options.map((label, i) => i + 1 + ". " + label).join("\n"),
   options,
 };

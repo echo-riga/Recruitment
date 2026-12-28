@@ -4,8 +4,8 @@ export const pageLabels = {
   inquiry: "Insurance plans",
 };
 export const introduction = {
-  facebook: "Hi! Welcome to RDFS, your trusted career partner.",
-  inquiry: "Hi! Welcome to RDFS, your trusted financial advisor.",
+  facebook: "Hi! This is your trusted career partner.",
+  inquiry: "Hi! This is your trusted financial advisor.",
 };
 export const menuPrompt = "How can we assist you today?";
 export const welcomeGreeting = {

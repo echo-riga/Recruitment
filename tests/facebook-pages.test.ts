@@ -120,11 +120,11 @@ test("every entry path introduces the Page once, even when skipping the menu", a
       assert.equal(first.reply.text.split(introduction[kind]).length, 2);
       const menu = await chat(kind, "Menu", first.state);
       assert.ok(menu.reply);
-      assert.doesNotMatch(menu.reply.text, /Welcome to RDFS/);
+      assert.doesNotMatch(menu.reply.text, /your trusted|RDFS/i);
       const next = await chat(kind, starters[kind][0].payload, menu.state);
-      assert.doesNotMatch(next.reply!.text, /Welcome to RDFS/);
+      assert.doesNotMatch(next.reply!.text, /your trusted|RDFS/i);
       const restart = await chat(kind, "Start over", next.state);
-      assert.doesNotMatch(restart.reply!.text, /Welcome to RDFS/);
+      assert.doesNotMatch(restart.reply!.text, /your trusted|RDFS/i);
     }
     const silent = await chat(kind, "Stop");
     assert.equal(silent.reply, undefined);
@@ -135,12 +135,15 @@ test("every entry path introduces the Page once, even when skipping the menu", a
 test("Hire offers two actions and Inquire offers three, with advisor handoff last", async () => {
   for (const kind of ["facebook", "inquiry"] as const) {
     const greeting = await chat(kind, "hi");
-    assert.doesNotMatch(greeting.reply!.text, /\p{Extended_Pictographic}/u);
+    assert.doesNotMatch(
+      greeting.reply!.text,
+      /RDFS|\p{Extended_Pictographic}/iu,
+    );
     assert.match(
       greeting.reply!.text,
       kind === "facebook"
-        ? /your trusted career partner/
-        : /your trusted financial advisor/,
+        ? /^Hi! This is your trusted career partner\./
+        : /^Hi! This is your trusted financial advisor\./,
     );
     assert.ok(greeting.reply!.text.startsWith(welcomeGreeting[kind]));
     assert.deepEqual(

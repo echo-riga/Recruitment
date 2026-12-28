@@ -283,7 +283,10 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
     if (row?.recent.includes(mid))
       return row.pending?.mid === mid ? row.pending.reply : undefined;
     // Only the completed conversation can review its latest submission.
-    const state: Thread = row?.state ?? { stage: "menu" };
+    // Pre-existing threads without a delivery marker are already in progress.
+    const state: Thread = row
+      ? { ...row.state, introduced: row.state.introduced ?? true }
+      : { stage: "menu", introduced: false };
     let result: IntakeResult = event.manual
       ? { state: { ...state, stage: "paused", handoff: false } }
       : await pageIntake(kind, state, {
@@ -355,7 +358,9 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
         result.state.handoff
           ? (result.candidate?.id ?? row?.candidateId ?? null)
           : null,
-      state: result.state,
+      // Pending replies can be replaced before delivery. Only the send
+      // transaction below commits the introduction marker.
+      state: { ...result.state, introduced: state.introduced },
       recent: [mid, ...(row?.recent ?? [])].slice(0, 128),
       pending: result.reply ? { mid, reply: result.reply } : null,
       updatedAt: new Date(),
@@ -428,7 +433,10 @@ export async function receive(incoming: Incoming[]) {
       await db.transaction(async (tx) => {
         const claimed = await tx
           .update(threads)
-          .set({ pending: null })
+          .set({
+            pending: null,
+            state: sql`jsonb_set(${threads.state}, '{introduced}', 'true'::jsonb)`,
+          })
           .where(
             and(
               eq(threads.id, event.id),

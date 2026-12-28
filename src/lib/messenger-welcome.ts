@@ -3,11 +3,14 @@ export const pageLabels = {
   facebook: "Recruitment",
   inquiry: "Insurance plans",
 };
+export const introduction = {
+  facebook: "Hi! Welcome to RDFS, your trusted career partner.",
+  inquiry: "Hi! Welcome to RDFS, your trusted financial advisor.",
+};
+export const menuPrompt = "How can we assist you today?";
 export const welcomeGreeting = {
-  facebook:
-    "Hi! Welcome to RDFS, your trusted career partner. How can we assist you today?",
-  inquiry:
-    "Hi! Welcome to RDFS, your trusted financial advisor. How can we assist you today?",
+  facebook: introduction.facebook + " " + menuPrompt,
+  inquiry: introduction.inquiry + " " + menuPrompt,
 };
 export const advisorLabel = "Talk to an advisor";
 const advisor = {

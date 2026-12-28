@@ -3,7 +3,8 @@ import { applyLabel, menu, type Thread, type Reply } from "./messenger";
 import {
   advisorLabel,
   starters,
-  welcomeGreeting,
+  introduction,
+  menuPrompt,
   type FacebookPage,
 } from "./messenger-welcome";
 import { pageCredentials } from "./facebook-pages";
@@ -19,12 +20,31 @@ export async function pageIntake(
   state: Thread,
   message: Parameters<typeof handleIntake>[1],
 ): Promise<IntakeResult> {
+  const result = await routePageMessage(kind, state, message);
+  if ((state.introduced || result.reply) && !result.state.introduced) {
+    result.state = { ...result.state, introduced: true };
+  }
+  if (!state.introduced && result.reply) {
+    const separator = result.reply.text.startsWith(menuPrompt) ? " " : "\n\n";
+    result.reply = {
+      ...result.reply,
+      text: introduction[kind] + separator + result.reply.text,
+    };
+  }
+  return result;
+}
+
+async function routePageMessage(
+  kind: FacebookPage,
+  state: Thread,
+  message: Parameters<typeof handleIntake>[1],
+): Promise<IntakeResult> {
   const recruitment = kind === "facebook";
   const actions = starters[kind];
   const options = actions.map((action) => action.payload);
   const greeting: Reply = {
     text:
-      welcomeGreeting[kind] +
+      menuPrompt +
       "\n\n" +
       actions.map((action, i) => i + 1 + ". " + action.question).join("\n"),
     options,

@@ -37,6 +37,7 @@ export type Thread = {
   skipped?: Field[];
   reviewing?: boolean;
   greetedAt?: number;
+  introduced?: boolean;
   aiHistory?: { user: string; assistant: string }[];
 };
 export type Reply = { text: string; options?: string[] };

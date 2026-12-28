@@ -5,7 +5,11 @@ import { events, send } from "../src/lib/facebook";
 import { threadPage, pageCredentials } from "../src/lib/facebook-pages";
 import { automationSchema } from "../src/lib/agency";
 import { publishWelcome } from "../src/lib/messenger-profile";
-import { starters, welcomeGreeting } from "../src/lib/messenger-welcome";
+import {
+  introduction,
+  starters,
+  welcomeGreeting,
+} from "../src/lib/messenger-welcome";
 import { messengerDestination } from "../src/lib/facebook-profile";
 import type { Thread } from "../src/lib/messenger";
 delete process.env.CLOUDFLARE_API_TOKEN;
@@ -20,6 +24,40 @@ const chat = (
   text: string,
   state: Thread = { stage: "menu" },
 ) => pageIntake(kind, state, { text });
+test("every entry path introduces the Page once, even when skipping the menu", async () => {
+  for (const kind of ["facebook", "inquiry"] as const) {
+    for (const text of [
+      ...starters[kind].flatMap((item, index) => [
+        item.payload,
+        item.question,
+        String(index + 1),
+      ]),
+      "Hi",
+      "Menu",
+      "Apply",
+      "Do you have PRUShield?",
+    ]) {
+      const first = await chat(kind, text);
+      assert.ok(first.reply);
+      assert.ok(
+        first.reply.text.startsWith(introduction[kind]),
+        kind + ": " + text,
+      );
+      assert.equal(first.reply.text.split(introduction[kind]).length, 2);
+      const menu = await chat(kind, "Menu", first.state);
+      assert.ok(menu.reply);
+      assert.doesNotMatch(menu.reply.text, /Welcome to RDFS/);
+      const next = await chat(kind, starters[kind][0].payload, menu.state);
+      assert.doesNotMatch(next.reply!.text, /Welcome to RDFS/);
+      const restart = await chat(kind, "Start over", next.state);
+      assert.doesNotMatch(restart.reply!.text, /Welcome to RDFS/);
+    }
+    const silent = await chat(kind, "Stop");
+    assert.equal(silent.reply, undefined);
+    const resumed = await chat(kind, "Menu", silent.state);
+    assert.ok(resumed.reply?.text.startsWith(introduction[kind]));
+  }
+});
 test("Hire offers two actions and Inquire offers three, with advisor handoff last", async () => {
   for (const kind of ["facebook", "inquiry"] as const) {
     const greeting = await chat(kind, "hi");

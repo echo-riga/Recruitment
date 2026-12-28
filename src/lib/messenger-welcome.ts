@@ -13,15 +13,15 @@ const advisor = {
 export const starters = {
   facebook: [
     {
-      question: "How do I become a financial advisor?",
-      payload: "How do I become a financial advisor?",
+      question: "How do I apply to be a financial advisor?",
+      payload: "How to apply for FA",
     },
     advisor,
   ],
   inquiry: [
     {
-      question: "Can I get an insurance quote?",
-      payload: "I want to get a quote",
+      question: "How can I inquire about insurance plans?",
+      payload: "Inquire about plans",
     },
     advisor,
   ],

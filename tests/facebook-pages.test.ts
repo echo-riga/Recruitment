@@ -24,7 +24,7 @@ test("each Page offers two paths including advisor handoff", async () => {
   for (const kind of ["facebook", "inquiry"] as const) {
     const greeting = await chat(kind, "hi");
     assert.deepEqual(greeting.reply?.options, [
-      kind === "facebook" ? "Become an advisor" : "I want a quote",
+      kind === "facebook" ? "How to apply for FA" : "Inquire about plans",
       "Talk to an advisor",
     ]);
     assert.equal((await chat(kind, "2")).inquiry, true);
@@ -42,11 +42,43 @@ test("each Page offers two paths including advisor handoff", async () => {
     false,
   );
 });
+test("typed starters, quick replies and numbered choices start the same intake", async () => {
+  for (const text of [
+    "1",
+    starters.facebook[0].question,
+    starters.facebook[0].payload,
+  ]) {
+    const form = await chat("facebook", text);
+    assert.equal(form.state.stage, "consent");
+    assert.match(
+      form.reply!.text,
+      /Full name[\s\S]*Birth date[\s\S]*Mobile number/i,
+    );
+  }
+  for (const text of [
+    "1",
+    starters.inquiry[0].question,
+    starters.inquiry[0].payload,
+  ]) {
+    const start = await chat("inquiry", text);
+    assert.match(start.reply!.text, /which plan/i);
+    assert.ok(start.reply!.options?.includes("View plans"));
+    const plan = await chat("inquiry", "PRUShield", start.state);
+    assert.equal(plan.quoteUpdate, undefined);
+    const confirmed = await chat("inquiry", "Yes", plan.state);
+    assert.ok(confirmed.quoteUpdate);
+    assert.match(
+      confirmed.reply!.text,
+      /Full name[\s\S]*Phone number[\s\S]*Email[\s\S]*Address/,
+    );
+  }
+});
 test("wrong Page safely redirects, including attachments, typed messages and previous buttons", async () => {
   for (const text of [
     "I want a quote",
     "Do you have PRUShield?",
     "View plans",
+    starters.inquiry[0].question,
   ]) {
     const result = await chat("facebook", text);
     assert.match(result.reply!.text, /m.me\/222/);
@@ -55,6 +87,7 @@ test("wrong Page safely redirects, including attachments, typed messages and pre
   for (const text of [
     "Apply",
     "How to apply for FA",
+    starters.facebook[0].question,
     "How do I become a financial advisor?",
   ]) {
     const result = await chat("inquiry", text);

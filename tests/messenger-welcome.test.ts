@@ -76,8 +76,8 @@ test("new visitors can tap each starter without a prior message", async () => {
       );
       replies.push(result);
     }
-  assert.match(replies[0].reply!.text, /financial advisor helps/i);
-  assert.equal(replies[0].reply!.options?.[0], "How to apply for FA");
+  assert.equal(replies[0].state.stage, "consent");
+  assert.match(replies[0].reply!.text, /Full name/i);
   assert.equal(replies[2].state.stage, "client");
   assert.match(replies[2].reply!.text, /which plan/i);
   assert.ok(replies[1].inquiry);

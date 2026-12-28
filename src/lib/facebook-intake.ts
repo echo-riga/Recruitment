@@ -15,10 +15,7 @@ export async function pageIntake(
 ): Promise<IntakeResult> {
   const recruitment = kind === "facebook";
   const first = starters[kind][0];
-  const options = [
-    recruitment ? "Become an advisor" : "I want a quote",
-    advisorLabel,
-  ];
+  const options = [first.payload, advisorLabel];
   const greeting: Reply = {
     text:
       welcomeGreeting +
@@ -67,9 +64,10 @@ export async function pageIntake(
   else if (
     (choosing && cmd === "1") ||
     cmd === options[0].toLowerCase() ||
-    text === first.question
+    cmd === first.question.toLowerCase().replace(/\?$/, "") ||
+    (recruitment && cmd === "become an advisor")
   )
-    text = first.payload;
+    text = recruitment ? applyLabel : "I want to get a quote";
   const advisor = text === advisorLabel;
   if (
     !advisor &&
@@ -86,7 +84,7 @@ export async function pageIntake(
       return redirect();
     if (
       recruitment &&
-      /^(?:i want (?:to get )?a quote|view plans|change plan|quote|can i get an insurance quote)$/i.test(
+      /^(?:i want (?:to get )?a quote|view plans|change plan|quote|can i get an insurance quote|(?:how can i )?inquire about (?:insurance )?plans)$/i.test(
         text.replace(/[?!.]+$/, ""),
       )
     )
@@ -114,6 +112,18 @@ export async function pageIntake(
   const reply = result.reply;
   if (!reply) return result;
   const choices = reply.options ?? [];
+  if (
+    !recruitment &&
+    text === "I want to get a quote" &&
+    result.state.stage === "client" &&
+    !result.state.clientPlan
+  ) {
+    result.reply = {
+      ...reply,
+      text: "Which plan are you interested in? Send the plan name or tap View plans to explore your options.\n\nIf you request a quote, I’ll ask for your full name, phone number, email and address so an advisor can follow up.",
+    };
+    return result;
+  }
   if (
     reply === menu ||
     reply.options === menu.options ||

@@ -25,6 +25,8 @@ test("verify the deployed insurance token separately from the recruitment token"
     return Response.json(result);
   });
   assert.equal(await verifyPageIdentity("inquiry"), "456");
+  result = { error: { code: 100 } };
+  assert.equal(await verifyPageIdentity("inquiry"), undefined);
   result = { id: "123" };
   await assert.rejects(
     verifyPageIdentity("inquiry"),

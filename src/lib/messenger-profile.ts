@@ -63,13 +63,15 @@ export async function verifyPageIdentity(kind: FacebookPage) {
     );
   if (token === id)
     throw new ProfileError(key + " contains the Page ID instead of a token.");
+  // A failed identity lookup alone must not block Page-specific requests.
   const res = await fetch("https://graph.facebook.com/v25.0/me?fields=id", {
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(4800),
     headers: { Authorization: "Bearer " + token },
-  });
-  const json = await res.json();
+  }).catch(() => undefined);
+  if (!res) return;
+  const json = await res.json().catch(() => undefined);
   if (json?.error?.code === 190)
     throw tokenError(id, json.error.error_subcode, true);
   if (
@@ -78,11 +80,7 @@ export async function verifyPageIdentity(kind: FacebookPage) {
     typeof json?.id !== "string" ||
     !/^\d+$/.test(json.id)
   )
-    throw new ProfileError(
-      "Meta could not verify the token identity for Page " +
-        id +
-        ". Try again.",
-    );
+    return;
   if (json.id !== id)
     throw new ProfileError(
       "Meta accepted " +

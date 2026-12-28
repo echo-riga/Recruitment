@@ -30,7 +30,9 @@ async function handle(req: Request) {
       const status = await checkWelcome(kind);
       return json({
         ...status,
-        message: "Page " + id + " verified. " + status.message,
+        message: id
+          ? "Page " + id + " verified. " + status.message
+          : status.message,
       });
     }
     const [settings] = await getDb()

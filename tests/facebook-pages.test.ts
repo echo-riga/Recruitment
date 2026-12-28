@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pageIntake } from "../src/lib/facebook-intake";
+import { pageIntake, startsMessengerSession } from "../src/lib/facebook-intake";
 import { events, send } from "../src/lib/facebook";
 import { threadPage, pageCredentials } from "../src/lib/facebook-pages";
 import { automationSchema } from "../src/lib/agency";
@@ -24,6 +24,80 @@ const chat = (
   text: string,
   state: Thread = { stage: "menu" },
 ) => pageIntake(kind, state, { text });
+test("only welcome postbacks restart introductions within 24 hours", async () => {
+  for (const kind of ["facebook", "inquiry"] as const) {
+    const id = kind === "facebook" ? "111" : "222";
+    const base = {
+      timestamp: Date.now(),
+      sender: { id: "42" },
+      recipient: { id },
+    };
+    for (const { payload } of starters[kind]) {
+      const incoming = events(
+        {
+          object: "page",
+          entry: [
+            {
+              id,
+              messaging: [
+                { ...base, postback: { mid: "ice", payload } },
+                {
+                  ...base,
+                  message: { mid: "quick", quick_reply: { payload } },
+                },
+                { ...base, message: { mid: "text", text: payload } },
+              ],
+            },
+          ],
+        },
+        id,
+      );
+      const state: Thread = { stage: "menu", introduced: true };
+      const previous = new Date(base.timestamp - 1000);
+      assert.deepEqual(
+        incoming.map((event) =>
+          startsMessengerSession(kind, state, event, previous),
+        ),
+        [true, false, false],
+      );
+      assert.equal(
+        startsMessengerSession(
+          kind,
+          { stage: "paused" },
+          incoming[0],
+          previous,
+        ),
+        false,
+      );
+    }
+  }
+});
+test("24 hours of inactivity renews greetings and new inquiries but not follow-ups", () => {
+  const previous = new Date(0);
+  const renew = (
+    text: string,
+    state: Thread = { stage: "menu" },
+    elapsed = 86400000,
+  ) =>
+    startsMessengerSession(
+      "inquiry",
+      state,
+      { text, manual: false, receivedAt: new Date(elapsed) },
+      previous,
+    );
+  assert.equal(renew("Hi", undefined, 86399999), false);
+  assert.equal(renew("Hi"), true);
+  assert.equal(renew("Kumusta po!"), true);
+  assert.equal(renew("What insurance plans do you offer?"), true);
+  assert.equal(renew("PRUShield", { stage: "client", planDraft: {} }), false);
+  assert.equal(
+    renew("Yes", { stage: "client", clientPlan: "PRUShield" }),
+    false,
+  );
+  assert.equal(renew("Full name: Alex Cruz", { stage: "consent" }), false);
+  assert.equal(renew("How much is that plan?"), false);
+  assert.equal(renew("Menu"), false);
+});
 test("every entry path introduces the Page once, even when skipping the menu", async () => {
   for (const kind of ["facebook", "inquiry"] as const) {
     for (const text of [

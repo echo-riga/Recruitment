@@ -15,6 +15,71 @@ import {
 } from "./facebook-plan-form";
 import { contactPrompt, missingContact } from "./quote-contact";
 
+type SessionEvent = {
+  text: string;
+  button?: "postback" | "quick_reply";
+  receivedAt?: Date;
+  manual: boolean;
+};
+
+// The published ice breakers arrive as postbacks. In-chat quick replies and
+// typed text can have exactly the same payload but don't reopen the chat.
+export function startsMessengerSession(
+  kind: FacebookPage,
+  state: Thread,
+  event: SessionEvent,
+  previous: Date,
+) {
+  if (event.manual || (state.stage === "paused" && !state.handoff))
+    return false;
+  const text = event.text.trim();
+  const actions = starters[kind];
+  if (event.button === "postback")
+    return actions.some((action) => action.payload === text);
+  if (
+    event.button ||
+    (event.receivedAt?.getTime() ?? Date.now()) - previous.getTime() < 86400000
+  )
+    return false;
+
+  const cmd = text.toLowerCase().replace(/[.!?]+$/, "");
+  if (
+    /^(?:hi|hello|hey|good (?:morning|afternoon|evening)|kumusta|kamusta)(?: po)?$/.test(
+      cmd,
+    )
+  )
+    return true;
+  if (
+    actions.some((action) => action.question.toLowerCase() === cmd) ||
+    /^(?:i want to apply|apply|apply as an fa|i want a quote|get a quote|how (?:can|do) i apply|how to apply|paano (?:po )?(?:mag[ -]?)?apply|what (?:insurance )?plans do you offer)\b/i.test(
+      cmd,
+    )
+  )
+    return true;
+  // A late answer, quote confirmation or change of plan continues the same flow.
+  if (
+    state.planDraft ||
+    state.quoteContact ||
+    state.draft ||
+    !["menu", "complete"].includes(state.stage)
+  )
+    return false;
+  if (
+    /^(?:menu|start over|restart|yes|no|thanks|thank you|salamat|ok|okay|confirm|send it|change plan|view plans|[123])\b/i.test(
+      cmd,
+    )
+  )
+    return false;
+  return (
+    /\b(?:apply|application|hiring|career|financial advisor|maging fa|insurance|plans?|quote|quotation|pru\w+|inquire|inquiry|talk to an advisor)\b/i.test(
+      cmd,
+    ) &&
+    !/\b(?:that|those|it|instead|another|other|previous|follow[ -]?up|status)\b/i.test(
+      cmd,
+    )
+  );
+}
+
 export async function pageIntake(
   kind: FacebookPage,
   state: Thread,

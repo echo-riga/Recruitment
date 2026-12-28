@@ -28,7 +28,7 @@ import { applicationReceipt, type IntakeResult } from "./recruitment-intake";
 
 import { pageCredentials, threadPage } from "./facebook-pages";
 import type { FacebookPage } from "./messenger-welcome";
-import { pageIntake } from "./facebook-intake";
+import { pageIntake, startsMessengerSession } from "./facebook-intake";
 export function matches(a: string, b: string) {
   const x = Buffer.from(a),
     y = Buffer.from(b);
@@ -66,6 +66,7 @@ const eventSchema = z.object({
     .optional(),
 });
 export type Incoming = {
+  button?: "postback" | "quick_reply";
   files?: string[];
   id: string;
   mid: string;
@@ -139,6 +140,11 @@ export function events(
         continue;
       }
       result.push({
+        ...(message?.quick_reply
+          ? { button: "quick_reply" as const }
+          : postback
+            ? { button: "postback" as const }
+            : {}),
         ...(files?.length ? { files } : {}),
         id: page + ":" + user,
         sender: user,
@@ -285,7 +291,12 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
     // Only the completed conversation can review its latest submission.
     // Pre-existing threads without a delivery marker are already in progress.
     const state: Thread = row
-      ? { ...row.state, introduced: row.state.introduced ?? true }
+      ? {
+          ...row.state,
+          introduced:
+            !startsMessengerSession(kind, row.state, event, row.updatedAt) &&
+            (row.state.introduced ?? true),
+        }
       : { stage: "menu", introduced: false };
     let result: IntakeResult = event.manual
       ? { state: { ...state, stage: "paused", handoff: false } }
@@ -363,7 +374,12 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
       state: { ...result.state, introduced: state.introduced },
       recent: [mid, ...(row?.recent ?? [])].slice(0, 128),
       pending: result.reply ? { mid, reply: result.reply } : null,
-      updatedAt: new Date(),
+      updatedAt: new Date(
+        Math.max(
+          row?.updatedAt.getTime() ?? 0,
+          event.receivedAt?.getTime() ?? Date.now(),
+        ),
+      ),
     };
     await tx
       .insert(threads)

@@ -79,7 +79,7 @@ test("new visitors can tap each starter without a prior message", async () => {
   assert.equal(replies[0].state.stage, "consent");
   assert.match(replies[0].reply!.text, /Full name/i);
   assert.equal(replies[2].state.stage, "client");
-  assert.match(replies[2].reply!.text, /which plan/i);
+  assert.match(replies[2].reply!.text, /which insurance plan/i);
   assert.ok(replies[1].inquiry);
   assert.ok(replies[3].inquiry);
 });
@@ -104,7 +104,10 @@ test("publish preserves translations, verifies Meta and avoids repeat writes", a
   await publishWelcome();
   assert.deepEqual(methods, ["GET", "GET", "POST", "GET", "GET", "GET", "GET"]);
   assert.deepEqual(profile, {
-    greeting: [{ locale: "default", text: welcomeGreeting }, translation],
+    greeting: [
+      { locale: "default", text: welcomeGreeting.facebook },
+      translation,
+    ],
     ice_breakers: [{ locale: "default", call_to_actions: welcomeQuestions }],
   });
 });
@@ -137,7 +140,11 @@ test("status checks accept reordered actions but reject incorrect routing", asyn
     return Response.json({
       data: [
         url.endsWith("fields=greeting")
-          ? { greeting: [{ locale: "default", text: welcomeGreeting + " " }] }
+          ? {
+              greeting: [
+                { locale: "default", text: welcomeGreeting.facebook + " " },
+              ],
+            }
           : { ice_breakers: [{ locale: "default", call_to_actions: actions }] },
       ],
     });
@@ -164,7 +171,13 @@ test("delayed confirmation only writes the missing greeting once", async (t) => 
         data:
           ++reads < 3
             ? []
-            : [{ greeting: [{ locale: "default", text: welcomeGreeting }] }],
+            : [
+                {
+                  greeting: [
+                    { locale: "default", text: welcomeGreeting.facebook },
+                  ],
+                },
+              ],
       });
     return Response.json({
       data: [

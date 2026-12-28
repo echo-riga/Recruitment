@@ -7,7 +7,19 @@ export function startPlanForm(): IntakeResult {
   return {
     state: { stage: "client", planDraft: {} },
     reply: {
-      text: "Which plan are you interested in? If you saw it in a post, you can use the name from there. Please send these details so an advisor can follow up.\n\n• Plan name\n• Full name\n• Phone number\n• Email\n• Address\n\nBy sharing your details, you agree that we can use them to respond to your inquiry.\n\nNot sure which plan to choose? I can explain the available plans. Just say “View plans”.",
+      text: `Hi! 👋 Which insurance plan would you like to inquire about?
+
+To help our advisor assist you, kindly provide the following details:
+
+• Plan name
+• Full name
+• Phone number
+• Email address
+• Address
+
+By sharing your details, you agree that we can use them to respond to your inquiry.
+
+If you’re still unsure which plan to choose, I’d be happy to walk you through our available options. 😊`,
     },
   };
 }
@@ -75,7 +87,7 @@ export function readPlanForm(
     return {
       state: next,
       reply: {
-        text: "Which plan are you interested in? Send the plan name, or say “View plans” if you’d like help choosing.",
+        text: "Which insurance plan would you like to inquire about? If you’re unsure, I can walk you through the available options.",
       },
     };
   const remaining = missing.length
@@ -95,7 +107,7 @@ export function readPlanForm(
 }
 
 export function wantsPlanHelp(text: string) {
-  return /^(?:not sure|unsure|i(?:’|')?m not sure|i don['’]?t know|di ko alam|hindi ko alam|explain (?:the )?(?:available )?plans|show (?:me )?(?:the )?plans|view plans)(?: yet| po)?[.!?]*$/i.test(
+  return /^(?:(?:can you |please )?walk me through (?:the |your )?(?:available )?(?:options|plans)|not sure|unsure|i(?:’|')?m (?:still )?(?:not sure|unsure)|i don['’]?t know|di ko alam|hindi ko alam|explain (?:the )?(?:available )?plans|show (?:me )?(?:the )?plans|view plans)(?: yet| po)?[.!?]*$/i.test(
     text,
   )
     ? browse

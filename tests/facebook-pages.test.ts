@@ -23,6 +23,13 @@ const chat = (
 test("each Page offers two paths including advisor handoff", async () => {
   for (const kind of ["facebook", "inquiry"] as const) {
     const greeting = await chat(kind, "hi");
+    assert.match(
+      greeting.reply!.text,
+      kind === "facebook"
+        ? /your trusted career partner/
+        : /your trusted financial advisor/,
+    );
+    assert.ok(greeting.reply!.text.startsWith(welcomeGreeting[kind]));
     assert.deepEqual(greeting.reply?.options, [
       kind === "facebook" ? "How to apply for FA" : "Inquire about plans",
       "Talk to an advisor",
@@ -61,11 +68,14 @@ test("typed starters, quick replies and numbered choices start the same intake",
     starters.inquiry[0].payload,
   ]) {
     const start = await chat("inquiry", text);
-    assert.match(start.reply!.text, /which plan/i);
+    assert.match(
+      start.reply!.text,
+      /which insurance plan would you like to inquire about/i,
+    );
     assert.equal(start.reply!.options, undefined);
     assert.match(
       start.reply!.text,
-      /Plan name[\s\S]*Full name[\s\S]*Phone number[\s\S]*Email[\s\S]*Address[\s\S]*Not sure/,
+      /Plan name[\s\S]*Full name[\s\S]*Phone number[\s\S]*Email address[\s\S]*Address[\s\S]*still unsure/,
     );
     const plan = await chat("inquiry", "PRUShield", start.state);
     assert.equal(plan.quoteUpdate, undefined);
@@ -117,6 +127,7 @@ test("plan form keeps contact details separate until confirmation", async () => 
     "View plans",
     "I'm not sure",
     "Explain the available plans",
+    "Walk me through the options",
   ]) {
     const help = await chat("inquiry", input, start.state);
     assert.match(help.reply!.text, /PRULifetime Income/);
@@ -206,6 +217,7 @@ test("mixed webhooks and replies use each Page token even with identical sender 
 });
 test("publishing plans only touches the plans Page and rejects duplicate credentials", async (t) => {
   let actions: typeof starters.inquiry = [];
+  let greeting = welcomeGreeting.facebook;
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     assert.match(url, /222\/messenger_profile/);
     assert.equal(
@@ -213,13 +225,15 @@ test("publishing plans only touches the plans Page and rejects duplicate credent
       "Bearer second",
     );
     if (init.method === "POST") {
-      actions = JSON.parse(String(init.body)).ice_breakers[0].call_to_actions;
+      const body = JSON.parse(String(init.body));
+      actions = body.ice_breakers[0].call_to_actions;
+      greeting = body.greeting[0].text;
       return Response.json({ result: "success" });
     }
     return Response.json({
       data: [
         {
-          greeting: [{ locale: "default", text: welcomeGreeting }],
+          greeting: [{ locale: "default", text: greeting }],
           ice_breakers: [{ locale: "default", call_to_actions: actions }],
         },
       ],
@@ -227,6 +241,7 @@ test("publishing plans only touches the plans Page and rejects duplicate credent
   });
   assert.ok((await publishWelcome("inquiry")).ok);
   assert.deepEqual(actions, starters.inquiry);
+  assert.equal(greeting, welcomeGreeting.inquiry);
   process.env.FACEBOOK_INQUIRY_PAGE_ID = "111";
   assert.equal(pageCredentials("inquiry"), undefined);
   assert.equal(threadPage("111:42"), "facebook");

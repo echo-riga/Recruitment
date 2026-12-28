@@ -24,7 +24,7 @@ export async function pageIntake(
   const options = [first.payload, advisorLabel];
   const greeting: Reply = {
     text:
-      welcomeGreeting +
+      welcomeGreeting[kind] +
       "\n\n1. " +
       first.question +
       "\n2. " +

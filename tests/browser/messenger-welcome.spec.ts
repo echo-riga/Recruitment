@@ -61,6 +61,8 @@ test("only signed-in admins can publish a Page welcome from Settings", async ({
     .getByRole("button", { name: "Publish welcome screen" })
     .first();
   await expect(publish).toBeVisible();
+  await expect(page.getByText(/your trusted career partner/)).toBeVisible();
+  await expect(page.getByText(/your trusted financial advisor/)).toBeVisible();
   await expect(
     page.getByText("How do I apply to be a financial advisor?"),
   ).toBeVisible();

@@ -63,7 +63,7 @@ function MessengerWelcome({
         Replace the default greeting and questions for first-time visitors.
       </Typography>
       <Box sx={{ my: 2, p: 2, borderRadius: 2, bgcolor: "background.default" }}>
-        <Typography sx={{ mb: 1 }}>{welcomeGreeting}</Typography>
+        <Typography sx={{ mb: 1 }}>{welcomeGreeting[kind]}</Typography>
         {welcomeQuestions.map(({ question }) => (
           <Typography
             key={question}

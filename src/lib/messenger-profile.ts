@@ -170,7 +170,7 @@ function inspect(current: Profile, kind: FacebookPage) {
     current.ice_breakers.find((item) => item.locale === "default")
       ?.call_to_actions ?? [];
   const greetingOk =
-    !!greeting && normalize(greeting.text) === normalize(welcomeGreeting);
+    !!greeting && normalize(greeting.text) === normalize(welcomeGreeting[kind]);
   const missing = welcomeQuestions.filter(
     (expected) =>
       !questions.some(
@@ -209,7 +209,7 @@ export async function publishWelcome(kind: FacebookPage = "facebook") {
   const update: Partial<Profile> = {};
   if (!before.greetingOk)
     update.greeting = [
-      { locale: "default", text: welcomeGreeting },
+      { locale: "default", text: welcomeGreeting[kind] },
       ...current.greeting.filter((item) => item.locale !== "default"),
     ];
   if (!before.questionsOk)

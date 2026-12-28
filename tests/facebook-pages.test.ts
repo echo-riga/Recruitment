@@ -62,7 +62,11 @@ test("typed starters, quick replies and numbered choices start the same intake",
   ]) {
     const start = await chat("inquiry", text);
     assert.match(start.reply!.text, /which plan/i);
-    assert.ok(start.reply!.options?.includes("View plans"));
+    assert.equal(start.reply!.options, undefined);
+    assert.match(
+      start.reply!.text,
+      /Plan name[\s\S]*Full name[\s\S]*Phone number[\s\S]*Email[\s\S]*Address[\s\S]*Not sure/,
+    );
     const plan = await chat("inquiry", "PRUShield", start.state);
     assert.equal(plan.quoteUpdate, undefined);
     const confirmed = await chat("inquiry", "Yes", plan.state);
@@ -71,6 +75,52 @@ test("typed starters, quick replies and numbered choices start the same intake",
       confirmed.reply!.text,
       /Full name[\s\S]*Phone number[\s\S]*Email[\s\S]*Address/,
     );
+  }
+});
+test("plan form keeps contact details separate until confirmation", async () => {
+  const start = await chat("inquiry", "Inquire about plans");
+  for (const input of [
+    "PRUShield\nAlex Cruz\n09123456789\nalex@example.org\nPasig",
+    "Plan name: PRUShield\nFull name: Alex Cruz\nPhone number: 09123456789\nEmail: alex@example.org\nAddress: Pasig",
+  ]) {
+    const draft = await chat("inquiry", input, start.state);
+    assert.equal(draft.quoteUpdate, undefined);
+    assert.match(draft.reply!.text, /PRUShield/);
+    assert.doesNotMatch(draft.reply!.text, /Alex|0912|Email|Pasig/);
+    const sent = await chat("inquiry", "Yes, send it", draft.state);
+    assert.deepEqual(sent.quoteUpdate?.details, {
+      name: "Alex Cruz",
+      phone: "09123456789",
+      email: "alex@example.org",
+      address: "Pasig",
+    });
+    assert.equal(sent.quoteUpdate?.question, "PRUShield");
+    assert.equal(sent.state.quoteContact, undefined);
+    assert.equal(sent.state.planDraft, undefined);
+    assert.equal(
+      (await chat("inquiry", "No thanks", draft.state)).state.planDraft,
+      undefined,
+    );
+  }
+  const partial = await chat(
+    "inquiry",
+    "Plan: PRUShield\nFull name: Alex Cruz",
+    start.state,
+  );
+  const sent = await chat("inquiry", "Yes", partial.state);
+  assert.doesNotMatch(sent.reply!.text, /Full name/);
+  assert.match(sent.reply!.text, /Phone number/);
+  const extra = await chat("inquiry", "09123456789", sent.state);
+  assert.equal(extra.quoteUpdate?.details.name, "Alex Cruz");
+  assert.equal(extra.quoteUpdate?.id, sent.quoteUpdate?.id);
+  for (const input of [
+    "View plans",
+    "I'm not sure",
+    "Explain the available plans",
+  ]) {
+    const help = await chat("inquiry", input, start.state);
+    assert.match(help.reply!.text, /PRULifetime Income/);
+    assert.equal(help.quoteUpdate, undefined);
   }
 });
 test("wrong Page safely redirects, including attachments, typed messages and previous buttons", async () => {

@@ -1,5 +1,5 @@
 import { browse, planInfo } from "./insurance-plans";
-import type { QuoteContact } from "./quote-contact";
+import type { Contact, QuoteContact } from "./quote-contact";
 import { candidateSchema, getAge, type Candidate } from "./model";
 import {
   extract,
@@ -21,6 +21,7 @@ export type Thread = {
     | "paused"
     | "complete";
   clientPlan?: string;
+  planDraft?: Contact;
   quoteContact?: QuoteContact;
   hasSubmission?: boolean;
   inquiryKind?: "general";

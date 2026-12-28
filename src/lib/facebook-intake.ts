@@ -7,6 +7,12 @@ import {
   type FacebookPage,
 } from "./messenger-welcome";
 import { pageCredentials } from "./facebook-pages";
+import {
+  readPlanForm,
+  startPlanForm,
+  wantsPlanHelp,
+} from "./facebook-plan-form";
+import { contactPrompt, missingContact } from "./quote-contact";
 
 export async function pageIntake(
   kind: FacebookPage,
@@ -90,6 +96,22 @@ export async function pageIntake(
     )
       return redirect();
   }
+  if (!recruitment && !advisor) {
+    if (
+      /^(?:i want (?:to get )?a quote|get a quote|quote|change plan)$/i.test(
+        text,
+      )
+    )
+      return startPlanForm();
+    if (state.planDraft) {
+      const help = wantsPlanHelp(text);
+      if (help) text = help;
+      else {
+        const form = readPlanForm(state, text);
+        if (form) return form;
+      }
+    }
+  }
   // Old conversations may still have a quotation from before the split.
   const oldQuote =
     recruitment &&
@@ -111,19 +133,22 @@ export async function pageIntake(
   });
   const reply = result.reply;
   if (!reply) return result;
-  const choices = reply.options ?? [];
-  if (
-    !recruitment &&
-    text === "I want to get a quote" &&
-    result.state.stage === "client" &&
-    !result.state.clientPlan
-  ) {
-    result.reply = {
-      ...reply,
-      text: "Which plan are you interested in? Send the plan name or tap View plans to explore your options.\n\nIf you request a quote, I’ll ask for your full name, phone number, email and address so an advisor can follow up.",
-    };
-    return result;
+  if (!recruitment && state.planDraft) {
+    if (result.state.stage === "client")
+      result.state.planDraft = state.planDraft;
+    if (result.quoteUpdate) {
+      result.quoteUpdate.details = state.planDraft;
+      const incomplete = missingContact(state.planDraft).length > 0;
+      result.state.quoteContact = incomplete ? result.quoteUpdate : undefined;
+      result.reply = {
+        text: incomplete
+          ? contactPrompt(state.planDraft, true)
+          : "Thank you! I’ve sent your plan inquiry and contact details to an advisor for follow-up.",
+      };
+      return result;
+    }
   }
+  const choices = reply.options ?? [];
   if (
     reply === menu ||
     reply.options === menu.options ||

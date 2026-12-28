@@ -2,12 +2,45 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { events } from "../src/lib/facebook";
 import { pageIntake } from "../src/lib/facebook-intake";
-import { checkWelcome, publishWelcome } from "../src/lib/messenger-profile";
+import {
+  checkWelcome,
+  publishWelcome,
+  verifyPageIdentity,
+} from "../src/lib/messenger-profile";
 import { welcomeGreeting, starters } from "../src/lib/messenger-welcome";
 const welcomeQuestions = starters.facebook;
 delete process.env.CLOUDFLARE_API_TOKEN;
 process.env.FACEBOOK_PAGE_ID = "123";
 process.env.FACEBOOK_PAGE_ACCESS_TOKEN = "test";
+test("verify the deployed insurance token separately from the recruitment token", async (t) => {
+  process.env.FACEBOOK_INQUIRY_PAGE_ID = "456";
+  process.env.FACEBOOK_INQUIRY_PAGE_ACCESS_TOKEN = "insurance-secret";
+  let result: object = { id: "456" };
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "https://graph.facebook.com/v25.0/me?fields=id");
+    assert.equal(
+      new Headers(init.headers).get("Authorization"),
+      "Bearer insurance-secret",
+    );
+    return Response.json(result);
+  });
+  assert.equal(await verifyPageIdentity("inquiry"), "456");
+  result = { id: "123" };
+  await assert.rejects(
+    verifyPageIdentity("inquiry"),
+    /123 instead of Page 456/,
+  );
+  result = {
+    error: { code: 190, error_subcode: 492, message: "insurance-secret" },
+  };
+  await assert.rejects(verifyPageIdentity("inquiry"), (e: Error) => {
+    assert.match(e.message, /456 .*190\/492.*access/);
+    assert.doesNotMatch(e.message, /insurance-secret/);
+    return true;
+  });
+  process.env.FACEBOOK_INQUIRY_PAGE_ACCESS_TOKEN = "Bearer insurance-secret";
+  await assert.rejects(verifyPageIdentity("inquiry"), /extra formatting/);
+});
 test("new visitors can tap each starter without a prior message", async () => {
   const replies = [];
   for (const kind of ["facebook", "inquiry"] as const)

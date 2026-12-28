@@ -7,6 +7,7 @@ import {
   checkWelcome,
   publishWelcome,
   ProfileError,
+  verifyPageIdentity,
 } from "@/lib/messenger-profile";
 
 async function handle(req: Request) {
@@ -24,7 +25,14 @@ async function handle(req: Request) {
       Response.json(status, {
         headers: { "Cache-Control": "private, no-store" },
       });
-    if (req.method === "GET") return json(await checkWelcome(kind));
+    if (req.method === "GET") {
+      const id = await verifyPageIdentity(kind);
+      const status = await checkWelcome(kind);
+      return json({
+        ...status,
+        message: "Page " + id + " verified. " + status.message,
+      });
+    }
     const [settings] = await getDb()
       .select()
       .from(appSettings)
@@ -34,6 +42,7 @@ async function handle(req: Request) {
         "Enable Allow automations and Facebook Page automation first.",
         409,
       );
+    await verifyPageIdentity(kind);
     return json(await publishWelcome(kind));
   } catch (e) {
     return error(

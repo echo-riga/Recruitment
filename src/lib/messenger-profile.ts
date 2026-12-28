@@ -19,6 +19,83 @@ type Profile = z.infer<typeof profile>;
 const response = z.object({ data: z.array(profile) });
 export class ProfileError extends Error {}
 
+function tokenError(page: string, subcode: unknown, identity: boolean) {
+  const code =
+    typeof subcode === "number" && Number.isSafeInteger(subcode)
+      ? "190/" + subcode
+      : "190";
+  const reason =
+    subcode === 492
+      ? "Check the token owner's access to this Page."
+      : subcode === 460
+        ? "The account password changed. Reconnect the Page."
+        : subcode === 463
+          ? "The session expired or was revoked. Reconnect the Page."
+          : subcode === 464
+            ? "Log in to Facebook and complete account confirmation."
+            : "Check the Page token in Meta’s Access Token Debugger.";
+  return new ProfileError(
+    (identity
+      ? "Meta rejected the deployed token before verifying Page "
+      : "Meta rejected the Messenger profile request for Page ") +
+      page +
+      " (" +
+      code +
+      "). " +
+      reason,
+  );
+}
+
+// Check the active deployment's token independently of Messenger permissions.
+export async function verifyPageIdentity(kind: FacebookPage) {
+  const credentials = pageCredentials(kind);
+  if (!credentials)
+    throw new ProfileError("Facebook Page credentials are missing.");
+  const { id, token } = credentials;
+  const key =
+    kind === "inquiry"
+      ? "FACEBOOK_INQUIRY_PAGE_ACCESS_TOKEN"
+      : "FACEBOOK_PAGE_ACCESS_TOKEN";
+  if (/^(?:Bearer\s|FACEBOOK_\w+=)|["'\s\\\u200b]/i.test(token))
+    throw new ProfileError(
+      key +
+        " contains extra formatting. Save only the token in Production and redeploy.",
+    );
+  if (token === id)
+    throw new ProfileError(key + " contains the Page ID instead of a token.");
+  const res = await fetch("https://graph.facebook.com/v25.0/me?fields=id", {
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(4800),
+    headers: { Authorization: "Bearer " + token },
+  });
+  const json = await res.json();
+  if (json?.error?.code === 190)
+    throw tokenError(id, json.error.error_subcode, true);
+  if (
+    !res.ok ||
+    json?.error ||
+    typeof json?.id !== "string" ||
+    !/^\d+$/.test(json.id)
+  )
+    throw new ProfileError(
+      "Meta could not verify the token identity for Page " +
+        id +
+        ". Try again.",
+    );
+  if (json.id !== id)
+    throw new ProfileError(
+      "Meta accepted " +
+        key +
+        " but it identifies " +
+        json.id +
+        " instead of Page " +
+        id +
+        ". Check the Page ID and token pairing.",
+    );
+  return id;
+}
+
 async function graph(
   kind: FacebookPage,
   update?: Partial<Profile>,
@@ -46,8 +123,7 @@ async function graph(
   const json = await res.json();
   if (!res.ok || json?.error) {
     const code = json?.error?.code;
-    if (code === 190)
-      throw new ProfileError("The Facebook Page token expired or is invalid.");
+    if (code === 190) throw tokenError(page, json.error.error_subcode, false);
     if (code === 10 || code === 200)
       throw new ProfileError(
         "Meta denied access. Check the Page token and pages_messaging permission.",

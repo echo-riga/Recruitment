@@ -71,7 +71,7 @@ The table describes code requirements. Check Vercel for actual values and deploy
 | `FACEBOOK_PAGE_ID` | Numeric ID of the recruitment Page. |
 | `FACEBOOK_PAGE_ACCESS_TOKEN` | Authorizes recruitment Messenger replies and Messenger Profile reads and updates. In Settings, **Check status** reads the default greeting and questions independently without publishing. **Publish welcome screen** updates only unconfirmed fields, preserves translations and retries verification without repeating the write. |
 | `FACEBOOK_INQUIRY_PAGE_ID` | Numeric ID of the separate insurance Page. |
-| `FACEBOOK_INQUIRY_PAGE_ACCESS_TOKEN` | Insurance Page token from the same Meta app. This Page defaults to off until connected and enabled. |
+| `FACEBOOK_INQUIRY_PAGE_ACCESS_TOKEN` | Insurance Page token from the same Meta app. This Page defaults to off until connected and enabled. For both Pages, Check status and Publish verify the deployed token against Meta's /me ID first. A mismatch blocks publishing. Diagnostics include numeric authentication subcodes when available and omit raw Meta errors and tokens. |
 | `FACEBOOK_APP_SECRET` | Verifies Meta signatures on incoming POST requests. |
 | `FACEBOOK_VERIFY_TOKEN` | Matches Meta's verification token during the GET handshake. |
 | `BLOB_STORE_ID` | Identifies the connected private Vercel Blob store. The dashboard accepts this as a storage configuration signal. |

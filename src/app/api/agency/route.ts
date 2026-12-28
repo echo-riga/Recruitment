@@ -3,6 +3,7 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { authenticated, gmailConfigured, sameOrigin } from "@/lib/auth";
 import { configured } from "@/lib/facebook-pages";
+import { pollConfigured } from "@/lib/gmail-poll";
 import { getDb } from "@/db";
 import { clients, appSettings } from "@/db/schema";
 import {
@@ -27,6 +28,7 @@ export async function GET() {
         facebookConfigured: configured(),
         inquiryConfigured: configured("inquiry"),
         gmailConfigured: gmailConfigured(),
+        pollConfigured: pollConfigured(),
       },
       { headers: { "Cache-Control": "no-store" } },
     );

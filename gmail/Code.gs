@@ -40,11 +40,64 @@ function address(value) {
   return /^[a-z0-9_+.'%-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email) ? email : "";
 }
 
+// Google passes an event object to timed triggers. Never treat it as a scope.
 function poll() {
+  return runPoll_(null, 0);
+}
+
+function doPost(e) {
+  const respond = (data) =>
+    ContentService.createTextOutput(JSON.stringify(data)).setMimeType(
+      ContentService.MimeType.JSON,
+    );
+  let request;
+  try {
+    const raw = e.postData.contents;
+    if (raw.length > 1024) throw new Error();
+    request = JSON.parse(raw);
+    const { scope, time, signature } = request;
+    if (
+      typeof scope !== "string" ||
+      !scope ||
+      (scope !== "all" && address(scope) !== scope) ||
+      !Number.isSafeInteger(time) ||
+      Math.abs(Date.now() - time) > 60000 ||
+      typeof signature !== "string"
+    )
+      throw new Error();
+    const secret = PropertiesService.getScriptProperties().getProperty(
+      "GMAIL_WEBHOOK_SECRET",
+    );
+    if (!secret || secret.length < 32) throw new Error();
+    const expected = Utilities.base64Encode(
+      Utilities.computeHmacSha256Signature(
+        "gmail-poll-v1\n" + time + "\n" + scope,
+        secret,
+        Utilities.Charset.UTF_8,
+      ),
+    );
+    let difference = expected.length ^ signature.length;
+    for (let i = 0; i < expected.length; i++)
+      difference |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+    if (difference !== 0) throw new Error();
+  } catch {
+    return respond({ status: "denied" });
+  }
+  try {
+    return respond(
+      runPoll_(request.scope === "all" ? null : request.scope, request.time),
+    );
+  } catch (error) {
+    console.error("Manual Gmail poll failed", error.message);
+    return respond({ status: "failed" });
+  }
+}
+
+function runPoll_(tester, requestTime) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) {
     console.log("Poll skipped because another run is active.");
-    return;
+    return { status: "busy" };
   }
   const counts = {
     threadsFound: 0,
@@ -62,7 +115,13 @@ function poll() {
   try {
     const props = PropertiesService.getScriptProperties();
     const now = Date.now();
+    if (requestTime) {
+      const last = Number(props.getProperty("lastManualPoll"));
+      if (requestTime <= last + 10000) return { status: "busy" };
+      props.setProperty("lastManualPoll", String(requestTime));
+    }
     const start = Number(props.getProperty("start"));
+    if (!start && requestTime) return { status: "install" };
     if (!start) throw new Error("Run install first.");
     const since = Math.max(
       start,
@@ -79,7 +138,10 @@ function poll() {
       if (k.startsWith("seen_") && Number(state[k]) < now - 259200000)
         props.deleteProperty(k);
     const threads = GmailApp.search(
-      "in:inbox after:" + Math.floor(since / 1000) + " -label:RDFS-Review",
+      "in:inbox after:" +
+        Math.floor(since / 1000) +
+        " -label:RDFS-Review" +
+        (tester ? ' from:"' + tester + '"' : ""),
       0,
       101,
     );
@@ -88,11 +150,13 @@ function poll() {
       throw new Error("Over 100 threads. Review and archive backlog first.");
     if (threads.length && !callServer({ check: true }).enabled) {
       disabled = true;
-      return;
+      return { status: "disabled" };
     }
     for (const thread of threads) {
       const messages = thread.getMessages();
       const msg = messages[messages.length - 1];
+      // Search matches entire threads. Only the newest sender may trigger a test.
+      if (tester && address(msg.getFrom()) !== tester) continue;
       const mid = msg.getId();
       const key = "seen_" + mid;
       if (state[key]) {
@@ -161,7 +225,7 @@ function poll() {
       }
       if (result.enabled === false) {
         disabled = true;
-        return;
+        return { status: "disabled" };
       }
       if (result.manual) {
         thread.addLabel(review);
@@ -188,7 +252,14 @@ function poll() {
         if (!result.manual) counts.noReply++;
       }
     }
-    props.setProperty("cursor", String(now));
+    if (!tester) props.setProperty("cursor", String(now));
+    return {
+      status: "ok",
+      sent: counts.sent,
+      noReply: counts.noReply,
+      manualReview: counts.manualReview,
+      alreadyProcessed: counts.alreadyProcessed,
+    };
   } finally {
     lock.releaseLock();
     console.log("Gmail poll " + JSON.stringify({ disabled, ...counts }));

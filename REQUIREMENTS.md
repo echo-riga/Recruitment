@@ -64,7 +64,8 @@ The table describes code requirements. Check Vercel for actual values and deploy
 | `SESSION_SECRET` | At least 32 characters for signed eight-hour website sessions. Gmail webhook authentication is independent of website login. |
 | `ADMIN_EMAIL` | Required administrator email. The server trims whitespace and ignores email case. |
 | `ADMIN_PASSWORD` | Required administrator password of at least 8 characters. The server compares the exact password. |
-| `GMAIL_WEBHOOK_SECRET` | At least 32 random characters. The only new server variable for Gmail replies on an already configured app. Match it in Script Properties. The server checks the X-Gmail-Secret header. |
+| `GMAIL_WEBHOOK_SECRET` | At least 32 random characters. Also signs manual poll requests. Match it in Script Properties. The server checks the X-Gmail-Secret header. |
+| `GMAIL_POLL_URL` | Optional server-only Google Apps Script web app deployment URL for on-demand polling. |
 | `CLOUDFLARE_ACCOUNT_ID` | Server-side Cloudflare account identifier for Gmail, Messenger and résumé search. |
 | `CLOUDFLARE_API_TOKEN` | Account-scoped Workers AI token. Both channels use local rules if either credential is missing or the request fails. |
 | `CLOUDFLARE_MODEL` | Optional model override. The default is GPT-OSS 120B on Workers AI. |
@@ -79,6 +80,8 @@ The table describes code requirements. Check Vercel for actual values and deploy
 | `BLOB_READ_WRITE_TOKEN` | Optional storage credential. Current Gmail attachment handling explicitly checks for it even if BLOB_STORE_ID exists. Without it, Gmail replies work but CVs stay in Gmail. |
 
 **Workspace access.** Production was verified to reject anonymous access to the four workspace APIs on 2026-12-21. The temporary sign-in bypass has been removed. All live workspace reads and writes require a signed administrator session. Previous password-only and anonymous sessions are invalid. Production sign-in is disabled if the database or any required sign-in setting is missing. Rotate SESSION_SECRET to invalidate all sessions. Facebook and Gmail webhooks use separate credentials.
+
+**Settings actions.** Open **Welcome screen** for a Facebook Page to preview, check or publish its greeting and options. Publishing is only needed after welcome changes. Gmail’s **Run Gmail poll** checks eligible inbox mail. Administrators can create an eight-hour tester link scoped to a single sender. The link grants polling access only. These are live runs, including replies, records and advisor notifications. The scheduled poll remains independent. See [manual polling setup](gmail/README.md#manual-polling). The web app deployment and live manual polling require separate verification.
 
 ## Gmail handoff
 

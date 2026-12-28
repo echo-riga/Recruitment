@@ -17,6 +17,7 @@ export function useAgency(
     [inquiryConfigured, setInquiryConfigured] = useState(false),
     [facebookConfigured, setFacebookConfigured] = useState(false),
     [gmailConfigured, setGmailConfigured] = useState(false),
+    [pollConfigured, setPollConfigured] = useState(false),
     [settings, setSettings] = useState<AutomationSettings>(defaultAutomation),
     [busy, setBusy] = useState(false),
     [busyLabel, setBusyLabel] = useState(""),
@@ -31,6 +32,7 @@ export function useAgency(
     setFacebookConfigured(false);
     setInquiryConfigured(false);
     setGmailConfigured(false);
+    setPollConfigured(false);
     setLoadFailed(false);
     setError("");
     if (mode === "loading" || (mode === "live" && !signedIn)) {
@@ -66,12 +68,14 @@ export function useAgency(
             facebookConfigured?: boolean;
             inquiryConfigured?: boolean;
             gmailConfigured?: boolean;
+            pollConfigured?: boolean;
           }>("/api/agency", { cache: "no-store" });
           if (!cancelled) {
             setClients(data.clients);
             setFacebookConfigured(data.facebookConfigured === true);
             setInquiryConfigured(data.inquiryConfigured === true);
             setGmailConfigured(data.gmailConfigured === true);
+            setPollConfigured(data.pollConfigured === true);
             setSettings(automationSchema.parse(data.settings));
           }
         }
@@ -186,6 +190,7 @@ export function useAgency(
     facebookConfigured,
     inquiryConfigured,
     gmailConfigured,
+    pollConfigured,
     clients,
     settings,
     busy,

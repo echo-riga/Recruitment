@@ -10,13 +10,24 @@ import {
   Alert,
   Button,
   Box,
-  Chip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Stack,
   CircularProgress,
-  FormControlLabel,
   Paper,
   Switch,
   Typography,
 } from "@mui/material";
+import { AdminPoll } from "./gmail-poll";
+import {
+  Mail,
+  BriefcaseBusiness,
+  ShieldCheck,
+  ChevronRight,
+} from "lucide-react";
+import { pageLabels } from "@/lib/messenger-welcome";
 import { useAgency } from "./use-agency";
 import { LoadingState } from "./loading-feedback";
 function MessengerWelcome({
@@ -26,6 +37,7 @@ function MessengerWelcome({
   disabled: boolean;
   kind: FacebookPage;
 }) {
+  const [open, setOpen] = useState(false);
   const welcomeQuestions = starters[kind];
   const [saving, setSaving] = useState<"GET" | "POST">();
   const [result, setResult] = useState<{
@@ -57,40 +69,59 @@ function MessengerWelcome({
     }
   }
   return (
-    <Box sx={{ mt: 2 }}>
-      <Typography sx={{ fontWeight: 600 }}>Messenger welcome screen</Typography>
-      <Typography variant="body2" color="text.secondary">
-        Replace the default greeting and questions for first-time visitors.
-      </Typography>
-      <Box sx={{ my: 2, p: 2, borderRadius: 2, bgcolor: "background.default" }}>
-        <Typography sx={{ mb: 1 }}>{welcomeGreeting[kind]}</Typography>
-        {welcomeQuestions.map(({ question }) => (
-          <Typography
-            key={question}
-            color="primary"
-            variant="body2"
-            sx={{ mt: 0.5 }}
-          >
-            {question}
-          </Typography>
-        ))}
-      </Box>
+    <>
       <Button
-        variant="outlined"
-        onClick={() => verify("POST")}
-        disabled={disabled || !!saving}
+        aria-label={"Welcome screen · " + pageLabels[kind]}
+        onClick={() => setOpen(true)}
+        endIcon={<ChevronRight size={16} />}
+        sx={{ px: 0, minHeight: 36, fontSize: "0.95rem" }}
       >
-        {saving === "POST" ? "Publishing…" : "Publish welcome screen"}
+        Welcome screen
       </Button>
-      <Button disabled={!!saving} onClick={() => verify("GET")}>
-        {saving === "GET" ? "Checking…" : "Check status"}
-      </Button>
-      {result && (
-        <Alert severity={result.severity} sx={{ mt: 1 }}>
-          {result.message}
-        </Alert>
-      )}
-    </Box>
+      <Dialog open={open} onClose={() => setOpen(false)} maxWidth="sm">
+        <DialogTitle>{pageLabels[kind]} · Welcome screen</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            Publish after changing the greeting or options.
+          </Typography>
+          <Box
+            sx={{ my: 2, p: 2, borderRadius: 2, bgcolor: "background.default" }}
+          >
+            <Typography sx={{ mb: 1 }}>{welcomeGreeting[kind]}</Typography>
+            {welcomeQuestions.map(({ question }) => (
+              <Typography
+                key={question}
+                color="primary"
+                variant="body2"
+                sx={{ mt: 0.5 }}
+              >
+                {question}
+              </Typography>
+            ))}
+          </Box>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+            <Button
+              variant="outlined"
+              onClick={() => verify("POST")}
+              disabled={disabled || !!saving}
+            >
+              {saving === "POST" ? "Publishing…" : "Publish welcome screen"}
+            </Button>
+            <Button disabled={!!saving} onClick={() => verify("GET")}>
+              {saving === "GET" ? "Checking…" : "Check status"}
+            </Button>
+          </Stack>
+          {result && (
+            <Alert severity={result.severity} sx={{ mt: 1 }}>
+              {result.message}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpen(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>
+    </>
   );
 }
 export default function SettingsPage({
@@ -108,151 +139,121 @@ export default function SettingsPage({
         {data.error}
       </Alert>
     );
+  const { settings, busy } = data;
+  const channels = [
+    {
+      key: "gmail",
+      name: "Gmail",
+      icon: Mail,
+      ready: data.gmailConfigured,
+      label: "Gmail automation",
+    },
+    {
+      key: "facebook",
+      name: "Facebook · Recruitment",
+      icon: BriefcaseBusiness,
+      ready: data.facebookConfigured,
+      label: "Facebook Page automation · Recruitment",
+    },
+    {
+      key: "inquiry",
+      name: "Facebook · Insurance plans",
+      icon: ShieldCheck,
+      ready: data.inquiryConfigured,
+      label: "Facebook Page automation · Insurance plans",
+    },
+  ] as const;
+  function toggle(key: keyof typeof settings, label: string) {
+    return (
+      <Switch
+        checked={settings[key]}
+        disabled={busy || (key !== "enabled" && !settings.enabled)}
+        slotProps={{ input: { "aria-label": label } }}
+        onChange={(_, checked) =>
+          void data.saveSettings({ ...settings, [key]: checked })
+        }
+      />
+    );
+  }
   return (
-    <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-      <Paper variant="outlined" sx={{ maxWidth: 900, p: 3 }}>
-        <Box
+    <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", pb: 2 }}>
+      <Paper
+        variant="outlined"
+        sx={{
+          maxWidth: 780,
+          mx: "auto",
+          overflow: "hidden",
+          "& .MuiButton-root": { minHeight: 42, fontSize: "1rem" },
+        }}
+      >
+        <Stack
+          direction="row"
           sx={{
-            display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            mb: 2,
-            gap: 2,
+            p: { xs: 2, sm: 3 },
           }}
         >
           <Typography component="h2" variant="h2">
-            Automation
+            Allow automations
           </Typography>
-          {data.busy && (
-            <Box
-              role="status"
-              sx={{ display: "flex", gap: 1, alignItems: "center" }}
-            >
-              <CircularProgress size={18} aria-label="Saving settings" />
-              <Typography color="text.secondary">Saving…</Typography>
-            </Box>
-          )}
-        </Box>
-        <Alert severity="info" sx={{ mb: 3 }}>
-          {data.demo && "No messages are being read or sent. "}
-          Turn on Allow automations and each channel you want to use. Facebook
-          requires a Page subscription in Meta. Gmail requires the Google Apps
-          Script in the project setup guide. Once installed, it sends replies
-          automatically when both Allow automations and Gmail automation are on.
-        </Alert>
-        {data.error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {data.error}
-          </Alert>
+          {busy && <CircularProgress size={18} aria-label="Saving settings" />}
+          {toggle("enabled", "Allow automations")}
+        </Stack>
+        {data.demo && (
+          <Alert severity="info">No messages are being read or sent.</Alert>
         )}
-        <FormControlLabel
-          sx={{
-            m: 0,
-            width: "100%",
-            display: "flex",
-            justifyContent: "space-between",
-          }}
-          labelPlacement="start"
-          control={
-            <Switch
-              checked={data.settings.enabled}
-              disabled={data.busy}
-              onChange={(_, checked) =>
-                void data.saveSettings({ ...data.settings, enabled: checked })
-              }
-            />
-          }
-          label={
-            <Box>
-              <Typography sx={{ fontWeight: 600 }}>
-                Allow automations
-              </Typography>
-              <Typography color="text.secondary">
-                Turn off to pause all channels.
-              </Typography>
-            </Box>
-          }
-        />
-        {(
-          [
-            { key: "gmail", label: "Gmail automation" },
-            {
-              key: "facebook",
-              label: "Facebook Page automation · Recruitment",
-            },
-            {
-              key: "inquiry",
-              label: "Facebook Page automation · Insurance plans",
-            },
-          ] as const
-        ).map((channel) => (
+        {data.error && <Alert severity="error">{data.error}</Alert>}
+        {channels.map(({ key, name, label, ready, icon: Icon }) => (
           <Box
-            key={channel.key}
+            key={key}
             sx={{
               borderTop: "1px solid",
               borderColor: "divider",
-              mt: 3,
-              pt: 3,
+              p: { xs: 2, sm: 2.5 },
             }}
           >
-            <FormControlLabel
-              sx={{
-                m: 0,
-                width: "100%",
-                display: "flex",
-                justifyContent: "space-between",
-              }}
-              labelPlacement="start"
-              control={
-                <Switch
-                  checked={data.settings[channel.key]}
-                  disabled={data.busy || !data.settings.enabled}
-                  onChange={(_, checked) =>
-                    void data.saveSettings({
-                      ...data.settings,
-                      [channel.key]: checked,
-                    })
-                  }
-                />
-              }
-              label={
-                <Box>
-                  <Typography sx={{ fontWeight: 600 }}>
-                    {channel.label}
+            <Stack direction="row" sx={{ alignItems: "center" }} spacing={1.5}>
+              <Box
+                sx={{
+                  display: "grid",
+                  placeItems: "center",
+                  width: 40,
+                  height: 40,
+                  flexShrink: 0,
+                  borderRadius: 1.5,
+                  bgcolor: "background.default",
+                  color: "text.secondary",
+                }}
+              >
+                <Icon size={21} />
+              </Box>
+              <Box sx={{ flex: 1 }}>
+                <Typography sx={{ fontWeight: 600 }}>{name}</Typography>
+                {!ready && (
+                  <Typography color="text.secondary" variant="body2">
+                    {key === "gmail"
+                      ? "Server setup required"
+                      : "Not connected"}
                   </Typography>
-                  <Chip
-                    variant="outlined"
-                    label={
-                      channel.key === "gmail"
-                        ? data.gmailConfigured
-                          ? "Server ready · verify Apps Script"
-                          : "Server setup required"
-                        : (
-                              channel.key === "facebook"
-                                ? data.facebookConfigured
-                                : data.inquiryConfigured
-                            )
-                          ? "Credentials configured"
-                          : "Not connected"
-                    }
-                    sx={{ mt: 1 }}
+                )}
+                {ready && key !== "gmail" && (
+                  <MessengerWelcome
+                    kind={key}
+                    disabled={busy || !settings.enabled || !settings[key]}
                   />
-                </Box>
-              }
-            />
-            {channel.key !== "gmail" &&
-              (channel.key === "facebook"
-                ? data.facebookConfigured
-                : data.inquiryConfigured) && (
-                <MessengerWelcome
-                  kind={channel.key}
-                  disabled={
-                    data.busy ||
-                    !data.settings.enabled ||
-                    !data.settings[channel.key]
-                  }
+                )}
+              </Box>
+              {toggle(key, label)}
+            </Stack>
+            {key === "gmail" && ready && (
+              <Box sx={{ ml: { xs: 0, sm: 6.5 }, mt: 1 }}>
+                <AdminPoll
+                  configured={data.pollConfigured}
+                  disabled={busy || !settings.enabled || !settings.gmail}
                 />
-              )}
+              </Box>
+            )}
           </Box>
         ))}
       </Paper>

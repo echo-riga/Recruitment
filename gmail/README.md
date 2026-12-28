@@ -1,6 +1,6 @@
 # Connect a recruitment Gmail inbox
 
-Use one dedicated recruitment mailbox and one private Apps Script project. Start with fake applicant details. No Google Cloud service account, Gmail password in the backend, or Apps Script web app deployment is needed.
+Use one dedicated recruitment mailbox and one private Apps Script project. Start with fake applicant details. Scheduled polling does not require a web app. The optional manual poll below needs a signed web app deployment.
 
 ## 1. Deploy the server
 
@@ -20,7 +20,7 @@ Set these server environment variables and redeploy. Use a password manager to g
 
 The live workspace requires administrator sign-in. Gmail independently authenticates with GMAIL_WEBHOOK_SECRET.
 
-Log in and enable **Settings → Allow automations** and **Gmail automation**. Check the Facebook toggle first if you want it to stay off. Server ready means the backend has credentials. The script still needs installation.
+Log in and enable **Settings → Allow automations** and **Gmail**. Check the Facebook toggle first if you want it to stay off. The script still needs installation.
 
 ## 2. Connect Google
 
@@ -65,3 +65,15 @@ Mobile number: 09171234567
 - When both Cloudflare credentials are present, Gmail may send Cloudflare Workers AI up to 800 characters of redacted message text, the selected plan, conversation stage and up to three earlier routing exchanges, including before application consent. Basic redaction does not guarantee anonymity. After consent, free-form answers may also go to Cloudflare Workers AI. Review [Google's data policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy), provider terms and agency privacy requirements before connecting Gmail.
 - Draft details persist in Neon until replaced, canceled or removed. Set a staff retention and deletion process for abandoned applications. Gmail retains its own mail. Applicants can include one PDF or DOCX up to 3 MB with their details. Resend an earlier attachment with the form. Draft uploads expire after about a day. Completed applications use the existing private resume storage.
 - Check [Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas) and [Workers AI limits](https://developers.cloudflare.com/workers-ai/platform/limits/). Email, storage, hosting, and AI usage depend on your plans.
+
+## Manual polling
+
+The five-minute trigger continues to work without this feature. Keep the existing Script Properties, trigger and Gmail account. Do not share the script project with testers.
+
+1. As the mailbox owner, replace the existing script with [Code.gs](Code.gs) and save. If the script already polls successfully, skip installation.
+2. Choose **Deploy → New deployment → Web app**. Set **Execute as** to **Me** and **Who has access** to **Anyone** so the backend can POST without an interactive Google login. Authorize only the intended script. Use the deployed URL ending in `/exec`, never `/dev`. For updates, edit the existing deployment and select a new version. See [Google’s web app guide](https://developers.google.com/apps-script/guides/web).
+3. In Vercel add the web app URL as `GMAIL_POLL_URL` for Production and redeploy. The server signs each request using the existing `GMAIL_WEBHOOK_SECRET`. The script rejects invalid signatures, stale requests and rapid repeats before reading Gmail. It returns counts only. If your organization blocks anonymous web apps, keep scheduled polling and leave the URL unset.
+4. Enable **Allow automations** and **Gmail**. **Run Gmail poll** checks all eligible inbox mail immediately. To delegate, choose **Tester link**, enter the intern’s sending address, create the link and send it privately. Anyone holding that link can trigger checks for that sender for eight hours. It does not grant administrator access, inbox access or permission to create links.
+5. Have the tester send a sample email from the specified address to the recruitment inbox, open the link and select **Run Gmail poll**. Use fictional data. Replies, candidate records and advisor notifications are real. The regular trigger may have handled the email already. A simple greeting may deliberately get no reply.
+
+Wait at least ten seconds between manual requests. If the dashboard times out, check Gmail Sent and Apps Script Executions before retrying. To pause all Gmail processing, disable Gmail in Settings. To turn off manual polling only, archive the web app deployment and remove `GMAIL_POLL_URL` from Vercel, then redeploy.

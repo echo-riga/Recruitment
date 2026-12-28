@@ -110,12 +110,15 @@ function form(
   first = false,
   cvLimit?: number,
   dateQuestion?: string,
+  messenger = false,
 ) {
   const missing = missingFields(d);
   return (
-    (first
-      ? "Hi! Thanks for your interest in becoming a financial advisor. Could you share the details below so an advisor can review your application?\n\n"
-      : "Thanks for sending your details. Could you also share the following?\n\n") +
+    (first && messenger
+      ? "Thank you for your interest in joining our team! To begin your application, kindly provide the following details:\n\n"
+      : first
+        ? "Hi! Thanks for your interest in becoming a financial advisor. Could you share the details below so an advisor can review your application?\n\n"
+        : "Thanks for sending your details. Could you also share the following?\n\n") +
     missing
       .map(
         (k) =>
@@ -123,9 +126,16 @@ function form(
           (k === "birthDate" && dateQuestion
             ? dateQuestion
             : applicationFields[k] +
-              (k === "employment" ? " (if you're working)" : "")),
+              (k === "employment"
+                ? messenger
+                  ? " (if employed)"
+                  : " (if you're working)"
+                : "")),
       )
       .join("\n") +
+    (first && messenger
+      ? "\n\nAn advisor will review your application and guide you through the next steps."
+      : "") +
     (first && cvLimit
       ? "\n\nOptional CV: attach one PDF or DOCX up to " + cvLimit + " MB."
       : "") +
@@ -360,7 +370,7 @@ async function processIntake(
   const useAI = aiConfigured();
   const prefilled: Details = message.email ? { email: message.email } : {};
   const initialForm = {
-    text: form(prefilled, true, message.cvLimit),
+    text: form(prefilled, true, message.cvLimit, undefined, message.messenger),
     options: message.messenger ? ["Menu", "General inquiry"] : undefined,
   };
   if (message.email) {

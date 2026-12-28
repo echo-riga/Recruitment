@@ -20,15 +20,13 @@ export async function pageIntake(
   message: Parameters<typeof handleIntake>[1],
 ): Promise<IntakeResult> {
   const recruitment = kind === "facebook";
-  const first = starters[kind][0];
-  const options = [first.payload, advisorLabel];
+  const actions = starters[kind];
+  const options = actions.map((action) => action.payload);
   const greeting: Reply = {
     text:
       welcomeGreeting[kind] +
-      "\n\n1. " +
-      first.question +
-      "\n2. " +
-      starters[kind][1].question,
+      "\n\n" +
+      actions.map((action, i) => i + 1 + ". " + action.question).join("\n"),
     options,
   };
   const redirect = (): IntakeResult => {
@@ -60,20 +58,28 @@ export async function pageIntake(
   )
     return { state };
   const choosing = state.stage === "menu";
+  const selected =
+    choosing && /^[1-3]$/.test(cmd)
+      ? actions[Number(cmd) - 1]
+      : actions.find((action) =>
+          [action.question, action.payload].some(
+            (label) => label.toLowerCase() === cmd,
+          ),
+        );
+  if (selected) text = selected.payload;
   if (
     /^(?:talk to an advisor|i want to talk to an advisor|general inquiry|i have a general inquiry)$/i.test(
       cmd,
-    ) ||
-    (choosing && cmd === "2")
+    )
   )
     text = advisorLabel;
   else if (
-    (choosing && cmd === "1") ||
-    cmd === options[0].toLowerCase() ||
-    cmd === first.question.toLowerCase().replace(/\?$/, "") ||
-    (recruitment && cmd === "become an advisor")
+    recruitment &&
+    (selected === actions[0] ||
+      cmd === "become an advisor" ||
+      cmd === "how do i apply to be a financial advisor")
   )
-    text = recruitment ? applyLabel : "I want to get a quote";
+    text = applyLabel;
   const advisor = text === advisorLabel;
   if (
     !advisor &&
@@ -90,13 +96,51 @@ export async function pageIntake(
       return redirect();
     if (
       recruitment &&
-      /^(?:i want (?:to get )?a quote|view plans|change plan|quote|can i get an insurance quote|(?:how can i )?inquire about (?:insurance )?plans)$/i.test(
+      /^(?:i want (?:to get )?a quote|(?:i want to )?get (?:an insurance|a) plan|view plans|change plan|quote|can i get an insurance quote|(?:how can i |i want to )?inquire about (?:insurance )?plans)$/i.test(
         text.replace(/[?!.]+$/, ""),
       )
     )
       return redirect();
   }
   if (!recruitment && !advisor) {
+    if (
+      selected === actions[1] ||
+      cmd === "how can i inquire about insurance plans"
+    )
+      return {
+        state: { stage: "client" },
+        reply: {
+          text: "I’d be happy to help you explore our insurance plans. What would you like to learn more about?\n\n• Available insurance plans\n• Benefits and coverage\n• Premiums and payment options\n• Eligibility and requirements\n\nIf you already have a specific plan in mind, feel free to ask me about it.",
+          options: [
+            "View plans",
+            "Benefits & coverage",
+            "Premiums & payments",
+            "Eligibility",
+            advisorLabel,
+          ],
+        },
+      };
+    if (selected === actions[0]) return startPlanForm();
+    if (
+      state.stage === "client" &&
+      /^(?:available insurance plans|benefits (?:and|&) coverage|premiums (?:and payment options|& payments)|eligibility(?: and requirements)?)$/i.test(
+        cmd,
+      )
+    ) {
+      if (cmd === "available insurance plans") text = "View plans";
+      else
+        return {
+          state: { ...state, clientPlan: undefined },
+          reply: {
+            text:
+              (cmd.startsWith("benefits")
+                ? "Benefits and coverage vary by plan."
+                : "An advisor can confirm personal premiums, payment options and eligibility.") +
+              " Which plan would you like to know more about?",
+            options: ["View plans", advisorLabel],
+          },
+        };
+    }
     if (
       /^(?:i want (?:to get )?a quote|get a quote|quote|change plan)$/i.test(
         text,
@@ -176,7 +220,7 @@ export async function pageIntake(
   if (result.inquiry && advisor) {
     result.inquiryMessage = "I want to talk to an advisor";
     result.reply = {
-      text: "I’ve passed your request to an advisor. They’ll reply here. You can send your question now, too.",
+      text: "Certainly! I’ve forwarded your request to an advisor who will assist you personally. Feel free to leave your questions here while you wait.",
     };
   } else if (reply.options) {
     result.reply = {

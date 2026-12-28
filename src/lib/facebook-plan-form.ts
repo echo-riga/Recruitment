@@ -7,19 +7,17 @@ export function startPlanForm(): IntakeResult {
   return {
     state: { stage: "client", planDraft: {} },
     reply: {
-      text: `Hi! Which insurance plan would you like to inquire about?
+      text: `Thank you for your interest! To help you get started, kindly provide the following details:
 
-To help our advisor assist you, kindly provide the following details:
-
-• Plan name
+• Preferred insurance plan
 • Full name
 • Phone number
 • Email address
 • Address
 
-By sharing your details, you agree that we can use them to respond to your inquiry.
+An advisor will review your information and guide you through the next steps.
 
-If you’re still unsure which plan to choose, I’d be happy to walk you through our available options.`,
+By sharing your details, you agree that we can use them to respond to your inquiry.`,
     },
   };
 }
@@ -38,13 +36,13 @@ export function readPlanForm(
     return;
   const lines = text
     .replace(
-      /[,;]\s*(?=(?:plan(?: name)?|full name|name|phone(?: number)?|mobile|email|address)\s*[:=])/gi,
+      /[,;]\s*(?=(?:(?:preferred )?(?:insurance )?plan(?: name)?|full name|name|phone(?: number)?|mobile|email(?: address)?|address)\s*[:=])/gi,
       "\n",
     )
     .split(/\r?\n/)
     .map((line) => line.trim().replace(/^[•*-]\s*/, ""))
     .filter(Boolean);
-  const label = /^(?:insurance )?plan(?: name)?\s*[:=]\s*/i;
+  const label = /^(?:preferred )?(?:insurance )?plan(?: name)?\s*[:=]\s*/i;
   const index = lines.findIndex((line) => label.test(line));
   const first = lines[0] ?? "";
   const info = /[:=@]|\d{7}/.test(first)

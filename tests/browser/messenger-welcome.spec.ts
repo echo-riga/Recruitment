@@ -64,11 +64,12 @@ test("only signed-in admins can publish a Page welcome from Settings", async ({
   await expect(page.getByText(/your trusted career partner/)).toBeVisible();
   await expect(page.getByText(/your trusted financial advisor/)).toBeVisible();
   await expect(
-    page.getByText("How do I apply to be a financial advisor?"),
+    page.getByText("I want to apply as a financial advisor"),
   ).toBeVisible();
   await expect(
-    page.getByText("How can I inquire about insurance plans?"),
+    page.getByText("I want to inquire about insurance plans"),
   ).toBeVisible();
+  await expect(page.getByText("I want to get an insurance plan")).toBeVisible();
   await expect(page.getByText("I want to talk to an advisor")).toHaveCount(2);
   await page.getByRole("button", { name: "Check status" }).last().click();
   await expect(page.getByText("Plans confirmed.")).toBeVisible();

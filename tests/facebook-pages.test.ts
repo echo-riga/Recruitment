@@ -20,7 +20,7 @@ const chat = (
   text: string,
   state: Thread = { stage: "menu" },
 ) => pageIntake(kind, state, { text });
-test("each Page offers two paths including advisor handoff", async () => {
+test("Hire offers two actions and Inquire offers three, with advisor handoff last", async () => {
   for (const kind of ["facebook", "inquiry"] as const) {
     const greeting = await chat(kind, "hi");
     assert.doesNotMatch(greeting.reply!.text, /\p{Extended_Pictographic}/u);
@@ -31,11 +31,18 @@ test("each Page offers two paths including advisor handoff", async () => {
         : /your trusted financial advisor/,
     );
     assert.ok(greeting.reply!.text.startsWith(welcomeGreeting[kind]));
-    assert.deepEqual(greeting.reply?.options, [
-      kind === "facebook" ? "How to apply for FA" : "Inquire about plans",
-      "Talk to an advisor",
-    ]);
-    assert.equal((await chat(kind, "2")).inquiry, true);
+    assert.deepEqual(
+      greeting.reply?.options,
+      kind === "facebook"
+        ? ["Apply as an FA", "Talk to an advisor"]
+        : ["Get a plan", "Inquire about plans", "Talk to an advisor"],
+    );
+    for (const option of greeting.reply!.options!)
+      assert.ok(option.length <= 20);
+    assert.equal(
+      (await chat(kind, kind === "facebook" ? "2" : "3")).inquiry,
+      true,
+    );
     assert.ok((await chat(kind, "I want to talk to an advisor")).inquiry);
     assert.equal(
       (await chat(kind, "Talk to an advisor", { stage: "paused" })).reply,
@@ -69,15 +76,12 @@ test("typed starters, quick replies and numbered choices start the same intake",
     starters.inquiry[0].payload,
   ]) {
     const start = await chat("inquiry", text);
-    assert.match(
-      start.reply!.text,
-      /which insurance plan would you like to inquire about/i,
-    );
+    assert.match(start.reply!.text, /to help you get started/i);
     assert.equal(start.reply!.options, undefined);
     assert.doesNotMatch(start.reply!.text, /\p{Extended_Pictographic}/u);
     assert.match(
       start.reply!.text,
-      /Plan name[\s\S]*Full name[\s\S]*Phone number[\s\S]*Email address[\s\S]*Address[\s\S]*still unsure/,
+      /Preferred insurance plan[\s\S]*Full name[\s\S]*Phone number[\s\S]*Email address[\s\S]*Address/,
     );
     const plan = await chat("inquiry", "PRUShield", start.state);
     assert.equal(plan.quoteUpdate, undefined);
@@ -89,10 +93,32 @@ test("typed starters, quick replies and numbered choices start the same intake",
     );
   }
 });
+test("exploring insurance plans does not open a contact form or notify an advisor", async () => {
+  for (const text of [
+    "2",
+    starters.inquiry[1].question,
+    starters.inquiry[1].payload,
+  ]) {
+    const start = await chat("inquiry", text);
+    assert.match(start.reply!.text, /Benefits and coverage/);
+    assert.doesNotMatch(start.reply!.text, /Full name|Phone number/);
+    assert.equal(start.state.planDraft, undefined);
+    assert.equal(start.inquiry, undefined);
+    const list = await chat("inquiry", "View plans", start.state);
+    assert.match(list.reply!.text, /PRULifetime Income/);
+    const details = await chat("inquiry", "PRUShield", start.state);
+    assert.match(details.reply!.text, /PRUShield/);
+    assert.equal(details.quoteUpdate, undefined);
+    assert.ok(
+      (await chat("inquiry", "Get a plan", start.state)).state.planDraft,
+    );
+  }
+});
 test("plan form keeps contact details separate until confirmation", async () => {
-  const start = await chat("inquiry", "Inquire about plans");
+  const start = await chat("inquiry", "Get a plan");
   for (const input of [
     "PRUShield\nAlex Cruz\n09123456789\nalex@example.org\nPasig",
+    "Preferred insurance plan: PRUShield\nFull name: Alex Cruz\nPhone number: 09123456789\nEmail address: alex@example.org\nAddress: Pasig",
     "Plan name: PRUShield\nFull name: Alex Cruz\nPhone number: 09123456789\nEmail: alex@example.org\nAddress: Pasig",
   ]) {
     const draft = await chat("inquiry", input, start.state);

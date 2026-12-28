@@ -5,9 +5,9 @@ export const pageLabels = {
 };
 export const welcomeGreeting = {
   facebook:
-    "Hi! Welcome to RDFS, your trusted career partner. I’m the team’s automated assistant. How can I help you today?",
+    "Hi! Welcome to RDFS, your trusted career partner. How can we assist you today?",
   inquiry:
-    "Hi! Welcome to RDFS, your trusted financial advisor. I’m the team’s automated assistant. How can I help you today?",
+    "Hi! Welcome to RDFS, your trusted financial advisor. How can we assist you today?",
 };
 export const advisorLabel = "Talk to an advisor";
 const advisor = {
@@ -17,14 +17,18 @@ const advisor = {
 export const starters = {
   facebook: [
     {
-      question: "How do I apply to be a financial advisor?",
-      payload: "How to apply for FA",
+      question: "I want to apply as a financial advisor",
+      payload: "Apply as an FA",
     },
     advisor,
   ],
   inquiry: [
     {
-      question: "How can I inquire about insurance plans?",
+      question: "I want to get an insurance plan",
+      payload: "Get a plan",
+    },
+    {
+      question: "I want to inquire about insurance plans",
       payload: "Inquire about plans",
     },
     advisor,

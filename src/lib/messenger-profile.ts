@@ -182,8 +182,9 @@ function inspect(current: Profile, kind: FacebookPage) {
   const questionsOk =
     !missing.length && questions.length === welcomeQuestions.length;
   const ok = greetingOk && questionsOk;
+  const count = welcomeQuestions.length === 2 ? "both" : "all three";
   const message = ok
-    ? "Meta confirmed the greeting and both questions."
+    ? "Meta confirmed the greeting and " + count + " options."
     : [
         greetingOk
           ? "Greeting confirmed."
@@ -191,7 +192,7 @@ function inspect(current: Profile, kind: FacebookPage) {
             ? "The saved greeting differs."
             : "Meta returned no default greeting.",
         questionsOk
-          ? "Both questions confirmed."
+          ? "All " + welcomeQuestions.length + " options confirmed."
           : missing.length
             ? "Unconfirmed questions: " +
               missing.map((m) => m.question).join(" · ")

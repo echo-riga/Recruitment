@@ -79,9 +79,10 @@ test("new visitors can tap each starter without a prior message", async () => {
   assert.equal(replies[0].state.stage, "consent");
   assert.match(replies[0].reply!.text, /Full name/i);
   assert.equal(replies[2].state.stage, "client");
-  assert.match(replies[2].reply!.text, /which insurance plan/i);
+  assert.match(replies[2].reply!.text, /preferred insurance plan/i);
   assert.ok(replies[1].inquiry);
-  assert.ok(replies[3].inquiry);
+  assert.match(replies[3].reply!.text, /explore our insurance plans/i);
+  assert.ok(replies[4].inquiry);
 });
 test("publish preserves translations, verifies Meta and avoids repeat writes", async (t) => {
   const translation = { locale: "fr_FR", text: "Bonjour" };

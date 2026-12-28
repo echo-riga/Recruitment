@@ -488,7 +488,7 @@ test("shared Facebook form saves partial fields and queues advisor questions", a
   assert.doesNotMatch(greeting.reply!.text, /Full name/);
   const first = await submit(greeting.state, "Become an FA");
   assert.match(first.reply!.text, /Full name[\s\S]*Email/);
-  assert.match(first.reply!.text, /advisor can review your application/);
+  assert.match(first.reply!.text, /advisor will review your application/);
   const partial = await submit(first.state, "Full name: Ana Cruz");
   assert.equal(partial.state.draft?.lastName, "Cruz");
   assert.ok(partial.state.consentAt);

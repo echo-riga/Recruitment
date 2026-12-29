@@ -47,6 +47,7 @@ type Data = {
   more?: boolean;
 };
 type View = "waiting" | "drafts" | null;
+type Mailbox = { email: string; name?: string; photo?: string };
 const tabs = {
   candidate: "Candidates",
   client: "Potential clients",
@@ -73,6 +74,7 @@ export default function CandidateReviews({
   const [tab, setTab] = useState<Category>("candidate");
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Data>();
+  const [mailbox, setMailbox] = useState<Mailbox | null>(null);
   const [selected, setSelected] = useState("");
   const [deleting, setDeleting] = useState<Inquiry>();
   const [error, setError] = useState("");
@@ -117,6 +119,37 @@ export default function CandidateReviews({
       current = false;
     };
   }, [live, page, view, tab, refresh, onUnseen]);
+
+  // A cold Apps Script deployment can take several seconds. Load it separately
+  // from the queue and share the result across all visible Gmail entries.
+  const showMailbox =
+    live &&
+    visible &&
+    view === "waiting" &&
+    data?.items?.some((item) => item.channel === "gmail");
+  useEffect(() => {
+    if (!showMailbox) return;
+    let current = true;
+    const load = () => {
+      if (document.hidden) return;
+      void requestJson<Mailbox | null>("/api/recruits?view=mailbox").then(
+        (profile) => {
+          if (current) setMailbox(profile);
+        },
+        () => {
+          if (current) setMailbox(null);
+        },
+      );
+    };
+    load();
+    const timer = window.setInterval(load, 300000);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      current = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [showMailbox]);
 
   useEffect(() => {
     if (!live) return;
@@ -518,6 +551,7 @@ export default function CandidateReviews({
                           <DestinationLink
                             item={item}
                             destination={item.destination}
+                            mailbox={mailbox}
                           />
                         )}
                         {expanded && (
@@ -625,11 +659,22 @@ export default function CandidateReviews({
 function DestinationLink({
   item,
   destination,
+  mailbox,
 }: {
   item: Inquiry;
   destination: NonNullable<Inquiry["destination"]>;
+  mailbox: Mailbox | null;
 }) {
   const facebook = item.channel === "facebook";
+  if (!facebook && mailbox?.email) {
+    const url = new URL(destination.href);
+    url.searchParams.set("authuser", mailbox.email);
+    destination = {
+      href: url.href,
+      photo: mailbox.photo,
+      name: mailbox.name ? mailbox.name + " · " + mailbox.email : mailbox.email,
+    };
+  }
   return (
     <Box sx={{ ml: { xs: 8.25, sm: 9.25 }, mr: 2, mt: -1, mb: 1 }}>
       <Button

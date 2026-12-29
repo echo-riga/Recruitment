@@ -66,6 +66,21 @@ Mobile number: 09171234567
 - Draft details persist in Neon until replaced, canceled or removed. Set a staff retention and deletion process for abandoned applications. Gmail retains its own mail. Applicants can include one PDF or DOCX up to 3 MB with their details. Resend an earlier attachment with the form. Draft uploads expire after about a day. Completed applications use the existing private resume storage.
 - Check [Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas) and [Workers AI limits](https://developers.cloudflare.com/workers-ai/platform/limits/). Email, storage, hosting, and AI usage depend on your plans.
 
+## Mailbox profile in Waiting for review
+
+The Google account running the web app supplies the receiving name, email and photo. The app requests these fields only for signed-in staff viewing Gmail entries. Profile requests cannot run a poll. The web app returns only profile fields and keeps Google tokens inside Apps Script.
+
+### Update an existing deployment
+
+1. Sign in as the receiving Gmail account at [Apps Script](https://script.google.com/). Open the existing polling project. Keep the trigger, Script Properties and deployment.
+2. Open **Project Settings** and enable **Show "appsscript.json" manifest file in editor**. Return to **Editor**.
+3. Replace **Code.gs** with [Code.gs](Code.gs). Copy the `oauthScopes` array from [appsscript.json](appsscript.json) into your manifest, preserving any other project settings. For an unmodified standalone project you can use the whole supplied manifest. Save both files.
+4. In the function selector choose **checkMailboxProfile**, select **Run** and authorize the requested permissions for the mailbox owner. Look for **Mailbox photo available** in the execution log. This check reads only the signed-in profile. The manifest retains access needed for the existing trigger, Gmail processing and webhook calls. Complete authorization before relying on the next scheduled poll.
+5. Choose **Deploy → Manage deployments**, select the existing web app, click **Edit** (pencil), choose **New version**, then **Deploy**. Keep **Execute as Me** and the same web app URL. No need to reinstall the trigger or change Vercel when the URL stays the same.
+6. Open **Candidates → Waiting for review** and choose a tab containing a Gmail entry. The link should display the mailbox name, address and photo. Allow up to five minutes for cached profiles to refresh. No test email is necessary.
+
+The profile uses Google's [effective-user identity](https://developers.google.com/apps-script/reference/script/script-app#getIdentityToken()) and [UserInfo endpoint](https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo). If Google withholds a photo the app shows initials. If the deployment is unavailable or still running an earlier script, `GMAIL_MAILBOX` supplies the fallback address. When changing mailbox owners, configure the new owner's deployment URL in `GMAIL_POLL_URL` and update or clear the fallback address.
+
 ## Manual polling
 
 The five-minute trigger continues to work without this feature. Keep the existing Script Properties, trigger and Gmail account. Do not share the script project with testers.

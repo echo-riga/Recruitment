@@ -7,6 +7,7 @@ import {
   issueTesterLink,
   testerIdentity,
   runGmailPoll,
+  gmailMailboxProfile,
 } from "../src/lib/gmail-poll";
 import { createSession } from "../src/lib/auth";
 import { POST } from "../src/app/api/gmail/poll/route";
@@ -169,4 +170,114 @@ test("Apps Script redirects only retrieve results from Google without resending 
   assert.equal("privateData" in result, false);
   await assert.rejects(runGmailPoll(null), /Unexpected deployment redirect/);
   assert.equal(calls, 3);
+});
+
+test("profile requests are signed separately and never poll, send or expose the identity token", async (t) => {
+  const owner = {
+    email: "owner@example.org",
+    name: "Mailbox Owner",
+    photo: "https://lh3.googleusercontent.com/a/owner",
+  };
+  const original = process.env.GMAIL_POLL_URL;
+  t.after(() => {
+    process.env.GMAIL_POLL_URL = original;
+  });
+  let email = owner.email;
+  let claimsEmail = email;
+  let lookups = 0;
+  let missingPhoto = false;
+  let userInfoRequests = 0;
+  const post = runInNewContext(
+    readFileSync("gmail/Code.gs", "utf8") + "\ndoPost",
+    {
+      console: { error() {} },
+      Session: { getEffectiveUser: () => ({ getEmail: () => email }) },
+      UrlFetchApp: {
+        fetch(target: string, options: RequestInit) {
+          userInfoRequests++;
+          assert.equal(
+            target,
+            "https://openidconnect.googleapis.com/v1/userinfo",
+          );
+          assert.equal(
+            new Headers(options.headers).get("authorization"),
+            "Bearer google-only",
+          );
+          return {
+            getResponseCode: () => 200,
+            getContentText: () =>
+              JSON.stringify({ email, picture: owner.photo }),
+          };
+        },
+      },
+      ScriptApp: {
+        getOAuthToken: () => "google-only",
+        getIdentityToken() {
+          lookups++;
+          const claims = {
+            email: claimsEmail,
+            name: owner.name,
+            picture: missingPhoto ? undefined : owner.photo,
+            sub: "private",
+          };
+          return (
+            "header." +
+            Buffer.from(JSON.stringify(claims)).toString("base64url") +
+            ".signature"
+          );
+        },
+      },
+      PropertiesService: {
+        getScriptProperties: () => ({ getProperty: () => secret }),
+      },
+      ContentService: {
+        MimeType: { JSON: "json" },
+        createTextOutput: (data: string) => ({
+          setMimeType: () => JSON.parse(data),
+        }),
+      },
+      Utilities: {
+        Charset: { UTF_8: "utf8" },
+        computeHmacSha256Signature: (data: string, key: string) =>
+          createHmac("sha256", key).update(data).digest(),
+        base64Encode: (v: Buffer) => v.toString("base64"),
+        base64DecodeWebSafe: (v: string) => Buffer.from(v, "base64url"),
+        newBlob: (v: Buffer) => ({ getDataAsString: () => v.toString() }),
+      },
+    },
+  );
+  const request = (body: unknown) =>
+    post({ postData: { contents: JSON.stringify(body) } });
+  const calls = t.mock.method(
+    globalThis,
+    "fetch",
+    async (_target: string, options: RequestInit) => {
+      const body = JSON.parse(String(options.body));
+      const wrong = createHmac("sha256", secret)
+        .update("gmail-poll-v1\n" + body.time + "\nprofile")
+        .digest("base64");
+      assert.equal(request({ ...body, signature: wrong }).status, "denied");
+      assert.equal(request({ ...body, scope: "all" }).status, "denied");
+      const result = request(body);
+      if (result.email) assert.deepEqual(result, { ...owner, email });
+      return Response.json(result);
+    },
+  );
+  const profiles = await Promise.all([
+    gmailMailboxProfile(),
+    gmailMailboxProfile(),
+  ]);
+  assert.deepEqual(profiles, [owner, owner]);
+  assert.equal(lookups, 1);
+  assert.equal(userInfoRequests, 0);
+  assert.equal(calls.mock.callCount(), 1);
+  process.env.GMAIL_POLL_URL = url.replace("example", "other");
+  email = "different@example.org";
+  assert.equal(await gmailMailboxProfile(), null);
+  process.env.GMAIL_POLL_URL = url.replace("example", "new");
+  claimsEmail = email;
+  missingPhoto = true;
+  assert.deepEqual(await gmailMailboxProfile(), { ...owner, email });
+  assert.equal(userInfoRequests, 1);
+  await assert.rejects(runGmailPoll("profile"));
 });

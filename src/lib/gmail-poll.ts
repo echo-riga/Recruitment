@@ -62,16 +62,22 @@ const result = z.object({
   alreadyProcessed: z.number().int().nonnegative().default(0),
 });
 export async function runGmailPoll(sender: string | null) {
+  const scope = sender === null ? "all" : testerEmail.parse(sender);
+  return result.parse(await scriptRequest(scope));
+}
+
+async function scriptRequest(scope: string): Promise<unknown> {
   const url = deployment(),
     secret = process.env.GMAIL_WEBHOOK_SECRET;
   if (!url || !secret || secret.length < 32)
     throw new Error("Missing poll configuration");
-  const scope = sender === null ? "all" : testerEmail.parse(sender);
+  const profile = scope === "profile";
+  const prefix = profile ? "gmail-profile-v1" : "gmail-poll-v1";
   const time = Date.now();
   const signature = createHmac("sha256", secret)
-    .update("gmail-poll-v1\n" + time + "\n" + scope)
+    .update(prefix + "\n" + time + "\n" + scope)
     .digest("base64");
-  const signal = AbortSignal.timeout(50000);
+  const signal = AbortSignal.timeout(profile ? 10000 : 50000);
   let response = await fetch(url, {
     method: "POST",
     redirect: "manual",
@@ -92,5 +98,39 @@ export async function runGmailPoll(sender: string | null) {
     });
   }
   if (!response.ok) throw new Error("Poll unavailable");
-  return result.parse(await response.json());
+  return response.json();
+}
+
+const mailboxSchema = z.object({
+  email: testerEmail,
+  name: z.string().trim().min(1).max(200).optional().catch(undefined),
+  photo: z
+    .url({ protocol: /^https$/, hostname: /^lh\d+\.googleusercontent\.com$/ })
+    .max(2048)
+    .optional()
+    .catch(undefined),
+});
+type Mailbox = z.infer<typeof mailboxSchema>;
+let mailboxCache:
+  | {
+      url: string;
+      expires: number;
+      value: Promise<Mailbox | null>;
+    }
+  | undefined;
+
+export function gmailMailboxProfile(): Promise<Mailbox | null> {
+  const url = deployment();
+  if (!url || !process.env.GMAIL_WEBHOOK_SECRET) return Promise.resolve(null);
+  if (mailboxCache?.url === url && mailboxCache.expires > Date.now())
+    return mailboxCache.value;
+  const value = scriptRequest("profile")
+    .then((response) => mailboxSchema.parse(response))
+    .catch(() => null);
+  const entry = { url, expires: Date.now() + 300000, value };
+  mailboxCache = entry;
+  void value.then((profile) => {
+    if (!profile?.photo) entry.expires = Date.now() + 30000;
+  });
+  return value;
 }

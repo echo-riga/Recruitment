@@ -12,47 +12,83 @@ const profiles = new Map<
 // Share the in-flight lookup across every row addressed to the same Page.
 export function facebookPageProfile(kind: FacebookPage): Promise<Profile> {
   const page = pageCredentials(kind);
-  const fallback = { name: kind === "facebook" ? "RDFS Hire" : "RDFS Inquire" };
+  const fallback = {
+    name: kind === "facebook" ? "Recruitment Page" : "Insurance Page",
+  };
   if (!page) return Promise.resolve(fallback);
   const key = "page:" + page.id;
   const cached = profiles.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
-  const value = lookupPage(page).catch(() => fallback);
-  profiles.set(key, { expires: Date.now() + 300000, value });
-  return value;
+  const value = lookupPage(page).catch((): Profile => ({}));
+  const entry = {
+    expires: Date.now() + 300000,
+    value: value.then((profile) => ({
+      name: profile.name ?? fallback.name,
+      photo: profile.photo,
+    })),
+  };
+  profiles.set(key, entry);
+  void value.then((profile) => {
+    if (!profile.name || !profile.photo) entry.expires = Date.now() + 30000;
+  });
+  return entry.value;
 }
+
+const pageFields = z.object({
+  id: z.string(),
+  name: z.string().trim().min(1).optional().catch(undefined),
+  picture: z.unknown().optional(),
+});
+const picture = z.object({
+  data: z.object({ url: z.url({ protocol: /^https$/ }) }),
+});
 
 async function lookupPage(page: {
   id: string;
   token: string;
 }): Promise<Profile> {
-  const response = await fetch(
-    "https://graph.facebook.com/v25.0/me?fields=id,name,picture",
-    {
-      headers: { Authorization: "Bearer " + page.token },
-      cache: "no-store",
-      signal: AbortSignal.timeout(2000),
-    },
-  );
-  if (!response.ok) throw new Error("Page profile unavailable");
-  const data = z
-    .object({
-      id: z.literal(page.id),
-      name: z.string().trim().min(1),
-      picture: z
-        .object({ data: z.object({ url: z.string() }) })
-        .optional()
-        .catch(undefined),
-    })
-    .parse(await response.json());
-  const photo = data.picture?.data.url;
-  return {
-    name: data.name,
-    photo:
-      photo?.startsWith("https://") && !photo.includes(page.token)
-        ? photo
-        : undefined,
-  };
+  async function read(path: string) {
+    try {
+      const res = await fetch("https://graph.facebook.com/v25.0/" + path, {
+        headers: { Authorization: "Bearer " + page.token },
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(2000),
+      });
+      if (res.ok) return await res.json();
+      const error = (await res.json().catch(() => null))?.error;
+      console.warn("Meta Page profile lookup failed", {
+        status: res.status,
+        code: typeof error?.code === "number" ? error.code : undefined,
+        field: path.includes("/picture?") ? "picture" : "identity",
+      });
+    } catch {
+      // A field or edge can be unavailable independently of the other.
+    }
+  }
+  function photoUrl(raw: unknown) {
+    const url = picture.safeParse(raw).data?.data.url;
+    if (!url || url.includes(page.token) || /[?&]access_token=/i.test(url))
+      return;
+    return url;
+  }
+  const fields = pageFields.safeParse(
+    await read(page.id + "?fields=id,name,picture.width(100).height(100)"),
+  ).data;
+  if (fields && fields.id !== page.id) return {};
+  const photo = photoUrl(fields?.picture);
+  // Some tokens can read the picture edge even when field expansion fails.
+  const [identity, image] = await Promise.all([
+    fields?.name
+      ? fields
+      : read("me?fields=id,name").then((raw) => pageFields.safeParse(raw).data),
+    photo ??
+      read(page.id + "/picture?redirect=false&width=100&height=100").then(
+        photoUrl,
+      ),
+  ]);
+  if (identity && identity.id !== page.id) return {};
+  return { name: identity?.name, photo: image };
 }
 
 // Resolve existing and new inquiries alike. Messenger photo URLs can expire.

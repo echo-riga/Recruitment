@@ -77,6 +77,15 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   await page.route("**/api/recruits?*", (r) => {
     const params = new URL(r.request().url()).searchParams;
     const view = params.get("view");
+    if (view === "mailbox") {
+      return r.fulfill({
+        json: {
+          email: "new@example.org",
+          name: "Connected Owner",
+          photo: "/brand/rdfs.png",
+        },
+      });
+    }
     const pending = items.filter((item) => !item.reviewed);
     return r.fulfill({
       json:
@@ -169,12 +178,13 @@ test("Candidates shows the waiting list without a separate Recruits page", async
     "/brand/rdfs.png",
   );
   const gmail = dialog.getByRole("link", {
-    name: /Open in Gmail.*office@example.org/,
+    name: /Open in Gmail.*Connected Owner.*new@example.org/,
   });
   await expect(gmail).toHaveAttribute(
     "href",
-    "https://mail.google.com/mail/?authuser=office%40example.org#all/abcdef0123456789",
+    "https://mail.google.com/mail/?authuser=new%40example.org#all/abcdef0123456789",
   );
+  await expect(gmail.locator("img")).toHaveAttribute("src", "/brand/rdfs.png");
   await expect(gmail).toHaveAttribute("target", "_blank");
   await expect
     .poll(() => dialog.evaluate((node) => node.scrollWidth <= node.clientWidth))

@@ -84,5 +84,57 @@ test("review links use each receiving Page's profile and validate its identity",
   });
   assert.equal(await resolve("999:45"), undefined);
   process.env.FACEBOOK_INQUIRY_PAGE_ID = "999";
-  assert.equal((await resolve("999:45"))?.name, "RDFS Inquire");
+  assert.equal((await resolve("999:45"))?.name, "Insurance Page");
+});
+
+test("a rejected field expansion still resolves a Page name and picture independently", async (t) => {
+  const previous = process.env;
+  process.env = {
+    ...previous,
+    FACEBOOK_PAGE_ID: "335",
+    FACEBOOK_PAGE_ACCESS_TOKEN: "page-only",
+  };
+  t.after(() => {
+    process.env = previous;
+  });
+  t.mock.method(console, "warn", () => {});
+  const calls = t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, init: RequestInit) => {
+      assert.equal(
+        new Headers(init.headers).get("authorization"),
+        "Bearer page-only",
+      );
+      if (url.includes("/me?"))
+        return Response.json({
+          id: process.env.FACEBOOK_PAGE_ID,
+          name: "New Page",
+        });
+      if (url.includes("/335/picture?redirect=false"))
+        return Response.json({ data: { url: "https://example.org/new.png" } });
+      if (url.includes("/336/picture?"))
+        return Response.json({
+          data: { url: "https://example.org/pic?access_token=page-only" },
+        });
+      return Response.json({ error: { code: 100 } }, { status: 400 });
+    },
+  );
+  const resolve = () =>
+    reviewDestination({
+      ...row,
+      channel: "facebook",
+      threadId: process.env.FACEBOOK_PAGE_ID + ":45",
+    });
+  const first = await resolve();
+  assert.equal(first?.name, "New Page");
+  assert.equal(
+    first && "photo" in first && first.photo,
+    "https://example.org/new.png",
+  );
+  assert.equal(calls.mock.callCount(), 3);
+  process.env.FACEBOOK_PAGE_ID = "336";
+  const other = await resolve();
+  assert.equal(other?.name, "New Page");
+  assert.ok(other && !("photo" in other && other.photo));
 });

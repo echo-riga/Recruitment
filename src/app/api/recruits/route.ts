@@ -5,6 +5,7 @@ import { contactFields, missingContact } from "@/lib/quote-contact";
 import type { Details } from "@/lib/messenger-extract";
 import { facebookProfile, messengerDestination } from "@/lib/facebook-profile";
 import { reviewDestination } from "@/lib/review-destination";
+import { gmailMailboxProfile } from "@/lib/gmail-poll";
 import { and, asc, desc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
@@ -36,6 +37,7 @@ export async function GET(req: Request) {
     return Response.json({ error: "Invalid page." }, { status: 400 });
   const view = params.get("view");
   try {
+    if (view === "mailbox") return json(await gmailMailboxProfile());
     const db = getDb();
     if (view === "messenger") {
       const id = z.string().uuid().safeParse(params.get("id"));

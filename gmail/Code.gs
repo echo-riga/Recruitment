@@ -45,6 +45,58 @@ function poll() {
   return runPoll_(null, 0);
 }
 
+// Run once from the editor to authorize and check the mailbox owner's profile.
+// This does not poll Gmail. Never return the Google identity token to the app.
+function checkMailboxProfile() {
+  const profile = mailboxProfile_();
+  console.log(
+    profile.photo ? "Mailbox photo available." : "No mailbox photo returned.",
+  );
+}
+
+function mailboxProfile_() {
+  const email = address(Session.getEffectiveUser().getEmail());
+  if (!email) throw new Error("Mailbox owner unavailable.");
+  const token = ScriptApp.getIdentityToken();
+  const claims = token
+    ? JSON.parse(
+        Utilities.newBlob(
+          Utilities.base64DecodeWebSafe(token.split(".")[1]),
+        ).getDataAsString("UTF-8"),
+      )
+    : {};
+  if (claims.email && address(claims.email) !== email)
+    throw new Error("Mailbox mismatch.");
+  if (claims.email && claims.name && claims.picture)
+    return { email, name: claims.name, photo: claims.picture };
+
+  // Google may omit optional profile fields from the ID token.
+  try {
+    const response = UrlFetchApp.fetch(
+      "https://openidconnect.googleapis.com/v1/userinfo",
+      {
+        headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() },
+        followRedirects: false,
+        muteHttpExceptions: true,
+      },
+    );
+    if (response.getResponseCode() === 200) {
+      const info = JSON.parse(response.getContentText());
+      if (address(info.email) === email)
+        return {
+          email,
+          name: info.name || claims.name,
+          photo: info.picture || claims.picture,
+        };
+    }
+  } catch {
+    // Keep the verified profile fields available during an outage.
+  }
+  return claims.email
+    ? { email, name: claims.name, photo: claims.picture }
+    : { email };
+}
+
 function doPost(e) {
   const respond = (data) =>
     ContentService.createTextOutput(JSON.stringify(data)).setMimeType(
@@ -59,7 +111,7 @@ function doPost(e) {
     if (
       typeof scope !== "string" ||
       !scope ||
-      (scope !== "all" && address(scope) !== scope) ||
+      (scope !== "all" && scope !== "profile" && address(scope) !== scope) ||
       !Number.isSafeInteger(time) ||
       Math.abs(Date.now() - time) > 60000 ||
       typeof signature !== "string"
@@ -71,7 +123,10 @@ function doPost(e) {
     if (!secret || secret.length < 32) throw new Error();
     const expected = Utilities.base64Encode(
       Utilities.computeHmacSha256Signature(
-        "gmail-poll-v1\n" + time + "\n" + scope,
+        (scope === "profile" ? "gmail-profile-v1\n" : "gmail-poll-v1\n") +
+          time +
+          "\n" +
+          scope,
         secret,
         Utilities.Charset.UTF_8,
       ),
@@ -84,11 +139,14 @@ function doPost(e) {
     return respond({ status: "denied" });
   }
   try {
+    if (request.scope === "profile") return respond(mailboxProfile_());
     return respond(
       runPoll_(request.scope === "all" ? null : request.scope, request.time),
     );
   } catch (error) {
-    console.error("Manual Gmail poll failed", error.message);
+    if (request.scope === "profile")
+      console.error("Mailbox profile unavailable.");
+    else console.error("Manual Gmail poll failed", error.message);
     return respond({ status: "failed" });
   }
 }

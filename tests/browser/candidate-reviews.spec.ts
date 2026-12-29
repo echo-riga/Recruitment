@@ -157,7 +157,8 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   await expect(dialog.getByText("Complete")).toBeVisible();
   await expect(
     dialog.getByRole("link", {
-      name: /Open in Messenger.*RDFS Inquire Testing/,
+      name: "Open in Messenger",
+      exact: true,
     }),
   ).toHaveAttribute("href", "/api/recruits?view=messenger&id=quote");
   await dialog.getByText("PRUShield", { exact: true }).click();
@@ -171,14 +172,17 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   await expect(dialog.getByText("Could I ask about the exam?")).toBeVisible();
   await expect(dialog.getByText("How much is PRUShield?")).toBeVisible();
   await expect(dialog.getByText("Mark as reviewed")).toHaveCount(0);
-  const messenger = dialog.getByRole("link", { name: "Open in Messenger" });
-  await expect(messenger).toContainText("RDFS Hire Testing");
+  const messenger = dialog.getByRole("link", {
+    name: "Open in Messenger",
+    exact: true,
+  });
   await expect(messenger.locator("img")).toHaveAttribute(
     "src",
     "/brand/rdfs.png",
   );
   const gmail = dialog.getByRole("link", {
-    name: /Open in Gmail.*Connected Owner.*new@example.org/,
+    name: "Open in Gmail",
+    exact: true,
   });
   await expect(gmail).toHaveAttribute(
     "href",

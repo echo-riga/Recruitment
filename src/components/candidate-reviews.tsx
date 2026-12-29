@@ -672,7 +672,7 @@ function DestinationLink({
     destination = {
       href: url.href,
       photo: mailbox.photo,
-      name: mailbox.name ? mailbox.name + " · " + mailbox.email : mailbox.email,
+      name: mailbox.name || mailbox.email,
     };
   }
   return (
@@ -762,17 +762,7 @@ function DestinationLink({
             minWidth: 0,
           }}
         >
-          {facebook ? "Open in Messenger" : "Open in Gmail"}{" "}
-          <Box
-            component="span"
-            sx={{
-              color: "text.secondary",
-              fontWeight: 500,
-              display: { xs: "block", sm: "inline" },
-            }}
-          >
-            ({destination.name})
-          </Box>
+          {facebook ? "Open in Messenger" : "Open in Gmail"}
         </Box>
       </Button>
     </Box>

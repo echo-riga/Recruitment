@@ -19,7 +19,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { Bell, Check, Trash2, X } from "lucide-react";
+import { Bell, Check, Mail, Trash2, X } from "lucide-react";
 import type { Details } from "@/lib/messenger-extract";
 import { requestJson } from "@/lib/request";
 import { LoadingState } from "./loading-feedback";
@@ -32,6 +32,7 @@ type Inquiry = {
   fields?: [string, string][];
   channel: "facebook" | "gmail";
   pageLabel?: string;
+  destination?: { name: string; photo?: string; href: string };
   name: string;
   message: string;
   photo?: string;
@@ -513,43 +514,11 @@ export default function CandidateReviews({
                             )}
                           </Box>
                         )}
-                        {item.channel === "facebook" && (
-                          <Button
-                            component="a"
-                            href={
-                              "/api/recruits?view=messenger&id=" +
-                              encodeURIComponent(item.id)
-                            }
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            sx={{
-                              ml: { xs: 8.25, sm: 9.25 },
-                              mt: -1.5,
-                              mb: 1,
-                              color: "#075ee4",
-                              fontSize: 14,
-                              minHeight: 36,
-                            }}
-                            startIcon={
-                              <svg
-                                width="20"
-                                height="20"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                              >
-                                <path
-                                  fill="#0866ff"
-                                  d="M12 1C5.8 1 1 5.5 1 11.5c0 3.3 1.4 6.2 4 8.1V23l3.6-2A12 12 0 0012 22c6.2 0 11-4.5 11-10.5S18.2 1 12 1Z"
-                                />
-                                <path
-                                  fill="white"
-                                  d="m4.7 15.3 6-6.5 3.2 2.5 5.4-3.1-6 6.5-3.2-2.5z"
-                                />
-                              </svg>
-                            }
-                          >
-                            Open in Messenger
-                          </Button>
+                        {item.destination && (
+                          <DestinationLink
+                            item={item}
+                            destination={item.destination}
+                          />
                         )}
                         {expanded && (
                           <Box
@@ -653,6 +622,118 @@ export default function CandidateReviews({
     </>
   );
 }
+function DestinationLink({
+  item,
+  destination,
+}: {
+  item: Inquiry;
+  destination: NonNullable<Inquiry["destination"]>;
+}) {
+  const facebook = item.channel === "facebook";
+  return (
+    <Box sx={{ ml: { xs: 8.25, sm: 9.25 }, mr: 2, mt: -1, mb: 1 }}>
+      <Button
+        component="a"
+        href={destination.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        sx={{
+          maxWidth: "100%",
+          textAlign: "left",
+          justifyContent: "flex-start",
+          textTransform: "none",
+          gap: 1.25,
+          minHeight: 44,
+          color: facebook ? "#075ee4" : "#b51d34",
+        }}
+      >
+        <Box
+          component="span"
+          sx={{ position: "relative", flexShrink: 0 }}
+          aria-hidden="true"
+        >
+          <Avatar
+            src={destination.photo}
+            alt=""
+            slotProps={{ img: { referrerPolicy: "no-referrer" } }}
+            sx={{
+              width: 32,
+              height: 32,
+              fontSize: 13,
+              fontWeight: 700,
+              bgcolor: facebook ? "#e5eefa" : "#fce9ec",
+              color: "inherit",
+            }}
+          >
+            {destination.name
+              .split(/[\s.@_-]+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((word) => word[0])
+              .join("")
+              .toUpperCase()}
+          </Avatar>
+          <Box
+            component="span"
+            sx={{
+              position: "absolute",
+              bottom: -3,
+              right: -4,
+              bgcolor: "background.paper",
+              display: "grid",
+              placeItems: "center",
+              width: 18,
+              height: 18,
+              borderRadius: "50%",
+            }}
+          >
+            {facebook ? (
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  fill="#0866ff"
+                  d="M12 1C5.8 1 1 5.5 1 11.5c0 3.3 1.4 6.2 4 8.1V23l3.6-2A12 12 0 0012 22c6.2 0 11-4.5 11-10.5S18.2 1 12 1Z"
+                />
+                <path
+                  fill="white"
+                  d="m4.7 15.3 6-6.5 3.2 2.5 5.4-3.1-6 6.5-3.2-2.5z"
+                />
+              </svg>
+            ) : (
+              <Mail size={14} aria-hidden="true" />
+            )}
+          </Box>
+        </Box>
+        <Box
+          component="span"
+          sx={{
+            fontSize: 14,
+            lineHeight: 1.4,
+            overflowWrap: "anywhere",
+            minWidth: 0,
+          }}
+        >
+          {facebook ? "Open in Messenger" : "Open in Gmail"}{" "}
+          <Box
+            component="span"
+            sx={{
+              color: "text.secondary",
+              fontWeight: 500,
+              display: { xs: "block", sm: "inline" },
+            }}
+          >
+            ({destination.name})
+          </Box>
+        </Box>
+      </Button>
+    </Box>
+  );
+}
+
 type Channel = "gmail" | "facebook";
 type Draft = {
   id: string;

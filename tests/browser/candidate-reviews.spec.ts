@@ -5,6 +5,11 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   let items = [
     {
       id: "one",
+      destination: {
+        name: "RDFS Hire Testing",
+        href: "/api/recruits?view=messenger&id=one",
+        photo: "/brand/rdfs.png",
+      },
       category: "general",
       channel: "facebook",
       name: "Ana Cruz",
@@ -13,6 +18,10 @@ test("Candidates shows the waiting list without a separate Recruits page", async
     },
     {
       id: "two",
+      destination: {
+        name: "office@example.org",
+        href: "https://mail.google.com/mail/?authuser=office%40example.org#all/abcdef0123456789",
+      },
       category: "general",
       channel: "gmail",
       name: "Paolo Reyes",
@@ -31,6 +40,10 @@ test("Candidates shows the waiting list without a separate Recruits page", async
     },
     {
       id: "quote",
+      destination: {
+        name: "RDFS Inquire Testing",
+        href: "/api/recruits?view=messenger&id=quote",
+      },
       category: "client",
       channel: "facebook",
       name: "Ana Cruz",
@@ -133,6 +146,11 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   ).toBeVisible();
   await dialog.getByRole("tab", { name: /potential clients/i }).click();
   await expect(dialog.getByText("Complete")).toBeVisible();
+  await expect(
+    dialog.getByRole("link", {
+      name: /Open in Messenger.*RDFS Inquire Testing/,
+    }),
+  ).toHaveAttribute("href", "/api/recruits?view=messenger&id=quote");
   await dialog.getByText("PRUShield", { exact: true }).click();
   await expect(dialog.getByText("123 Main St, Pasig")).toBeVisible();
   await dialog.getByText("Mark as reviewed").click();
@@ -145,6 +163,22 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   await expect(dialog.getByText("How much is PRUShield?")).toBeVisible();
   await expect(dialog.getByText("Mark as reviewed")).toHaveCount(0);
   const messenger = dialog.getByRole("link", { name: "Open in Messenger" });
+  await expect(messenger).toContainText("RDFS Hire Testing");
+  await expect(messenger.locator("img")).toHaveAttribute(
+    "src",
+    "/brand/rdfs.png",
+  );
+  const gmail = dialog.getByRole("link", {
+    name: /Open in Gmail.*office@example.org/,
+  });
+  await expect(gmail).toHaveAttribute(
+    "href",
+    "https://mail.google.com/mail/?authuser=office%40example.org#all/abcdef0123456789",
+  );
+  await expect(gmail).toHaveAttribute("target", "_blank");
+  await expect
+    .poll(() => dialog.evaluate((node) => node.scrollWidth <= node.clientWidth))
+    .toBe(true);
   await expect(messenger).toHaveCount(1);
   await expect(messenger).toHaveAttribute(
     "href",

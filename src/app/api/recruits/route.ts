@@ -4,6 +4,7 @@ import { applicationFields, missingFields } from "@/lib/recruitment-intake";
 import { contactFields, missingContact } from "@/lib/quote-contact";
 import type { Details } from "@/lib/messenger-extract";
 import { facebookProfile, messengerDestination } from "@/lib/facebook-profile";
+import { reviewDestination } from "@/lib/review-destination";
 import { and, asc, desc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
@@ -159,9 +160,10 @@ export async function GET(req: Request) {
       rows.slice(0, pageSize).map(async (row) => {
         const kind =
           row.channel === "facebook" ? threadPage(row.threadId) : undefined;
-        const profile = kind
-          ? await facebookProfile(row.sender, kind)
-          : undefined;
+        const [profile, destination] = await Promise.all([
+          kind ? facebookProfile(row.sender, kind) : undefined,
+          reviewDestination(row),
+        ]);
         const person: Details = row.candidate ?? row.draft ?? {};
         const applicant = [person.firstName, person.lastName]
           .filter(Boolean)
@@ -195,6 +197,7 @@ export async function GET(req: Request) {
           version: row.version,
           channel: row.channel,
           pageLabel: kind ? pageLabels[kind] : undefined,
+          destination,
           receivedAt: row.receivedAt,
           name:
             row.channel === "facebook" && name === row.sender

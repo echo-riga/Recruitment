@@ -9,7 +9,7 @@ test("Candidates shows the waiting list without a separate Recruits page", async
       channel: "facebook",
       name: "Ana Cruz",
       message: "Could I ask about the exam?",
-      seen: false,
+      reviewed: false,
     },
     {
       id: "two",
@@ -17,7 +17,7 @@ test("Candidates shows the waiting list without a separate Recruits page", async
       channel: "gmail",
       name: "Paolo Reyes",
       message: "How much is PRUShield?",
-      seen: false,
+      reviewed: false,
     },
     {
       id: "app",
@@ -27,7 +27,7 @@ test("Candidates shows the waiting list without a separate Recruits page", async
       message: "Application in progress",
       missing: ["Birth date", "Course"],
       fields: [["Email", "ana@example.org"]],
-      seen: true,
+      reviewed: false,
     },
     {
       id: "quote",
@@ -37,7 +37,7 @@ test("Candidates shows the waiting list without a separate Recruits page", async
       message: "PRUShield",
       missing: [],
       fields: [["Address", "123 Main St, Pasig"]],
-      seen: true,
+      reviewed: false,
     },
   ];
   await page.route("**/api/session", (r) =>
@@ -64,17 +64,18 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   await page.route("**/api/recruits?*", (r) => {
     const params = new URL(r.request().url()).searchParams;
     const view = params.get("view");
+    const pending = items.filter((item) => !item.reviewed);
     return r.fulfill({
       json:
         view === "drafts"
           ? { drafts: [] }
           : {
-              count: items.length,
-              unseen: items.some((item) => !item.seen),
+              count: pending.length,
+              unseen: pending.length > 0,
               counts: Object.fromEntries(
                 ["candidate", "client", "general"].map((tab) => [
                   tab,
-                  items.filter((x) => x.category === tab).length,
+                  pending.filter((x) => x.category === tab).length,
                 ]),
               ),
               items:
@@ -88,10 +89,14 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   });
   await page.route("**/api/recruits", (r) => {
     const body = r.request().postDataJSON();
-    if (body.action === "reviewed")
-      items = items.filter((x) => x.id !== body.id);
-    else
-      items = items.map((x) => (x.id === body.id ? { ...x, seen: true } : x));
+    expect(body.version).toBe(body.id);
+    if (body.action === "delete") items = items.filter((x) => x.id !== body.id);
+    else {
+      expect(body.action).toBe("reviewed");
+      items = items.map((x) =>
+        x.id === body.id ? { ...x, reviewed: true } : x,
+      );
+    }
     return r.fulfill({ json: { ok: true } });
   });
   await page.setViewportSize({ width: 375, height: 812 });
@@ -117,14 +122,24 @@ test("Candidates shows the waiting list without a separate Recruits page", async
     dialog.getByText("Still needed: Birth date, Course"),
   ).toBeVisible();
   await expect(dialog.getByText("ana@example.org")).toBeVisible();
+  await expect(dialog.getByText("Mark as seen")).toHaveCount(0);
   await dialog.getByText("Mark as reviewed").click();
-  await expect(dialog.getByText("Ana Cruz")).toHaveCount(0);
+  await expect(dialog.getByText("Reviewed", { exact: true })).toBeVisible();
+  await expect(
+    dialog.getByRole("tab", { name: /0 Candidates/i }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("tab", { name: /1 Potential clients/i }),
+  ).toBeVisible();
   await dialog.getByRole("tab", { name: /potential clients/i }).click();
   await expect(dialog.getByText("Complete")).toBeVisible();
   await dialog.getByText("PRUShield", { exact: true }).click();
   await expect(dialog.getByText("123 Main St, Pasig")).toBeVisible();
   await dialog.getByText("Mark as reviewed").click();
-  await expect(dialog.getByText("Ana Cruz")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("tab", { name: /0 Potential clients/i }),
+  ).toBeVisible();
+  await expect(dialog.getByText("Ana Cruz")).toBeVisible();
   await dialog.getByRole("tab", { name: /general inquiries/i }).click();
   await expect(dialog.getByText("Could I ask about the exam?")).toBeVisible();
   await expect(dialog.getByText("How much is PRUShield?")).toBeVisible();
@@ -138,29 +153,45 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   await expect(messenger).toHaveAttribute("target", "_blank");
   await expect(messenger.locator("svg")).toBeVisible();
   await dialog.getByText("Ana Cruz").click();
-  await dialog.getByText("Mark as seen").click();
-  await expect(dialog.getByText("Mark as reviewed")).toHaveCount(0);
-  await dialog.getByText("Ana Cruz").click();
-  await expect(dialog.getByText("Mark as seen")).toHaveCount(0);
   await dialog.getByText("Mark as reviewed").click();
-  await expect(dialog.getByText("Ana Cruz")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("tab", { name: /1 General inquiries/i }),
+  ).toBeVisible();
+  await expect(messenger).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(menu.locator(badge)).toBeVisible();
   const waiting = page.getByRole("button", { name: "1 waiting for review" });
   await waiting.click();
   await dialog.getByText("Paolo Reyes").click();
-  await dialog.getByText("Mark as seen").click();
+  await dialog.getByText("Mark as reviewed").click();
+  await expect(dialog.getByText("Reviewed", { exact: true })).toHaveCount(2);
   await expect(page.locator(badge)).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(waiting).toBeVisible();
+  const zero = page.getByRole("button", { name: "0 waiting for review" });
+  await expect(zero).toBeVisible();
   await menu.click();
   await expect(candidates).toBeVisible();
   await expect(candidates.locator(badge)).toHaveCount(0);
   await candidates.click();
-  await waiting.click();
-  await dialog.getByText("Paolo Reyes").click();
-  await dialog.getByText("Mark as reviewed").click();
-  await expect(dialog.getByText("No one is waiting for review.")).toBeVisible();
+  await zero.click();
+  await dialog.getByText("Ana Cruz").click();
+  await expect(dialog.getByText("Mark as reviewed")).toHaveCount(0);
+  const trash = dialog.getByRole("button", {
+    name: "Delete review entry for Ana Cruz",
+  });
+  await trash.click();
+  const confirmation = page.getByRole("dialog", {
+    name: "Delete review entry?",
+  });
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog.getByText("Ana Cruz")).toBeVisible();
+  expect(items.length).toBe(4);
+  await trash.click();
+  await confirmation.getByRole("button", { name: "Delete entry" }).click();
+  await expect(dialog.getByText("No entries in this category.")).toBeVisible();
+  await dialog.getByRole("tab", { name: /general inquiries/i }).click();
+  await expect(dialog.getByText("Ana Cruz")).toBeVisible();
+  await expect(messenger).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", { name: "0 waiting for review" }),

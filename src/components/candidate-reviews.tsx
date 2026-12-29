@@ -6,6 +6,7 @@ import {
   Box,
   Button,
   Dialog,
+  DialogActions,
   DialogContent,
   DialogTitle,
   IconButton,
@@ -18,7 +19,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { Bell, X } from "lucide-react";
+import { Bell, Check, Trash2, X } from "lucide-react";
 import type { Details } from "@/lib/messenger-extract";
 import { requestJson } from "@/lib/request";
 import { LoadingState } from "./loading-feedback";
@@ -34,7 +35,7 @@ type Inquiry = {
   name: string;
   message: string;
   photo?: string;
-  seen: boolean;
+  reviewed: boolean;
 };
 type Data = {
   counts?: Record<Category, number>;
@@ -72,10 +73,12 @@ export default function CandidateReviews({
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Data>();
   const [selected, setSelected] = useState("");
+  const [deleting, setDeleting] = useState<Inquiry>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [refresh, setRefresh] = useState(0);
   function reset(next: View, p = 0) {
+    setDeleting(undefined);
     setSelected("");
     setPage(p);
     setData(undefined);
@@ -127,7 +130,10 @@ export default function CandidateReviews({
     };
   }, [live]);
 
-  async function update({ id, version }: Inquiry, action: "seen" | "reviewed") {
+  async function update(
+    { id, version, reviewed }: Inquiry,
+    action: "reviewed" | "delete",
+  ) {
     setPending(true);
     try {
       await requestJson("/api/recruits", {
@@ -135,12 +141,31 @@ export default function CandidateReviews({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, version, action }),
       });
-      closeButton.current?.focus({ preventScroll: true });
-      setSelected("");
+      // Reflect the successful change while the refreshed list loads profiles.
+      if (!reviewed && counts?.[tab] && count) {
+        setCounts({ ...counts, [tab]: counts[tab] - 1 });
+        setCount(count - 1);
+        onUnseen(count > 1);
+      }
+      if (action === "delete") {
+        closeButton.current?.focus({ preventScroll: true });
+        setSelected("");
+      }
+      setData(
+        (previous) =>
+          previous && {
+            ...previous,
+            items: previous.items?.flatMap((row) => {
+              if (row.id !== id || row.version !== version) return [row];
+              return action === "delete" ? [] : [{ ...row, reviewed: true }];
+            }),
+          },
+      );
       setRefresh((n) => n + 1);
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      setDeleting(undefined);
       setPending(false);
     }
   }
@@ -307,9 +332,7 @@ export default function CandidateReviews({
                   sx={{ p: 4, textAlign: "center" }}
                   color="text.secondary"
                 >
-                  {count
-                    ? "No pending reviews in this category."
-                    : "No one is waiting for review."}
+                  No entries in this category.
                 </Typography>
               )}
               {!!data?.items?.length && (
@@ -360,14 +383,36 @@ export default function CandidateReviews({
                               .toUpperCase()}
                           </Avatar>
                           <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                            <Typography
+                            <Stack
+                              direction="row"
                               sx={{
-                                fontSize: 17,
-                                fontWeight: item.seen ? 500 : 700,
+                                alignItems: "center",
+                                flexWrap: "wrap",
+                                columnGap: 1,
                               }}
                             >
-                              {item.name}
-                            </Typography>
+                              <Typography
+                                sx={{
+                                  fontSize: 17,
+                                  fontWeight: item.reviewed ? 500 : 700,
+                                }}
+                              >
+                                {item.name}
+                              </Typography>
+                              {item.reviewed && (
+                                <Typography
+                                  variant="caption"
+                                  color="text.secondary"
+                                  sx={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 0.4,
+                                  }}
+                                >
+                                  <Check size={15} aria-hidden /> Reviewed
+                                </Typography>
+                              )}
+                            </Stack>
                             <Typography
                               component="div"
                               variant="caption"
@@ -515,28 +560,35 @@ export default function CandidateReviews({
                               px: 2,
                               pb: 1.5,
                               gap: 1,
-                              "& button": {
+                              alignItems: "center",
+                              "& .MuiButton-root": {
                                 minHeight: 38,
                                 fontSize: 14,
                                 px: 1.5,
                               },
                             }}
                           >
-                            {!item.seen && (
+                            {!item.reviewed && (
                               <Button
                                 disabled={pending}
-                                onClick={() => void update(item, "seen")}
+                                variant="contained"
+                                onClick={() => void update(item, "reviewed")}
                               >
-                                Mark as seen
+                                Mark as reviewed
                               </Button>
                             )}
-                            <Button
-                              disabled={pending}
-                              variant="contained"
-                              onClick={() => void update(item, "reviewed")}
-                            >
-                              Mark as reviewed
-                            </Button>
+                            <Tooltip title="Delete review entry">
+                              <IconButton
+                                color="error"
+                                aria-label={
+                                  "Delete review entry for " + item.name
+                                }
+                                disabled={pending}
+                                onClick={() => setDeleting(item)}
+                              >
+                                <Trash2 size={19} />
+                              </IconButton>
+                            </Tooltip>
                           </Box>
                         )}
                       </Box>
@@ -564,6 +616,39 @@ export default function CandidateReviews({
             </Stack>
           )}
         </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!deleting}
+        onClose={() => {
+          if (!pending) setDeleting(undefined);
+        }}
+        aria-labelledby="delete-review-title"
+        maxWidth="xs"
+      >
+        <DialogTitle id="delete-review-title">Delete review entry?</DialogTitle>
+        <DialogContent sx={{ overflowWrap: "anywhere" }}>
+          Remove the {tab === "general" ? "grouped inquiries" : "entry"} for{" "}
+          <strong>{deleting?.name}</strong> from {tabs[tab]}? This cannot be
+          undone. Candidate and client records and the original conversation
+          will stay intact.
+        </DialogContent>
+        <DialogActions>
+          <Button
+            autoFocus
+            disabled={pending}
+            onClick={() => setDeleting(undefined)}
+          >
+            Cancel
+          </Button>
+          <Button
+            disabled={pending}
+            color="error"
+            variant="contained"
+            onClick={() => deleting && void update(deleting, "delete")}
+          >
+            Delete entry
+          </Button>
+        </DialogActions>
       </Dialog>
     </>
   );

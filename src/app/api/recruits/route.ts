@@ -4,7 +4,7 @@ import { applicationFields, missingFields } from "@/lib/recruitment-intake";
 import { contactFields, missingContact } from "@/lib/quote-contact";
 import type { Details } from "@/lib/messenger-extract";
 import { facebookProfile, messengerDestination } from "@/lib/facebook-profile";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import {
@@ -21,7 +21,7 @@ const json = (body: unknown) =>
 
 const jsonError = () =>
   Response.json(
-    { error: "This Messenger inquiry is no longer waiting." },
+    { error: "This Messenger inquiry is unavailable." },
     { status: 404 },
   );
 
@@ -43,11 +43,7 @@ export async function GET(req: Request) {
         .select({ sender: inquiries.sender, threadId: inquiries.threadId })
         .from(inquiries)
         .where(
-          and(
-            eq(inquiries.id, id.data),
-            eq(inquiries.channel, "facebook"),
-            isNull(inquiries.reviewedAt),
-          ),
+          and(eq(inquiries.id, id.data), eq(inquiries.channel, "facebook")),
         );
       if (!item) return jsonError();
       const kind = threadPage(item.threadId);
@@ -92,21 +88,16 @@ export async function GET(req: Request) {
     }
     const pending = isNull(inquiries.reviewedAt);
     const scope = sql`case when ${inquiries.channel}='facebook' then ${inquiries.threadId} else ${inquiries.sender} end`;
-    const [totals] = await db
+    const [counts] = await db
       .select({
-        unseen: sql<boolean>`coalesce(bool_or(${inquiries.seenAt} is null), false)`,
         candidate: sql<number>`count(*) filter (where ${inquiries.category}='candidate')::int`,
         client: sql<number>`count(*) filter (where ${inquiries.category}='client')::int`,
         general: sql<number>`count(distinct (${inquiries.channel}, ${scope})) filter (where ${inquiries.category}='general')::int`,
       })
       .from(inquiries)
       .where(pending);
-    const { unseen, ...counts } = totals;
-    const summary = {
-      counts,
-      unseen,
-      count: counts.candidate + counts.client + counts.general,
-    };
+    const count = counts.candidate + counts.client + counts.general;
+    const summary = { counts, count, unseen: count > 0 };
     if (view === "count") return json(summary);
     const tab = z
       .enum(["candidate", "client", "general"])
@@ -118,9 +109,16 @@ export async function GET(req: Request) {
     const group =
       category === "general" ? [inquiries.channel, scope] : [inquiries.id];
     const latest = db
-      .selectDistinctOn(group)
+      .selectDistinctOn(group, {
+        ...getTableColumns(inquiries),
+        // A delayed message can be pending even when the newest one was reviewed.
+        reviewed:
+          sql<boolean>`bool_and(${inquiries.reviewedAt} is not null) over (partition by ${sql.join(group, sql`, `)})`.as(
+            "reviewed",
+          ),
+      })
       .from(inquiries)
-      .where(and(pending, eq(inquiries.category, category)))
+      .where(eq(inquiries.category, category))
       .orderBy(...group, desc(inquiries.receivedAt), desc(inquiries.id))
       .as("latest");
     const candidateKey =
@@ -136,7 +134,7 @@ export async function GET(req: Request) {
         sender: latest.sender,
         message: latest.message,
         subject: latest.subject,
-        seenAt: latest.seenAt,
+        reviewed: latest.reviewed,
         receivedAt: latest.receivedAt,
         contact: latest.contact,
         draft: sql<Details | null>`${messengerThreads.state}->'draft'`,
@@ -155,10 +153,10 @@ export async function GET(req: Request) {
       .leftJoin(messengerThreads, eq(latest.threadId, messengerThreads.id))
       .leftJoin(candidates, eq(candidates.id, candidateKey))
       .orderBy(desc(latest.receivedAt), desc(latest.id))
-      .limit(pageSize)
+      .limit(pageSize + 1)
       .offset(page.data * pageSize);
     const items = await Promise.all(
-      rows.map(async (row) => {
+      rows.slice(0, pageSize).map(async (row) => {
         const kind =
           row.channel === "facebook" ? threadPage(row.threadId) : undefined;
         const profile = kind
@@ -203,7 +201,7 @@ export async function GET(req: Request) {
               ? "Facebook user " + row.sender
               : name,
           photo: profile?.photo,
-          seen: !!row.seenAt,
+          reviewed: row.reviewed,
           missing,
           fields: fields.filter(([, value]) => !!value),
           message:
@@ -222,7 +220,7 @@ export async function GET(req: Request) {
     return json({
       ...summary,
       items,
-      more: (page.data + 1) * pageSize < counts[category],
+      more: rows.length > pageSize,
     });
   } catch {
     return Response.json(
@@ -235,7 +233,7 @@ export async function GET(req: Request) {
 const change = z.object({
   id: z.string().uuid(),
   version: z.string().min(1),
-  action: z.enum(["seen", "reviewed"]),
+  action: z.enum(["reviewed", "delete"]),
 });
 
 export async function PATCH(req: Request) {
@@ -249,19 +247,23 @@ export async function PATCH(req: Request) {
     return Response.json({ error: "Invalid review action." }, { status: 400 });
   try {
     const { id, action, version } = input.data;
-    // Clear only messages through the row the reviewer actually saw.
-    const result = await getDb().execute(sql`
-      update ${inquiries} as pending
-      set seen_at=coalesce(pending.seen_at,now())
-        ${action === "reviewed" ? sql`, reviewed_at=now()` : sql``}
-      from ${inquiries} as shown
-      where shown.id=${id} and shown.message_id=${version} and pending.reviewed_at is null
-        and pending.category=shown.category
-        and (shown.category='general' or pending.id=shown.id)
-        and (shown.channel<>'facebook' or pending.thread_id=shown.thread_id)
-        and pending.channel=shown.channel and pending.sender=shown.sender
-        and (pending.received_at,pending.id) <= (shown.received_at,shown.id)
-    `);
+    // General inquiries represent a group. Never touch a later message, a
+    // different Page or another application/quote from the same person.
+    const scope = sql`
+      where shown.id=${id} and shown.message_id=${version}
+        and entry.category=shown.category
+        and (shown.category='general' or entry.id=shown.id)
+        and (shown.channel<>'facebook' or entry.thread_id=shown.thread_id)
+        and entry.channel=shown.channel and entry.sender=shown.sender
+        and (entry.received_at,entry.id) <= (shown.received_at,shown.id)
+    `;
+    const result = await getDb().execute(
+      action === "delete"
+        ? sql`delete from ${inquiries} as entry using ${inquiries} as shown ${scope}`
+        : sql`update ${inquiries} as entry
+          set seen_at=coalesce(entry.seen_at,now()), reviewed_at=now()
+          from ${inquiries} as shown ${scope} and entry.reviewed_at is null`,
+    );
     return result.rowCount
       ? json({ ok: true })
       : Response.json(

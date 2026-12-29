@@ -174,8 +174,8 @@ async function routePageMessage(
       !recruitment &&
       (message.uploadCv ||
         message.rejected ||
-        /\b(?:apply as|apply for (?:fa|a job)|become (?:an? )?(?:fa|financial advis[oe]r)|recruitment|hiring|career|maging fa)\b/i.test(
-          text,
+        /^(?:apply as an fa|i want to apply as a financial advisor|how do i apply to be a financial advisor)$/i.test(
+          cmd,
         ))
     )
       return redirect();
@@ -261,7 +261,11 @@ async function routePageMessage(
     uploadCv: recruitment ? message.uploadCv : undefined,
   });
   const reply = result.reply;
-  if (!reply) return result;
+  if (!reply) {
+    // A silent routing decision must not clear a legacy pending quote.
+    if (oldQuote && result.state === current) return { state };
+    return result;
+  }
   if (!recruitment && state.planDraft) {
     if (result.state.stage === "client")
       result.state.planDraft = state.planDraft;

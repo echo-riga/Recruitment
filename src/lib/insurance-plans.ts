@@ -132,6 +132,13 @@ const groups: { title: string; match: RegExp; plans: Plan[] }[] = [
 ];
 
 const all = groups.flatMap((group) => group.plans);
+function planLabel(plan: Plan) {
+  return plan.name
+    .replace(/^PRU\s?/, "")
+    .replace("Link Assurance Account Plus", "Assurance Account")
+    .replace("Link Investor Account Plus", "Investor Account");
+}
+export const planLabels = all.map(planLabel);
 export const planNames = all.map((p) => p.name);
 export const browse = "View plans";
 export function planInfo(input: string, previous?: string, direct = false) {
@@ -277,14 +284,7 @@ export function planInfo(input: string, previous?: string, direct = false) {
         body +
         risk +
         "\n\nhttps://agnesmatienzo.vercel.app/#plans\n\nWhich plan would you like to know more about?",
-      options: options
-        ? options.map((p) =>
-            p.name
-              .replace(/^PRU\s?/, "")
-              .replace("Link Assurance Account Plus", "Assurance Account")
-              .replace("Link Investor Account Plus", "Investor Account"),
-          )
-        : groups.map((g) => g.title),
+      options: options ? options.map(planLabel) : groups.map((g) => g.title),
       inquiry: undefined,
     };
   }

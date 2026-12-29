@@ -24,7 +24,6 @@ import { extractWithAI } from "./recruitment-ai";
 import type { stageCv } from "./messenger-cv";
 const automated =
   /\b(?:otp|verification code|password reset|unsubscribe|out of office|automatic reply)\b/i;
-type Intent = "apply" | "ignore" | "review";
 const greetingOnly =
   /^(?:(?:hi|hello|hey|good (?:day|morning|afternoon|evening)|kumusta|kamusta|magandang (?:araw|umaga|hapon|gabi)|thanks?|thank you|salamat)(?: po)?(?: (?:team|sir|ma'am))?[\s,.!?👋]*)+$/iu;
 
@@ -34,63 +33,12 @@ function relevantEmail(context: string) {
     /\b(?:apply|applying|application|applicant|magapply|hiring|join|opening|vacanc(?:y|ies)|career|job|work|position|opportunity|resume|cv|recruitment|financial|advis[oe]rs?|fa|insurance|policy|claims?|premiums?|agent|human|inquir(?:y|ies)|question|earn(?:ings?)?|salary|compensation|commissions?|income|qualifications?|requirements?|licens(?:e|ing)|exam|part[- ]time|sahod|sweldo|kikitain|kita|trabaho|sumali|makasali|magtrabaho|maging|interested)\b/i;
   return (
     relevant.test(context) ||
-    /\b(?:pru\w*|plans?|quote|quotation|coverage|vul|tuition|cancer|retirement|investment advice|may opening|pumasok|oportunidad|training|full[- ]time|recruiter|interview|team ninyo|team nyo|your team)\b/i.test(
+    /\b(?:pru\w*|plans?|quote|quotation|coverage|vul|tuition|cancer|retirement|investment advice|may opening|pumasok|oportunidad|training|full[- ]time|recruiter|interview|team ninyo|team nyo|your team|proteksyon|insured|insureds|kumuha ng seguro|life cover|protect my family)\b/i.test(
       context,
     )
   );
 }
 
-function mailFallback(body: string, title: string): Intent {
-  const context = title + "\n" + body;
-  const role =
-    /\b(?:financial advis[oe]rs?|fa|insurance agents?|advisor position)\b/i.test(
-      context,
-    );
-  const service =
-    /\b(?:my policy|insurance policy|claims?|premiums?|investment advice|(?:talk|speak|chat) (?:to|with) (?:an? |your )?(?:human|advisor|person))\b/i;
-  if (service.test(context)) return "review";
-  if (
-    /\b(?:loan|visa|scholarship|credit card|mortgage|software|discount|coupon|promo|newsletter|job offer|school exam|final exam|entrance exam|admission requirements)\b/i.test(
-      context,
-    )
-  )
-    return "ignore";
-  const main = body || title;
-  const direct =
-    /^(?:hi[,! ]+)?(?:i(?:'d like| want) to |can i |how (?:can|do) i |paano (?:po )?(?:mag[- ]?)?|mag[- ]?)?apply(?: po)?[?!.]*$/i;
-  if (
-    (direct.test(main) &&
-      (!body ||
-        !title ||
-        direct.test(title) ||
-        greetingOnly.test(title) ||
-        role ||
-        /^(?:job )?application$/i.test(title))) ||
-    (role &&
-      /\b(?:apply|applying|hiring|application|become|maging|magapply|applicant|join)\b/i.test(
-        main,
-      ))
-  )
-    return "apply";
-  if (
-    role ||
-    /^(?:general inquir(?:y|ies)|general questions?|human|agent|advisor|i have a question)[.!?]*$/i.test(
-      main,
-    )
-  )
-    return "review";
-  const topic =
-    /\b(?:earn(?:ings?)?|salary|compensation|commissions?|income|qualifications?|requirements?|licens(?:e|ing)|exam|part[- ]time|sahod|sweldo|kikitain|magkano (?:po )?(?:ang )?kita)\b/i;
-  if (
-    topic.test(context) &&
-    (context.includes("?") ||
-      /\b(?:how|what|can|is|do|may|ano|paano|magkano|pwede|inquiry|question)\b/i.test(
-        context,
-      ))
-  )
-    return "review";
-  return "ignore";
-}
 export const applicationFields = {
   firstName: "Full name",
   birthDate: "Birth date",
@@ -292,7 +240,7 @@ async function processIntake(
   const command = text.toLowerCase().replace(/[.!]+$/, "");
   const choosing = !state || state.stage === "menu";
   const gmailStart =
-    /^(?:become an? (?:fa|financial advisor)|apply|start over|restart|menu|i want to apply)$/i.test(
+    /^(?:become an? (?:fa|financial advisor)|apply|start over|restart|i want to apply)$/i.test(
       command,
     );
   const subject = message.subject?.trim() ?? "";
@@ -424,34 +372,11 @@ async function processIntake(
         title,
       );
       if (routed) return routed;
-      if (!browsing) {
-        const plan = clientStep(thread, input);
-        if (plan) return plan;
-      }
     }
     if (browsing) {
-      if (
-        !state &&
-        /\b(?:loan|visa|scholarship|discount|coupon|promo|newsletter|software|job offer)\b/i.test(
-          context,
-        )
-      )
-        return { state: thread };
-      // A catalog name such as PRULifetime Income is not a pay question.
+      // Only explicit controls (such as a pending quote confirmation) reach here.
       const client = clientStep(routingThread, input);
-      if (
-        client &&
-        /\b(?:pru\w*|insurance plans?|quote|quotation|coverage|vul)\b/i.test(
-          input,
-        )
-      )
-        return client;
-      const intent = mailFallback(body, title);
-      if (intent === "apply")
-        return { state: { stage: "consent" }, reply: initialForm };
-      if (intent === "review") return handoff();
       if (client) return client;
-      if (thread.handoff && body) return handoff();
       if (!thread.draft) return { state: thread };
       state = { ...thread, stage: "intake" };
     }
@@ -478,7 +403,11 @@ async function processIntake(
         },
       };
     }
-    if (!message.uploadCv && !message.rejected) {
+    if (
+      choosing ||
+      thread.stage === "client" ||
+      (!message.uploadCv && !message.rejected)
+    ) {
       const routed = await routeConversation(
         thread,
         text,

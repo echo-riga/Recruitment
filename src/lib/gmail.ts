@@ -23,12 +23,20 @@ export const mailSchema = z.object({
 type Mail = z.infer<typeof mailSchema>;
 
 export function latestText(text: string) {
-  return text
-    .replace(/\r/g, "")
-    .split(
-      /^(?:>|\s*On .{1,500}wrote:\s*$|From: |-{2,}\s*(?:Original Message|Forwarded message)|-- *$|Sent from my )/im,
-    )[0]
-    .trim();
+  return (
+    text
+      .replace(/\r/g, "")
+      .split(
+        /^(?:>|\s*On .{1,500}wrote:\s*$|From: |-{2,}\s*(?:Original Message|Forwarded message)|-- *$|Sent from my )/im,
+      )[0]
+      // A sender's title, company and contact details are not their request.
+      // Match a sign-off on its own line, never "Thanks for ..." in the body.
+      .split(
+        /^[ \t]*(?:(?:(?:best|warm|kind|with|sincere)[ \t]+)?regards|best wishes|all the best|sincerely(?: yours)?|yours (?:truly|sincerely|faithfully)|respectfully(?: yours)?|thanks and regards|(?:thanks|thank you|salamat)(?: po)?,)[,.!]*[ \t]*$/im,
+      )[0]
+      .replace(/^[ \t]*<?(?:https?:\/\/|www\.)\S+>?[ \t]*$/gim, "")
+      .trim()
+  );
 }
 
 export async function handleMail(

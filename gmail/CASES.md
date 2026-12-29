@@ -4,7 +4,7 @@ Use a separate test sender and synthetic details. Start each independent case in
 
 ## First contact
 
-Gmail checks the subject and newest unquoted text together on first contact. A greeting alone never starts an application. Gmail and Facebook share the same conversation routing, role explanation and insurance catalog. Gmail skips unrelated mail and uses plain text without Messenger buttons. If the model is unavailable or returns an invalid decision, local rules take over. Model decisions can vary with wording.
+Gmail checks the subject and newest unquoted text together on first contact. A greeting alone never starts an application. Gmail and Facebook share the same conversation routing, role explanation and insurance catalog. Gmail skips unrelated mail and uses plain text without Messenger buttons. An ignore decision ends routing. When the model is unavailable or returns an invalid decision, only recognized controls and explicit requests should trigger a reply. Model decisions can vary with wording.
 
 | Example | Expected outcome |
 | --- | --- |
@@ -26,6 +26,9 @@ Gmail checks the subject and newest unquoted text together on first contact. A g
 | “Apply” as subject and “How can I apply the discount?” as body | Ignore. The word “apply” alone in the subject does not override the body. |
 | “I want to apply for a loan”, scholarship or visa | No recruitment reply. |
 | “Menu” or “Restart” as a new unrelated email | No application. Restart applies to an existing conversation. |
+| No subject, a shared link and a “Best regards” signature mentioning a life insurance agency | No reply, lead or advisor notification. The signature and standalone link are removed before routing. |
+| A routine file handoff with an insurance signature | Ignore. The sender's title and employer do not imply a request. |
+| A genuine question followed by a signature | Classify the question without using the signature as contact information. |
 | Lunch tomorrow? or an empty email without a subject | No reply or inquiry. A meaningful subject takes precedence over a greeting alone. |
 | OTP, verification code, password reset, automatic reply, out of office | No automated reply, even if the message includes application words. |
 

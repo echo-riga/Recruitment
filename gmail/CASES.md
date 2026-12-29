@@ -39,7 +39,7 @@ The form requests full name, birth date, city of residence, work location or sta
 | Example | Expected outcome |
 | --- | --- |
 | I want a quote | Ask which plan. No staff notification yet. |
-| What plans do you offer? | List available plans from the catalog. |
+| What plans do you offer? | List all available plans from the catalog, grouped under Life and accident, Health, Income and savings, and Investment-linked. Do not limit a broad availability reply to a few AI-suggested matches. |
 | Do you have PRULifetime Income? | Explain the named plan and offer to request a quote. |
 | Magkano po? after selecting a plan | Keep the selected plan in context and offer an advisor quote. |
 | A plan outside the catalog | Offer to ask the advisor to check. |

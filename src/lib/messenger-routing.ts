@@ -494,16 +494,31 @@ export async function routeConversation(
     }
     case "quote":
     case "plans": {
-      const names = meaning.products.length
-        ? meaning.products
-        : !meaning.topic && thread.selectedPlan
-          ? [thread.selectedPlan]
-          : [];
+      // A broad availability question must show the catalog. AI can sometimes
+      // attach a few guessed products to these questions, which would otherwise
+      // make planInfo return only those matches.
+      const broadPlanRequest =
+        meaning.intent === "plans" &&
+        !meaning.topic &&
+        !planNames.some((name) =>
+          text.toLowerCase().includes(name.toLowerCase()),
+        ) &&
+        /\b(?:available|what plans|which plans|plans? (?:do you|you) (?:have|offer)|(?:do you|you) (?:have|offer) (?:any |the )?(?:insurance )?plans?)\b/i.test(
+          text,
+        );
+      const names =
+        !broadPlanRequest && meaning.products.length
+          ? meaning.products
+          : !meaning.topic && thread.selectedPlan
+            ? [thread.selectedPlan]
+            : [];
       const topic = meaning.topic === "all" ? "View plans" : meaning.topic;
-      const query = names.length
-        ? names.join(" and ") + (meaning.intent === "quote" ? " price" : "")
-        : (topic ??
-          (meaning.intent === "quote" ? "Get a quote" : "View plans"));
+      const query = broadPlanRequest
+        ? "View plans"
+        : names.length
+          ? names.join(" and ") + (meaning.intent === "quote" ? " price" : "")
+          : (topic ??
+            (meaning.intent === "quote" ? "Get a quote" : "View plans"));
       const answer = clientStep(
         { ...thread, stage: "client", clientPlan: undefined },
         query,

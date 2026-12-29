@@ -28,14 +28,13 @@ const greetingOnly =
   /^(?:(?:hi|hello|hey|good (?:day|morning|afternoon|evening)|kumusta|kamusta|magandang (?:araw|umaga|hapon|gabi)|thanks?|thank you|salamat)(?: po)?(?: (?:team|sir|ma'am))?[\s,.!?👋]*)+$/iu;
 
 function relevantEmail(context: string) {
-  // Limit pre-consent sharing to plausible recruitment or service messages.
-  const relevant =
-    /\b(?:apply|applying|application|applicant|magapply|hiring|join|opening|vacanc(?:y|ies)|career|job|work|position|opportunity|resume|cv|recruitment|financial|advis[oe]rs?|fa|insurance|policy|claims?|premiums?|agent|human|inquir(?:y|ies)|question|earn(?:ings?)?|salary|compensation|commissions?|income|qualifications?|requirements?|licens(?:e|ing)|exam|part[- ]time|sahod|sweldo|kikitain|kita|trabaho|sumali|makasali|magtrabaho|maging|interested)\b/i;
-  return (
-    relevant.test(context) ||
-    /\b(?:pru\w*|plans?|quote|quotation|coverage|vul|tuition|cancer|retirement|investment advice|may opening|pumasok|oportunidad|training|full[- ]time|recruiter|interview|team ninyo|team nyo|your team|proteksyon|insured|insureds|kumuha ng seguro|life cover|protect my family)\b/i.test(
-      context,
-    )
+  const text = context.trim();
+  if (!text || greetingOnly.test(text)) return false;
+  // Routine file handoffs are not requests. Other nonempty first-contact mail
+  // goes to the classifier so it can distinguish an unclear message from mail
+  // that is clearly unrelated. Failed classification still has no broad reply.
+  return !/^(?:please see|sharing|attached is|here is|here's) (?:the )?(?:attached )?(?:file|document|link)\b/i.test(
+    text,
   );
 }
 

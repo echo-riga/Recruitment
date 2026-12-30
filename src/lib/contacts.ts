@@ -2,7 +2,7 @@ export const sources = {
   website: "Website",
   gmail: "Gmail",
   facebook: "Messenger",
-  directory: "Directory",
+  directory: "Manual",
 } as const;
 export const roles = {
   candidate: "Candidate",

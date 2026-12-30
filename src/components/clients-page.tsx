@@ -1,5 +1,12 @@
 "use client";
 import { periods, updatedSince, type Period } from "@/lib/dashboard";
+import {
+  RecordTable,
+  RecordPagination,
+  pageSize,
+  toolbarSx,
+  RecordName,
+} from "./record-table";
 import { EmptyTableRow } from "./empty-table-row";
 import { useMemo, useState, type FormEvent, type MouseEvent } from "react";
 import {
@@ -20,9 +27,7 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
   TextField,
   Typography,
@@ -98,7 +103,6 @@ export default function ClientsPage({
     [importOpen, setImportOpen] = useState(false),
     [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null),
     [page, setPage] = useState(0),
-    [size, setSize] = useState(10),
     [selected, setSelected] = useState<{
       client: Client;
       isNew: boolean;
@@ -140,7 +144,7 @@ export default function ClientsPage({
   );
   const current = Math.min(
     page,
-    Math.max(0, Math.ceil(rows.length / size) - 1),
+    Math.max(0, Math.ceil(rows.length / pageSize) - 1),
   );
   const open = (client: Client, isNew = false) => {
     data.setError("");
@@ -170,7 +174,7 @@ export default function ClientsPage({
       >
         <Box
           sx={{
-            p: 3,
+            ...toolbarSx,
             flexShrink: 0,
             borderBottom: "1px solid",
             borderColor: "divider",
@@ -229,7 +233,7 @@ export default function ClientsPage({
               flexWrap: "wrap",
               alignItems: "center",
               gap: 1,
-              mt: 2.5,
+              mt: { xs: 2, sm: 1 },
             }}
           >
             <Typography color="text.secondary" sx={{ mr: 1 }}>
@@ -280,7 +284,7 @@ export default function ClientsPage({
             </Alert>
           )}
         </Box>
-        <TableContainer sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+        <RecordTable>
           <Table
             stickyHeader
             aria-label="Clients"
@@ -296,61 +300,50 @@ export default function ClientsPage({
           >
             <TableHead>
               <TableRow>
-                <TableCell>Name</TableCell>
-                <TableCell>Email</TableCell>
+                <TableCell sx={{ width: "27%" }}>Name</TableCell>
+                <TableCell sx={{ width: "33%" }}>Email</TableCell>
                 <TableCell>Phone</TableCell>
                 <TableCell>Status</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {rows.slice(current * size, (current + 1) * size).map((c) => (
-                <TableRow
-                  hover
-                  tabIndex={0}
-                  key={c.id}
-                  onClick={() => open(c)}
-                  onKeyDown={(e) => {
-                    if (
-                      e.target === e.currentTarget &&
-                      (e.key === "Enter" || e.key === " ")
-                    ) {
-                      e.preventDefault();
-                      open(c);
-                    }
-                  }}
-                  sx={{
-                    cursor: "pointer",
-                    "&:focus-visible": {
-                      outline: "2px solid",
-                      outlineColor: "primary.main",
-                      outlineOffset: -2,
-                    },
-                  }}
-                >
-                  <TableCell aria-label={c.name} sx={{ fontWeight: 600 }}>
-                    {c.name}
-                    {onProfile && (
-                      <Button
-                        sx={{
-                          display: "block",
-                          fontSize: 14,
-                          minHeight: 30,
-                          p: 0,
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onProfile(c.id);
-                        }}
-                      >
-                        View contact
-                      </Button>
-                    )}
-                  </TableCell>
-                  <TableCell>{c.email || "--"}</TableCell>
-                  <TableCell>{c.phone || "--"}</TableCell>
-                  <TableCell>{c.status}</TableCell>
-                </TableRow>
-              ))}
+              {rows
+                .slice(current * pageSize, (current + 1) * pageSize)
+                .map((c) => (
+                  <TableRow
+                    hover
+                    tabIndex={0}
+                    key={c.id}
+                    onClick={() => open(c)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.target === e.currentTarget &&
+                        (e.key === "Enter" || e.key === " ")
+                      ) {
+                        e.preventDefault();
+                        open(c);
+                      }
+                    }}
+                    sx={{
+                      cursor: "pointer",
+                      "&:focus-visible": {
+                        outline: "2px solid",
+                        outlineColor: "primary.main",
+                        outlineOffset: -2,
+                      },
+                    }}
+                  >
+                    <TableCell aria-label={c.name} sx={{ fontWeight: 600 }}>
+                      <RecordName
+                        name={c.name}
+                        view={onProfile ? () => onProfile(c.id) : undefined}
+                      />
+                    </TableCell>
+                    <TableCell title={c.email}>{c.email || "--"}</TableCell>
+                    <TableCell>{c.phone || "--"}</TableCell>
+                    <TableCell>{c.status}</TableCell>
+                  </TableRow>
+                ))}
               {!rows.length && (
                 <EmptyTableRow
                   columns={4}
@@ -366,28 +359,8 @@ export default function ClientsPage({
               )}
             </TableBody>
           </Table>
-        </TableContainer>
-        <TablePagination
-          component="div"
-          count={rows.length}
-          page={current}
-          onPageChange={(_, p) => setPage(p)}
-          rowsPerPage={size}
-          onRowsPerPageChange={(e) => {
-            setSize(Number(e.target.value));
-            setPage(0);
-          }}
-          rowsPerPageOptions={[10, 25, 50]}
-          sx={{
-            flexShrink: 0,
-            borderTop: "1px solid",
-            borderColor: "divider",
-            "& .MuiTablePagination-toolbar": {
-              minHeight: 72,
-              flexWrap: "wrap",
-            },
-          }}
-        />
+        </RecordTable>
+        <RecordPagination count={rows.length} page={current} change={setPage} />
       </Paper>
       <Menu
         anchorEl={moreAnchor}

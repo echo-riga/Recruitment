@@ -11,7 +11,7 @@ export const origins = {
   inquire: "Facebook Inquire",
   gmail: "Gmail",
   website: "Website",
-  directory: "Directory",
+  directory: "Manual",
   facebook: "Other Facebook",
 } as const;
 export type Origin = keyof typeof origins;

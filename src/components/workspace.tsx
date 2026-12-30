@@ -1,4 +1,11 @@
 "use client";
+import {
+  RecordTable,
+  RecordPagination,
+  pageSize,
+  toolbarSx,
+  RecordName,
+} from "./record-table";
 import { EmptyTableRow } from "./empty-table-row";
 import { useMemo, useState } from "react";
 import {
@@ -18,9 +25,7 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
   TextField,
   Typography,
@@ -94,8 +99,7 @@ export default function Workspace() {
       candidate: Candidate;
       isNew: boolean;
     } | null>(null),
-    [pageIndex, setPageIndex] = useState(0),
-    [rowsPerPage, setRowsPerPage] = useState(10);
+    [pageIndex, setPageIndex] = useState(0);
   const activeFilters = Object.entries(filters).filter(
     ([key, value]) => key !== "mode" && value,
   );
@@ -116,7 +120,7 @@ export default function Workspace() {
   );
   const currentPage = Math.min(
     pageIndex,
-    Math.max(0, Math.ceil(visible.length / rowsPerPage) - 1),
+    Math.max(0, Math.ceil(visible.length / pageSize) - 1),
   );
   const openCandidate = (candidate: Candidate, isNew = false) => {
     data.setError("");
@@ -391,7 +395,7 @@ export default function Workspace() {
             justifyContent: "flex-start",
             gap: 1.5,
 
-            mb: 3,
+            mb: { xs: 3, sm: 1 },
             ...(isList ? { display: "contents" } : {}),
           }}
         >
@@ -406,7 +410,7 @@ export default function Workspace() {
                     display: "flex",
                     alignItems: "center",
 
-                    mb: 3,
+                    mb: { xs: 3, sm: 1 },
                   }
                 : {}),
             }}
@@ -523,7 +527,7 @@ export default function Workspace() {
           >
             <Box
               sx={{
-                p: 3,
+                ...toolbarSx,
                 borderBottom: "1px solid",
                 borderColor: "divider",
                 flexShrink: 0,
@@ -587,7 +591,7 @@ export default function Workspace() {
                   alignItems: "center",
                   flexWrap: "wrap",
                   gap: 1,
-                  mt: 2.5,
+                  mt: { xs: 2, sm: 1 },
                 }}
               >
                 <Typography color="text.secondary" sx={{ mr: 1 }}>
@@ -634,14 +638,7 @@ export default function Workspace() {
                 )}
               </Box>
             </Box>
-            <TableContainer
-              sx={{
-                position: "relative",
-                flex: 1,
-                minHeight: 0,
-                overflow: "auto",
-              }}
-            >
+            <RecordTable>
               <Table
                 stickyHeader
                 aria-label="Recruits"
@@ -658,19 +655,16 @@ export default function Workspace() {
                 <TableHead>
                   <TableRow>
                     <TableCell sx={{ width: "25%" }}>Name</TableCell>
-                    <TableCell sx={{ width: "10%" }}>Age</TableCell>
+                    <TableCell sx={{ width: "7%" }}>Age</TableCell>
                     <TableCell>Residence</TableCell>
-                    <TableCell>Exam result</TableCell>
-                    <TableCell>Status</TableCell>
-                    <TableCell sx={{ width: 110 }}>Résumé</TableCell>
+                    <TableCell sx={{ width: "15%" }}>Exam result</TableCell>
+                    <TableCell sx={{ width: "24%" }}>Status</TableCell>
+                    <TableCell sx={{ width: 84 }}>Résumé</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {visible
-                    .slice(
-                      currentPage * rowsPerPage,
-                      (currentPage + 1) * rowsPerPage,
-                    )
+                    .slice(currentPage * pageSize, (currentPage + 1) * pageSize)
                     .map((c) => (
                       <TableRow
                         key={c.id}
@@ -699,26 +693,15 @@ export default function Workspace() {
                           aria-label={c.firstName + " " + c.lastName}
                           sx={{ fontWeight: 600 }}
                         >
-                          {c.firstName} {c.lastName}{" "}
-                          {live && (
-                            <Button
-                              sx={{
-                                display: "block",
-                                fontSize: 14,
-                                minHeight: 30,
-                                p: 0,
-                              }}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setRecord(c.id);
-                              }}
-                            >
-                              View contact
-                            </Button>
-                          )}
+                          <RecordName
+                            name={c.firstName + " " + c.lastName}
+                            view={live ? () => setRecord(c.id) : undefined}
+                          />
                         </TableCell>
                         <TableCell>{getAge(c) ?? "--"}</TableCell>
-                        <TableCell>{c.residence || "--"}</TableCell>
+                        <TableCell title={c.residence}>
+                          {c.residence || "--"}
+                        </TableCell>
                         <TableCell>
                           {c.exam === "Unknown" ? "--" : c.exam}
                         </TableCell>
@@ -759,27 +742,11 @@ export default function Workspace() {
                   )}
                 </TableBody>
               </Table>
-            </TableContainer>
-            <TablePagination
-              component="div"
+            </RecordTable>
+            <RecordPagination
               count={visible.length}
               page={currentPage}
-              onPageChange={(_, next) => setPageIndex(next)}
-              rowsPerPage={rowsPerPage}
-              onRowsPerPageChange={(e) => {
-                setRowsPerPage(Number(e.target.value));
-                setPageIndex(0);
-              }}
-              rowsPerPageOptions={[10, 25, 50]}
-              sx={{
-                flexShrink: 0,
-                borderTop: "1px solid",
-                borderColor: "divider",
-                "& .MuiTablePagination-toolbar": {
-                  minHeight: 72,
-                  flexWrap: "wrap",
-                },
-              }}
+              change={setPageIndex}
             />
           </Paper>
         )}

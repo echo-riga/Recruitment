@@ -18,15 +18,20 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
   TextField,
   Typography,
 } from "@mui/material";
 import { Filter, Globe, Search, X } from "lucide-react";
 import { periods, type Period } from "@/lib/dashboard";
+import {
+  RecordTable,
+  RecordPagination,
+  pageSize,
+  toolbarSx,
+  tablet,
+} from "./record-table";
 import { EmptyTableRow } from "./empty-table-row";
 import { LoadingState } from "./loading-feedback";
 import type { Inquiry, Mailbox } from "./candidate-reviews";
@@ -58,7 +63,7 @@ export const defaultInboxQuery = {
   ...emptyFilters,
   period: "all" as Period,
   q: "",
-  size: "10",
+  size: String(pageSize),
 };
 export type InboxQuery = typeof defaultInboxQuery;
 const date = new Intl.DateTimeFormat("en-PH", {
@@ -93,12 +98,12 @@ function Source({ item, mailbox }: { item: Inquiry; mailbox: Mailbox | null }) {
           sx={{
             display: "grid",
             placeItems: "center",
-            width: 34,
+            width: 27,
             flexShrink: 0,
             color: "#00796b",
           }}
         >
-          <Globe size={27} strokeWidth={1.8} aria-hidden />
+          <Globe size={23} strokeWidth={1.8} aria-hidden />
         </Box>
       ) : (
         <Avatar
@@ -106,8 +111,8 @@ function Source({ item, mailbox }: { item: Inquiry; mailbox: Mailbox | null }) {
           alt=""
           slotProps={{ img: { referrerPolicy: "no-referrer" } }}
           sx={{
-            width: 34,
-            height: 34,
+            width: 27,
+            height: 27,
             fontSize: 14,
             fontWeight: 700,
             bgcolor: gmail ? "#fce9ec" : "#e5eefa",
@@ -125,7 +130,7 @@ function Source({ item, mailbox }: { item: Inquiry; mailbox: Mailbox | null }) {
       )}
       <Box
         component="span"
-        sx={{ fontSize: { xs: 14, sm: 16, lg: 18 }, textWrap: "balance" }}
+        sx={{ fontSize: 14, textWrap: "balance", lineHeight: "15px" }}
       >
         {label}
       </Box>
@@ -225,12 +230,19 @@ function FilterDialog({
   );
 }
 
-const wide = { display: { xs: "none", md: "table-cell" } };
-const narrow = { display: { xs: "block", md: "none" } };
+const wide = { display: "none", [tablet]: { display: "table-cell" } };
+const narrow = { display: "block", [tablet]: { display: "none" } };
 const clamp = {
   display: "-webkit-box",
   WebkitBoxOrient: "vertical",
   WebkitLineClamp: 2,
+  [tablet]: {
+    display: "block",
+    fontSize: 14,
+    lineHeight: "16px",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
   overflow: "hidden",
 };
 export default function InboxTable({
@@ -290,7 +302,7 @@ export default function InboxTable({
       >
         <Box
           sx={{
-            p: 3,
+            ...toolbarSx,
             flexShrink: 0,
             borderBottom: "1px solid",
             borderColor: "divider",
@@ -337,7 +349,7 @@ export default function InboxTable({
               flexWrap: "wrap",
               alignItems: "center",
               gap: 1,
-              mt: 2.5,
+              mt: { xs: 2, sm: 1 },
             }}
           >
             <Typography color="text.secondary" sx={{ mr: 1 }}>
@@ -404,7 +416,7 @@ export default function InboxTable({
           <LoadingState label={"Loading " + title + "..."} />
         )}
         {items && (
-          <TableContainer sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+          <RecordTable>
             <Table
               stickyHeader
               aria-label={title}
@@ -420,13 +432,15 @@ export default function InboxTable({
             >
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ width: { xs: "51%", md: "21%" } }}>
+                  <TableCell sx={{ width: "51%", [tablet]: { width: "21%" } }}>
                     Name
                   </TableCell>
-                  <TableCell sx={{ width: { md: "27%" } }}>Source</TableCell>
+                  <TableCell sx={{ [tablet]: { width: "27%" } }}>
+                    Source
+                  </TableCell>
                   <TableCell sx={wide}>Message</TableCell>
-                  <TableCell sx={{ ...wide, width: 158 }}>Received</TableCell>
-                  <TableCell sx={{ ...wide, width: 146 }}>Status</TableCell>
+                  <TableCell sx={{ ...wide, width: 114 }}>Received</TableCell>
+                  <TableCell sx={{ ...wide, width: 98 }}>Status</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -478,7 +492,16 @@ export default function InboxTable({
                       }}
                     >
                       <TableCell>
-                        <Box sx={{ fontWeight: 600 }}>{item.name}</Box>
+                        <Box
+                          title={item.name}
+                          sx={{
+                            fontWeight: 600,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {item.name}
+                        </Box>
                         <Typography
                           color="text.secondary"
                           sx={{ fontSize: 14, mt: 0.5 }}
@@ -520,7 +543,9 @@ export default function InboxTable({
                         )}
                       </TableCell>
                       <TableCell sx={wide}>
-                        {date.format(at)}
+                        <Box component="span" sx={{ fontSize: 14 }}>
+                          {date.format(at)}
+                        </Box>
                         <Typography
                           sx={{ fontSize: 14, color: "text.secondary" }}
                         >
@@ -548,27 +573,12 @@ export default function InboxTable({
                 )}
               </TableBody>
             </Table>
-          </TableContainer>
+          </RecordTable>
         )}
-        <TablePagination
-          component="div"
+        <RecordPagination
           count={count}
           page={items ? page : 0}
-          onPageChange={(_, p) => setPage(p)}
-          rowsPerPage={Number(query.size)}
-          onRowsPerPageChange={(e) =>
-            change({ ...query, size: e.target.value })
-          }
-          rowsPerPageOptions={[10, 25, 50]}
-          sx={{
-            flexShrink: 0,
-            borderTop: "1px solid",
-            borderColor: "divider",
-            "& .MuiTablePagination-toolbar": {
-              minHeight: 72,
-              flexWrap: "wrap",
-            },
-          }}
+          change={setPage}
         />
       </Paper>
       {showFilters && (

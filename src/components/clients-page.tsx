@@ -65,7 +65,13 @@ function filterClients(clients: Client[], filters: ClientFilters) {
     );
   });
 }
-export default function ClientsPage({ data }: { data: Agency }) {
+export default function ClientsPage({
+  data,
+  onProfile,
+}: {
+  data: Agency;
+  onProfile?: (id: string) => void;
+}) {
   const [search, setSearch] = useState(""),
     [filters, setFilters] = useState<ClientFilters>({ ...emptyClientFilters }),
     [filterOpen, setFilterOpen] = useState(false),
@@ -272,7 +278,10 @@ export default function ClientsPage({ data }: { data: Agency }) {
                   key={c.id}
                   onClick={() => open(c)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
+                    if (
+                      e.target === e.currentTarget &&
+                      (e.key === "Enter" || e.key === " ")
+                    ) {
                       e.preventDefault();
                       open(c);
                     }
@@ -286,7 +295,25 @@ export default function ClientsPage({ data }: { data: Agency }) {
                     },
                   }}
                 >
-                  <TableCell sx={{ fontWeight: 600 }}>{c.name}</TableCell>
+                  <TableCell aria-label={c.name} sx={{ fontWeight: 600 }}>
+                    {c.name}
+                    {onProfile && (
+                      <Button
+                        sx={{
+                          display: "block",
+                          fontSize: 14,
+                          minHeight: 30,
+                          p: 0,
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onProfile(c.id);
+                        }}
+                      >
+                        View contact
+                      </Button>
+                    )}
+                  </TableCell>
                   <TableCell>{c.email || "--"}</TableCell>
                   <TableCell>{c.phone || "--"}</TableCell>
                 </TableRow>

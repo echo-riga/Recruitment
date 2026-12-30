@@ -116,3 +116,30 @@ export const recruitInquiries = pgTable(
     index("inquiry_review_idx").on(t.reviewedAt, t.category, t.receivedAt),
   ],
 );
+
+// A record belongs to one contact. The original rows remain independently editable.
+export const contactRecords = pgTable(
+  "contact_records",
+  {
+    id: uuid("id").primaryKey(),
+    profileId: uuid("profile_id").notNull(),
+    source: text("source").notNull(),
+    firstAt: timestamp("first_at", { withTimezone: true }).notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("contact_profile_idx").on(t.profileId)],
+);
+export const contactNotes = pgTable(
+  "contact_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    profileId: uuid("profile_id").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("contact_note_idx").on(t.profileId)],
+);

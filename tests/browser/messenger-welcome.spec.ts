@@ -109,8 +109,12 @@ test("only signed-in admins can publish a Page welcome from Settings", async ({
   await expect(page.getByText(/Meta confirmed/)).toBeVisible();
 });
 
-test("Gmail tester has only their scoped poll", async ({ page, request }) => {
-  const url = "http://127.0.0.1:3000";
+test("Gmail tester has only their scoped poll", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const url = new URL(baseURL!).origin;
   const anonymous = await request.post("/api/gmail/poll", {
     headers: { origin: url },
     data: { action: "poll" },

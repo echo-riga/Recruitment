@@ -270,6 +270,7 @@ export function useRecruitment() {
       setActivities([]);
     }, "Signing out…");
   return {
+    refresh,
     resumes,
     storageReady,
     changeResume,

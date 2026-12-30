@@ -17,6 +17,9 @@ import {
   Tab,
   Tabs,
   Tooltip,
+  TextField,
+  MenuItem,
+  Chip,
   Typography,
 } from "@mui/material";
 import { Bell, Check, Mail, Trash2, X } from "lucide-react";
@@ -25,6 +28,9 @@ import { requestJson } from "@/lib/request";
 import { LoadingState } from "./loading-feedback";
 
 type Inquiry = {
+  category: Category;
+  subject?: string;
+  sender?: string;
   id: string;
   version: string;
   receivedAt: string;
@@ -37,6 +43,7 @@ type Inquiry = {
   message: string;
   photo?: string;
   reviewed: boolean;
+  inProgress?: boolean;
 };
 type Data = {
   counts?: Record<Category, number>;
@@ -59,19 +66,38 @@ export default function CandidateReviews({
   live,
   visible,
   onUnseen,
-  view,
+  onCount,
+  inline = false,
+  onProfile,
+  view: modalView,
   onChange,
 }: {
   live: boolean;
   visible: boolean;
   onUnseen: (unseen: boolean) => void;
+  onCount: (n: number) => void;
+  inline?: boolean;
+  onProfile: (id: string) => void;
   view: View;
   onChange: (view: View) => void;
 }) {
+  const view = inline ? "waiting" : modalView;
   const closeButton = useRef<HTMLButtonElement>(null);
   const [count, setCount] = useState<number>();
   const [counts, setCounts] = useState<Data["counts"]>();
-  const [tab, setTab] = useState<Category>("candidate");
+  const [chosen, setTab] = useState<Category>("candidate");
+  const [inboxTab, setInboxTab] = useState<Category | "all">("all");
+  const tab = inline ? inboxTab : chosen;
+  const [filters, setFilters] = useState({ source: "", status: "", date: "" });
+  const filterString = inline
+    ? new URLSearchParams(
+        Object.entries(filters).filter(([, v]) => v),
+      ).toString()
+    : "";
+  const filter = (k: keyof typeof filters, v: string) => {
+    setFilters({ ...filters, [k]: v === "all" ? "" : v });
+    reset("waiting");
+  };
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Data>();
   const [mailbox, setMailbox] = useState<Mailbox | null>(null);
@@ -86,8 +112,14 @@ export default function CandidateReviews({
     setPage(p);
     setData(undefined);
     setError("");
-    onChange(next);
+    if (!inline) onChange(next);
   }
+  useEffect(() => {
+    setPage(0);
+    setData(undefined);
+    setSelected("");
+    setDeleting(undefined);
+  }, [inline]);
   useEffect(() => {
     if (!live) return;
     let current = true;
@@ -96,7 +128,7 @@ export default function CandidateReviews({
       (view ?? "count") +
       "&page=" +
       page +
-      (view === "waiting" ? "&tab=" + tab : "");
+      (view === "waiting" ? "&tab=" + tab + "&" + filterString : "");
     void requestJson<Data>(url).then(
       (result) => {
         if (!current) return;
@@ -106,7 +138,10 @@ export default function CandidateReviews({
           setData(undefined);
           return;
         }
-        if (result.count !== undefined) setCount(result.count);
+        if (result.count !== undefined) {
+          setCount(result.count);
+          onCount(result.count);
+        }
         if (result.counts) setCounts(result.counts);
         if (result.unseen !== undefined) onUnseen(result.unseen);
         setData(result);
@@ -118,7 +153,7 @@ export default function CandidateReviews({
     return () => {
       current = false;
     };
-  }, [live, page, view, tab, refresh, onUnseen]);
+  }, [live, page, view, tab, refresh, onUnseen, onCount, filterString, inline]);
 
   // A cold Apps Script deployment can take several seconds. Load it separately
   // from the queue and share the result across all visible Gmail entries.
@@ -165,7 +200,7 @@ export default function CandidateReviews({
   }, [live]);
 
   async function update(
-    { id, version, reviewed }: Inquiry,
+    { id, version, reviewed, category }: Inquiry,
     action: "reviewed" | "delete",
   ) {
     setPending(true);
@@ -176,9 +211,10 @@ export default function CandidateReviews({
         body: JSON.stringify({ id, version, action }),
       });
       // Reflect the successful change while the refreshed list loads profiles.
-      if (!reviewed && counts?.[tab] && count) {
-        setCounts({ ...counts, [tab]: counts[tab] - 1 });
+      if (!reviewed && counts?.[category] && count) {
+        setCounts({ ...counts, [category]: counts[category] - 1 });
         setCount(count - 1);
+        onCount(count - 1);
         onUnseen(count > 1);
       }
       if (action === "delete") {
@@ -208,419 +244,542 @@ export default function CandidateReviews({
   const label =
     view === "drafts" ? "Applications in progress" : "Waiting for review";
   const number = live ? (count ?? (error ? "!" : "...")) : 0;
-  return (
+  const panel = (
     <>
-      <Tooltip title="Waiting for review">
-        <Button
-          aria-label={number + " waiting for review"}
-          aria-haspopup="dialog"
-          onClick={() => {
-            setTab(
-              counts?.candidate
-                ? "candidate"
-                : counts?.client
-                  ? "client"
-                  : counts?.general
-                    ? "general"
-                    : "candidate",
-            );
+      {view === "waiting" && (
+        <Tabs
+          value={tab}
+          aria-label="Review categories"
+          variant="fullWidth"
+          onChange={(_, next: Category | "all") => {
+            if (inline) setInboxTab(next);
+            else if (next !== "all") setTab(next);
             reset("waiting");
           }}
           sx={{
-            borderRadius: 10,
-            minHeight: 36,
-            minWidth: 54,
-            px: 1.4,
-            py: 0.5,
-            gap: 0.8,
-            fontSize: 16,
-            fontWeight: 700,
-            bgcolor: count ? "#fff0d8" : "#e8edf5",
-            color: count ? "#924700" : "#41536a",
-            "&:hover": { bgcolor: count ? "#ffe1aa" : "#d9e3ef" },
+            flexShrink: 0,
+            "& .MuiTab-root": {
+              minWidth: 0,
+              px: 0.5,
+              py: 1,
+              minHeight: 72,
+              textTransform: "none",
+              fontSize: { xs: 12, sm: 14 },
+              lineHeight: 1.25,
+            },
           }}
         >
-          <Bell size={17} aria-hidden />
-          {number}
-        </Button>
-      </Tooltip>
-      <Dialog
-        open={!!view}
-        onClose={() => reset(null)}
-        maxWidth="sm"
-        aria-labelledby="review-title"
-        slotProps={{ paper: { sx: { borderRadius: 3, width: "100%", m: 2 } } }}
-      >
-        <DialogTitle
+          {(
+            Object.keys(inline ? { all: "All", ...tabs } : tabs) as (
+              Category | "all"
+            )[]
+          ).map((key) => (
+            <Tab
+              key={key}
+              value={key}
+              disabled={pending}
+              id={"review-tab-" + key}
+              aria-controls="review-panel"
+              label={
+                <Stack spacing={0.5} sx={{ alignItems: "center" }}>
+                  <Box
+                    sx={{
+                      fontWeight: 700,
+                      fontSize: 14,
+                      lineHeight: "22px",
+                      borderRadius: 4,
+                      minWidth: 28,
+                      px: 1,
+                      bgcolor: tab === key ? "primary.main" : "action.hover",
+                      color:
+                        tab === key ? "primary.contrastText" : "text.secondary",
+                    }}
+                  >
+                    {(key === "all" ? count : counts?.[key]) ??
+                      (live ? "…" : 0)}
+                  </Box>
+                  <Box
+                    sx={{
+                      minHeight: { xs: 30, sm: 18 },
+                      display: "grid",
+                      placeItems: "center",
+                    }}
+                  >
+                    {key === "all" ? "All" : tabs[key]}
+                  </Box>
+                </Stack>
+              }
+            />
+          ))}
+        </Tabs>
+      )}
+      {inline && (
+        <Box
           sx={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 1,
-            py: 1.5,
-            pr: 1.5,
-            fontSize: 22,
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr 1fr", sm: "1fr 1fr 1fr" },
+            gap: 1.5,
+            p: 2,
           }}
         >
-          <span id="review-title">{label}</span>
-          <IconButton
-            ref={closeButton}
-            aria-label="Close"
-            onClick={() => reset(null)}
+          <TextField
+            select
+            label="Source"
+            size="small"
+            value={filters.source || "all"}
+            onChange={(e) => filter("source", e.target.value)}
           >
-            <X size={22} />
-          </IconButton>
-        </DialogTitle>
-        {view === "waiting" && (
-          <Tabs
-            value={tab}
-            aria-label="Review categories"
-            variant="fullWidth"
-            onChange={(_, next: Category) => {
-              setTab(next);
-              reset("waiting");
-            }}
-            sx={{
-              flexShrink: 0,
-              "& .MuiTab-root": {
-                minWidth: 0,
-                px: 0.5,
-                py: 1,
-                minHeight: 72,
-                textTransform: "none",
-                fontSize: { xs: 12, sm: 14 },
-                lineHeight: 1.25,
-              },
-            }}
+            <MenuItem value="all">All sources</MenuItem>
+            <MenuItem value="website">Website</MenuItem>
+            <MenuItem value="gmail">Gmail</MenuItem>
+            <MenuItem value="facebook">Messenger</MenuItem>
+          </TextField>
+          <TextField
+            select
+            label="Status"
+            size="small"
+            value={filters.status || "all"}
+            onChange={(e) => filter("status", e.target.value)}
           >
-            {(Object.keys(tabs) as Category[]).map((key) => (
-              <Tab
-                key={key}
-                value={key}
-                disabled={pending}
-                id={"review-tab-" + key}
-                aria-controls="review-panel"
-                label={
-                  <Stack spacing={0.5} sx={{ alignItems: "center" }}>
-                    <Box
-                      sx={{
-                        fontWeight: 700,
-                        fontSize: 14,
-                        lineHeight: "22px",
-                        borderRadius: 4,
-                        minWidth: 28,
-                        px: 1,
-                        bgcolor: tab === key ? "primary.main" : "action.hover",
-                        color:
-                          tab === key
-                            ? "primary.contrastText"
-                            : "text.secondary",
-                      }}
-                    >
-                      {counts?.[key] ?? (live ? "…" : 0)}
-                    </Box>
-                    <Box
-                      sx={{
-                        minHeight: { xs: 30, sm: 18 },
-                        display: "grid",
-                        placeItems: "center",
-                      }}
-                    >
-                      {tabs[key]}
-                    </Box>
-                  </Stack>
-                }
-              />
-            ))}
-          </Tabs>
+            <MenuItem value="all">All statuses</MenuItem>
+            <MenuItem value="waiting">Waiting</MenuItem>
+            <MenuItem value="progress">In progress</MenuItem>
+            <MenuItem value="reviewed">Reviewed</MenuItem>
+          </TextField>
+          <TextField
+            type="date"
+            size="small"
+            sx={{ gridColumn: { xs: "1/-1", sm: "auto" } }}
+            label="Received in Manila"
+            slotProps={{ inputLabel: { shrink: true } }}
+            value={filters.date}
+            onChange={(e) => filter("date", e.target.value)}
+          />
+        </Box>
+      )}
+      <DialogContent
+        key={tab + filterString}
+        dividers
+        sx={{ p: 0, ...(inline ? { flex: "1 0 260px" } : {}) }}
+        {...(view === "waiting"
+          ? {
+              role: "tabpanel",
+              id: "review-panel",
+              "aria-labelledby": "review-tab-" + tab,
+            }
+          : {})}
+      >
+        {error && (
+          <Alert
+            severity="error"
+            action={
+              <Button size="small" onClick={() => setRefresh((n) => n + 1)}>
+                Retry
+              </Button>
+            }
+          >
+            {error}
+          </Alert>
         )}
-        <DialogContent
-          key={tab}
-          dividers
-          sx={{ p: 0 }}
-          {...(view === "waiting"
-            ? {
-                role: "tabpanel",
-                id: "review-panel",
-                "aria-labelledby": "review-tab-" + tab,
-              }
-            : {})}
-        >
-          {error && (
-            <Alert
-              severity="error"
-              action={
-                <Button size="small" onClick={() => setRefresh((n) => n + 1)}>
-                  Retry
-                </Button>
-              }
-            >
-              {error}
-            </Alert>
-          )}
-          {live && !data && !error && <LoadingState label="Loading..." />}
-          {view === "waiting" && (
-            <>
-              {(!live || data?.items?.length === 0) && (
-                <Typography
-                  sx={{ p: 4, textAlign: "center" }}
-                  color="text.secondary"
-                >
-                  No entries in this category.
-                </Typography>
-              )}
-              {!!data?.items?.length && (
-                <List disablePadding>
-                  {data.items.map((item) => {
-                    const expanded = selected === item.id;
-                    return (
-                      <Box
-                        key={item.id}
-                        component="li"
+        {live && !data && !error && <LoadingState label="Loading..." />}
+        {view === "waiting" && (
+          <>
+            {(!live || data?.items?.length === 0) && (
+              <Typography
+                sx={{ p: 4, textAlign: "center" }}
+                color="text.secondary"
+              >
+                {inline
+                  ? "No inquiries match these filters."
+                  : "No entries in this category."}
+              </Typography>
+            )}
+            {!!data?.items?.length && (
+              <List disablePadding>
+                {data.items.map((item) => {
+                  const expanded = selected === item.id;
+                  return (
+                    <Box
+                      key={item.id}
+                      component="li"
+                      sx={{
+                        "&:not(:last-child)": {
+                          borderBottom: 1,
+                          borderColor: "divider",
+                        },
+                      }}
+                    >
+                      <ListItemButton
+                        aria-expanded={expanded}
+                        onClick={() => setSelected(expanded ? "" : item.id)}
                         sx={{
-                          "&:not(:last-child)": {
-                            borderBottom: 1,
-                            borderColor: "divider",
-                          },
+                          px: { xs: 2, sm: 3 },
+                          py: 2,
+                          alignItems: "flex-start",
+                          gap: 1.75,
                         }}
                       >
-                        <ListItemButton
-                          aria-expanded={expanded}
-                          onClick={() => setSelected(expanded ? "" : item.id)}
+                        <Avatar
+                          src={item.photo}
+                          alt=""
+                          slotProps={{
+                            img: { referrerPolicy: "no-referrer" },
+                          }}
                           sx={{
-                            px: { xs: 2, sm: 3 },
-                            py: 2,
-                            alignItems: "flex-start",
-                            gap: 1.75,
+                            width: 44,
+                            height: 44,
+                            bgcolor: "#e5eefa",
+                            color: "#244e83",
+                            fontSize: 17,
+                            fontWeight: 600,
                           }}
                         >
-                          <Avatar
-                            src={item.photo}
-                            alt=""
-                            slotProps={{
-                              img: { referrerPolicy: "no-referrer" },
-                            }}
+                          {item.name
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((word) => word[0])
+                            .join("")
+                            .toUpperCase()}
+                        </Avatar>
+                        <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                          <Stack
+                            direction="row"
                             sx={{
-                              width: 44,
-                              height: 44,
-                              bgcolor: "#e5eefa",
-                              color: "#244e83",
-                              fontSize: 17,
-                              fontWeight: 600,
+                              alignItems: "center",
+                              flexWrap: "wrap",
+                              columnGap: 1,
                             }}
                           >
-                            {item.name
-                              .split(/\s+/)
-                              .slice(0, 2)
-                              .map((word) => word[0])
-                              .join("")
-                              .toUpperCase()}
-                          </Avatar>
-                          <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                            <Stack
-                              direction="row"
+                            <Typography
                               sx={{
-                                alignItems: "center",
-                                flexWrap: "wrap",
-                                columnGap: 1,
+                                fontSize: 17,
+                                fontWeight: item.reviewed ? 500 : 700,
                               }}
                             >
-                              <Typography
-                                sx={{
-                                  fontSize: 17,
-                                  fontWeight: item.reviewed ? 500 : 700,
-                                }}
-                              >
-                                {item.name}
-                              </Typography>
-                              {item.reviewed && (
-                                <Typography
-                                  variant="caption"
-                                  color="text.secondary"
-                                  sx={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: 0.4,
-                                  }}
-                                >
-                                  <Check size={15} aria-hidden /> Reviewed
-                                </Typography>
-                              )}
-                            </Stack>
-                            <Typography
-                              component="div"
-                              variant="caption"
-                              color="text.secondary"
-                            >
-                              {channelNames[item.channel]}
-                              {item.pageLabel && " · " + item.pageLabel}
-                              {item.receivedAt &&
-                                " · " +
-                                  dateFormat.format(new Date(item.receivedAt))}
+                              {item.name}
                             </Typography>
-                            {item.missing && (
-                              <Box
-                                component="span"
-                                sx={{
-                                  display: "inline-block",
-                                  mt: 0.6,
-                                  px: 1,
-                                  py: 0.25,
-                                  fontWeight: 600,
-                                  fontSize: 13,
-                                  borderRadius: 1,
-                                  bgcolor: item.missing.length
-                                    ? "#fff0d8"
-                                    : "#e0f5ea",
-                                  color: item.missing.length
-                                    ? "#924700"
-                                    : "#125c39",
-                                }}
-                              >
-                                {item.missing.length
-                                  ? item.missing.length +
-                                    (item.missing.length === 1
-                                      ? " field missing"
-                                      : " fields missing")
-                                  : "Complete"}
-                              </Box>
+                            {inline && (
+                              <>
+                                <Chip
+                                  label={
+                                    item.category === "candidate"
+                                      ? "Candidate"
+                                      : item.category === "client"
+                                        ? "Potential client"
+                                        : "General inquiry"
+                                  }
+                                  size="small"
+                                  variant="outlined"
+                                />
+                                {!item.reviewed && (
+                                  <Chip
+                                    size="small"
+                                    sx={{
+                                      bgcolor: "#fff0d8",
+                                      color: "#924700",
+                                    }}
+                                    label={
+                                      item.inProgress
+                                        ? "In progress"
+                                        : "Waiting"
+                                    }
+                                  />
+                                )}
+                              </>
                             )}
-                            <Typography
-                              sx={{
-                                mt: 0.3,
-                                fontSize: 15,
-                                color: "text.secondary",
-                                whiteSpace: expanded ? "pre-wrap" : "normal",
-                                ...(!expanded && {
-                                  display: "-webkit-box",
-                                  WebkitBoxOrient: "vertical",
-                                  WebkitLineClamp: 2,
-                                  overflow: "hidden",
-                                }),
-                              }}
-                            >
-                              {item.message}
-                            </Typography>
-                          </Box>
-                        </ListItemButton>
-                        {expanded &&
-                          (item.missing || item.channel === "website") && (
-                            <Box
-                              sx={{
-                                px: { xs: 2, sm: 3 },
-                                pb: 2,
-                                overflowWrap: "anywhere",
-                              }}
-                            >
-                              <Box
-                                component="dl"
+                            {item.reviewed && (
+                              <Typography
+                                variant="caption"
+                                color="text.secondary"
                                 sx={{
-                                  m: 0,
-                                  display: "grid",
-                                  gridTemplateColumns:
-                                    "minmax(80px, 1fr) minmax(0,2fr)",
-                                  gap: 1,
-                                  "& dd": { m: 0 },
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 0.4,
                                 }}
                               >
-                                {item.fields?.map(([key, value]) => (
-                                  <Box key={key} sx={{ display: "contents" }}>
-                                    <Typography
-                                      component="dt"
-                                      variant="body2"
-                                      color="text.secondary"
-                                    >
-                                      {key}
-                                    </Typography>
-                                    <Typography component="dd" variant="body2">
-                                      {value}
-                                    </Typography>
-                                  </Box>
-                                ))}
-                              </Box>
-                              {!!item.missing?.length && (
-                                <Typography
-                                  variant="body2"
-                                  sx={{ mt: 1, color: "#924700" }}
-                                >
-                                  Still needed: {item.missing.join(", ")}
-                                </Typography>
-                              )}
+                                <Check size={15} aria-hidden /> Reviewed
+                              </Typography>
+                            )}
+                          </Stack>
+                          <Typography
+                            component="div"
+                            variant="caption"
+                            color="text.secondary"
+                          >
+                            {channelNames[item.channel]}
+                            {item.pageLabel && " · " + item.pageLabel}
+                            {item.receivedAt &&
+                              " · " +
+                                dateFormat.format(new Date(item.receivedAt))}
+                          </Typography>
+                          {item.subject && (
+                            <Typography sx={{ fontSize: 15, fontWeight: 600 }}>
+                              {item.subject}
+                            </Typography>
+                          )}
+                          {expanded &&
+                            item.channel === "gmail" &&
+                            item.sender !== item.name && (
+                              <Typography variant="body2">
+                                {item.sender}
+                              </Typography>
+                            )}
+                          {item.missing && (
+                            <Box
+                              component="span"
+                              sx={{
+                                display: "inline-block",
+                                mt: 0.6,
+                                px: 1,
+                                py: 0.25,
+                                fontWeight: 600,
+                                fontSize: 13,
+                                borderRadius: 1,
+                                bgcolor: item.missing.length
+                                  ? "#fff0d8"
+                                  : "#e0f5ea",
+                                color: item.missing.length
+                                  ? "#924700"
+                                  : "#125c39",
+                              }}
+                            >
+                              {item.missing.length
+                                ? item.missing.length +
+                                  (item.missing.length === 1
+                                    ? " field missing"
+                                    : " fields missing")
+                                : "Complete"}
                             </Box>
                           )}
-                        {item.destination && (
-                          <DestinationLink
-                            item={item}
-                            destination={item.destination}
-                            mailbox={mailbox}
-                          />
-                        )}
-                        {expanded && (
-                          <Box
+                          <Typography
                             sx={{
-                              display: "flex",
-                              flexWrap: "wrap",
-                              justifyContent: "end",
-                              px: 2,
-                              pb: 1.5,
-                              gap: 1,
-                              alignItems: "center",
-                              "& .MuiButton-root": {
-                                minHeight: 38,
-                                fontSize: 14,
-                                px: 1.5,
-                              },
+                              mt: 0.3,
+                              fontSize: 15,
+                              color: "text.secondary",
+                              whiteSpace: expanded ? "pre-wrap" : "normal",
+                              ...(!expanded && {
+                                display: "-webkit-box",
+                                WebkitBoxOrient: "vertical",
+                                WebkitLineClamp: 2,
+                                overflow: "hidden",
+                              }),
                             }}
                           >
-                            {!item.reviewed && (
-                              <Button
-                                disabled={pending}
-                                variant="contained"
-                                onClick={() => void update(item, "reviewed")}
+                            {item.message}
+                          </Typography>
+                        </Box>
+                      </ListItemButton>
+                      {expanded &&
+                        (item.missing || item.channel === "website") && (
+                          <Box
+                            sx={{
+                              px: { xs: 2, sm: 3 },
+                              pb: 2,
+                              overflowWrap: "anywhere",
+                            }}
+                          >
+                            <Box
+                              component="dl"
+                              sx={{
+                                m: 0,
+                                display: "grid",
+                                gridTemplateColumns:
+                                  "minmax(80px, 1fr) minmax(0,2fr)",
+                                gap: 1,
+                                "& dd": { m: 0 },
+                              }}
+                            >
+                              {item.fields?.map(([key, value]) => (
+                                <Box key={key} sx={{ display: "contents" }}>
+                                  <Typography
+                                    component="dt"
+                                    variant="body2"
+                                    color="text.secondary"
+                                  >
+                                    {key}
+                                  </Typography>
+                                  <Typography component="dd" variant="body2">
+                                    {value}
+                                  </Typography>
+                                </Box>
+                              ))}
+                            </Box>
+                            {!!item.missing?.length && (
+                              <Typography
+                                variant="body2"
+                                sx={{ mt: 1, color: "#924700" }}
                               >
-                                Mark as reviewed
-                              </Button>
+                                Still needed: {item.missing.join(", ")}
+                              </Typography>
                             )}
-                            <Tooltip title="Delete review entry">
-                              <IconButton
-                                color="error"
-                                aria-label={
-                                  "Delete review entry for " + item.name
-                                }
-                                disabled={pending}
-                                onClick={() => setDeleting(item)}
-                              >
-                                <Trash2 size={19} />
-                              </IconButton>
-                            </Tooltip>
                           </Box>
                         )}
-                      </Box>
-                    );
-                  })}
-                </List>
-              )}
-            </>
-          )}
-          {view === "drafts" && data?.drafts && <Drafts drafts={data.drafts} />}
-          {(!!page || data?.more) && (
-            <Stack
-              direction="row"
-              sx={{ justifyContent: "space-between", px: 1 }}
+                      {item.destination && (!inline || expanded) && (
+                        <DestinationLink
+                          item={item}
+                          destination={item.destination}
+                          mailbox={mailbox}
+                        />
+                      )}
+                      {expanded && (
+                        <Box
+                          sx={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            justifyContent: "end",
+                            px: 2,
+                            pb: 1.5,
+                            gap: 1,
+                            alignItems: "center",
+                            "& .MuiButton-root": {
+                              minHeight: 38,
+                              fontSize: 14,
+                              px: 1.5,
+                            },
+                          }}
+                        >
+                          <Button
+                            variant="outlined"
+                            onClick={() => onProfile(item.id)}
+                          >
+                            View contact
+                          </Button>
+                          {!item.reviewed && (
+                            <Button
+                              disabled={pending}
+                              variant="contained"
+                              onClick={() => void update(item, "reviewed")}
+                            >
+                              Mark as reviewed
+                            </Button>
+                          )}
+                          <Tooltip title="Delete review entry">
+                            <IconButton
+                              color="error"
+                              aria-label={
+                                "Delete review entry for " + item.name
+                              }
+                              disabled={pending}
+                              onClick={() => setDeleting(item)}
+                            >
+                              <Trash2 size={19} />
+                            </IconButton>
+                          </Tooltip>
+                        </Box>
+                      )}
+                    </Box>
+                  );
+                })}
+              </List>
+            )}
+          </>
+        )}
+        {view === "drafts" && data?.drafts && <Drafts drafts={data.drafts} />}
+        {(!!page || data?.more) && (
+          <Stack
+            direction="row"
+            sx={{ justifyContent: "space-between", px: 1 }}
+          >
+            <Button disabled={!page} onClick={() => reset(view, page - 1)}>
+              Previous
+            </Button>
+            <Button
+              disabled={!data?.more}
+              onClick={() => reset(view, page + 1)}
             >
-              <Button disabled={!page} onClick={() => reset(view, page - 1)}>
-                Previous
-              </Button>
-              <Button
-                disabled={!data?.more}
-                onClick={() => reset(view, page + 1)}
+              Next
+            </Button>
+          </Stack>
+        )}
+      </DialogContent>
+    </>
+  );
+  return (
+    <>
+      {inline ? (
+        <Paper
+          component="section"
+          aria-label="Inbox messages"
+          variant="outlined"
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            minHeight: 0,
+            flex: 1,
+            overflow: "auto",
+          }}
+        >
+          {panel}
+        </Paper>
+      ) : (
+        <>
+          <Tooltip title="Waiting for review">
+            <Button
+              aria-label={number + " waiting for review"}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setTab(
+                  counts?.candidate
+                    ? "candidate"
+                    : counts?.client
+                      ? "client"
+                      : counts?.general
+                        ? "general"
+                        : "candidate",
+                );
+                reset("waiting");
+              }}
+              sx={{
+                borderRadius: 10,
+                minHeight: 36,
+                minWidth: 54,
+                px: 1.4,
+                py: 0.5,
+                gap: 0.8,
+                fontSize: 16,
+                fontWeight: 700,
+                bgcolor: count ? "#fff0d8" : "#e8edf5",
+                color: count ? "#924700" : "#41536a",
+                "&:hover": { bgcolor: count ? "#ffe1aa" : "#d9e3ef" },
+              }}
+            >
+              <Bell size={17} aria-hidden />
+              {number}
+            </Button>
+          </Tooltip>
+          <Dialog
+            open={!!view}
+            onClose={() => reset(null)}
+            maxWidth="sm"
+            aria-labelledby="review-title"
+            slotProps={{
+              paper: { sx: { borderRadius: 3, width: "100%", m: 2 } },
+            }}
+          >
+            <DialogTitle
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 1,
+                py: 1.5,
+                pr: 1.5,
+                fontSize: 22,
+              }}
+            >
+              <span id="review-title">{label}</span>
+              <IconButton
+                ref={closeButton}
+                aria-label="Close"
+                onClick={() => reset(null)}
               >
-                Next
-              </Button>
-            </Stack>
-          )}
-        </DialogContent>
-      </Dialog>
+                <X size={22} />
+              </IconButton>
+            </DialogTitle>
+            {panel}
+          </Dialog>
+        </>
+      )}
       <Dialog
         open={!!deleting}
         onClose={() => {
@@ -631,10 +790,14 @@ export default function CandidateReviews({
       >
         <DialogTitle id="delete-review-title">Delete review entry?</DialogTitle>
         <DialogContent sx={{ overflowWrap: "anywhere" }}>
-          Remove the {tab === "general" ? "grouped inquiries" : "entry"} for{" "}
-          <strong>{deleting?.name}</strong> from {tabs[tab]}? This cannot be
-          undone. Candidate and client records and the original conversation
-          will stay intact.
+          Remove the{" "}
+          {deleting?.category === "general" && deleting.channel !== "website"
+            ? "grouped inquiries"
+            : "entry"}{" "}
+          for <strong>{deleting?.name}</strong> from{" "}
+          {deleting && tabs[deleting.category]}? This cannot be undone.
+          Candidate and client records and the original conversation will stay
+          intact.
         </DialogContent>
         <DialogActions>
           <Button
@@ -785,7 +948,7 @@ type Draft = {
 };
 const channelNames = {
   gmail: "Gmail",
-  facebook: "Facebook",
+  facebook: "Messenger",
   website: "Website",
 };
 const dateFormat = new Intl.DateTimeFormat("en-PH", {

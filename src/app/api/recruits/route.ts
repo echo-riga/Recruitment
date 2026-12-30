@@ -103,14 +103,30 @@ export async function GET(req: Request) {
     const summary = { counts, count, unseen: count > 0 };
     if (view === "count") return json(summary);
     const tab = z
-      .enum(["candidate", "client", "general"])
+      .enum(["all", "candidate", "client", "general"])
       .safeParse(params.get("tab") ?? "candidate");
     if (!tab.success)
       return Response.json({ error: "Invalid category." }, { status: 400 });
     const category = tab.data;
     // Group Facebook by Page thread and Gmail by sender. Each website form stands alone.
-    const group =
-      category === "general" ? [inquiries.channel, scope] : [inquiries.id];
+    const filters = z
+      .object({
+        source: z.enum(["website", "gmail", "facebook"]).optional(),
+        status: z.enum(["waiting", "reviewed", "progress"]).optional(),
+        date: z.iso.date().optional(),
+      })
+      .safeParse(Object.fromEntries(params));
+    if (!filters.success)
+      return Response.json(
+        { error: "Invalid inbox filters." },
+        { status: 400 },
+      );
+    const { source, status, date } = filters.data;
+    const group = [
+      inquiries.category,
+      inquiries.channel,
+      sql`case when ${inquiries.category}='general' then ${scope} else ${inquiries.id}::text end`,
+    ];
     const latest = db
       .selectDistinctOn(group, {
         ...getTableColumns(inquiries),
@@ -121,16 +137,19 @@ export async function GET(req: Request) {
           ),
       })
       .from(inquiries)
-      .where(eq(inquiries.category, category))
+      .where(
+        and(
+          category === "all" ? undefined : eq(inquiries.category, category),
+          source ? eq(inquiries.channel, source) : undefined,
+        ),
+      )
       .orderBy(...group, desc(inquiries.receivedAt), desc(inquiries.id))
       .as("latest");
-    const candidateKey =
-      category === "candidate"
-        ? latest.candidateId
-        : messengerThreads.candidateId;
+    const candidateKey = sql`case when ${latest.category}='candidate' then ${latest.candidateId} else ${messengerThreads.candidateId} end`;
     const rows = await db
       .select({
         id: latest.id,
+        category: latest.category,
         version: latest.messageId,
         channel: latest.channel,
         threadId: latest.threadId,
@@ -155,11 +174,23 @@ export async function GET(req: Request) {
       .from(latest)
       .leftJoin(messengerThreads, eq(latest.threadId, messengerThreads.id))
       .leftJoin(candidates, eq(candidates.id, candidateKey))
-      .orderBy(desc(latest.receivedAt), desc(latest.id))
+      .where(
+        and(
+          status ? eq(latest.reviewed, status === "reviewed") : undefined,
+          status === "progress"
+            ? sql`${latest.category}='candidate' and ${latest.channel}<>'website' and ${latest.candidateId} is null and jsonb_typeof(${messengerThreads.state}->'draft')='object'`
+            : undefined,
+          date
+            ? sql`(${latest.receivedAt} at time zone 'Asia/Manila')::date = ${date}::date`
+            : undefined,
+        ),
+      )
+      .orderBy(asc(latest.reviewed), desc(latest.receivedAt), desc(latest.id))
       .limit(pageSize + 1)
       .offset(page.data * pageSize);
     const items = await Promise.all(
       rows.slice(0, pageSize).map(async (row) => {
+        const category = row.category;
         const kind =
           row.channel === "facebook" ? threadPage(row.threadId) : undefined;
         const [profile, destination] = await Promise.all([
@@ -212,6 +243,9 @@ export async function GET(req: Request) {
         return {
           id: row.id,
           version: row.version,
+          category,
+          subject: row.subject,
+          sender: row.sender,
           channel: row.channel,
           pageLabel: kind ? pageLabels[kind] : undefined,
           destination,
@@ -222,6 +256,11 @@ export async function GET(req: Request) {
               : name,
           photo: profile?.photo,
           reviewed: row.reviewed,
+          inProgress:
+            category === "candidate" &&
+            !website &&
+            !row.candidate &&
+            !!row.draft,
           missing,
           fields: fields.filter(([, value]) => !!value),
           message: website

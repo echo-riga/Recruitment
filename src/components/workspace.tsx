@@ -30,6 +30,8 @@ import {
 } from "@mui/material";
 import {
   Bell,
+  Inbox,
+  BookUser,
   LayoutDashboard,
   Users,
   Filter,
@@ -59,6 +61,7 @@ import ImportDialog from "./import-dialog";
 import ClientsPage from "./clients-page";
 import SettingsPage from "./settings-page";
 import CandidateReviews from "./candidate-reviews";
+import { Contacts, ContactDashboard, Profile } from "./contacts";
 import { useAgency } from "./use-agency";
 import { paintLoadingState } from "@/lib/request";
 
@@ -97,10 +100,13 @@ export default function Workspace() {
   const data = useRecruitment();
   const agency = useAgency(data.mode, data.signedIn);
   const [page, setPage] = useState<
-      "Dashboard" | "Candidates" | "Clients" | "Settings"
+      "Dashboard" | "Inbox" | "Contacts" | "Candidates" | "Clients" | "Settings"
     >("Dashboard"),
     [navAnchor, setNavAnchor] = useState<HTMLElement | null>(null),
     [unseen, setUnseen] = useState(false),
+    [waiting, setWaiting] = useState<number>(),
+    [record, setRecord] = useState(""),
+    [revision, setRevision] = useState(0),
     [reviewView, setReviewView] = useState<"waiting" | "drafts" | null>(null),
     [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null),
     [search, setSearch] = useState(""),
@@ -152,6 +158,8 @@ export default function Workspace() {
   );
   const changePage = (next: typeof page) => {
     setPage(next);
+    setReviewView(null);
+    setRecord("");
     setNavAnchor(null);
   };
   const exportFile = (format: "csv" | "xlsx") => {
@@ -280,13 +288,22 @@ export default function Workspace() {
         </Paper>
       </Box>
     );
+  const live = data.mode === "live";
+  const navItems = [
+    { label: "Dashboard", Icon: LayoutDashboard },
+    { label: "Inbox", Icon: Inbox },
+    { label: "Contacts", Icon: BookUser },
+    { label: "Candidates", Icon: Users },
+    { label: "Clients", Icon: ContactRound },
+    { label: "Settings", Icon: Settings },
+  ] as const;
   return (
     <>
       <Fab
         disabled={data.busy || agency.busy}
         color="primary"
         aria-label={navAnchor ? "Close page menu" : "Open page menu"}
-        aria-description={unseen ? "Unseen inquiries in Candidates" : undefined}
+        aria-description={unseen ? "Unseen inquiries in Inbox" : undefined}
         aria-haspopup="menu"
         aria-expanded={!!navAnchor}
         aria-controls={navAnchor ? "page-menu" : undefined}
@@ -367,6 +384,37 @@ export default function Workspace() {
           </ListItemIcon>
           Dashboard
         </MenuItem>
+        {live && (
+          <MenuItem
+            aria-label="Inbox"
+            selected={page === "Inbox"}
+            onClick={() => changePage("Inbox")}
+          >
+            <ListItemIcon>
+              <Inbox size={22} color="#b52236" />
+            </ListItemIcon>
+            Inbox{" "}
+            {waiting ? (
+              <Chip
+                sx={{ ml: "auto" }}
+                color="primary"
+                size="small"
+                label={waiting}
+              />
+            ) : null}
+          </MenuItem>
+        )}
+        {live && (
+          <MenuItem
+            selected={page === "Contacts"}
+            onClick={() => changePage("Contacts")}
+          >
+            <ListItemIcon>
+              <BookUser size={22} color="#246292" />
+            </ListItemIcon>
+            Contacts
+          </MenuItem>
+        )}
         <MenuItem
           aria-label="Candidates"
           aria-description={unseen ? "Unseen inquiries" : undefined}
@@ -402,7 +450,11 @@ export default function Workspace() {
             disabled={data.busy}
             onClick={() => {
               void data.logout().then((ok) => {
-                if (ok) setNavAnchor(null);
+                if (ok) {
+                  changePage("Dashboard");
+                  setWaiting(undefined);
+                  setUnseen(false);
+                }
               });
             }}
           >
@@ -417,12 +469,74 @@ export default function Workspace() {
           </MenuItem>
         )}
       </Menu>
+      {live && (
+        <Box
+          component="nav"
+          aria-label="Workspace"
+          sx={{
+            display: { xs: "none", lg: "block" },
+            position: "fixed",
+            inset: "0 auto 0 0",
+            width: 224,
+            bgcolor: "white",
+            borderRight: 1,
+            borderColor: "divider",
+            pt: 3,
+            px: 1.5,
+            overflow: "auto",
+          }}
+        >
+          <Typography
+            sx={{
+              height: 56,
+              pl: 10,
+              display: "flex",
+              alignItems: "center",
+              mb: 4,
+              fontWeight: 700,
+              fontSize: 22,
+            }}
+          >
+            RDFS
+          </Typography>
+          {navItems.map(({ label, Icon }) => (
+            <Button
+              key={label}
+              disabled={data.busy || agency.busy}
+              onClick={() => changePage(label)}
+              aria-current={page === label ? "page" : undefined}
+              startIcon={<Icon size={20} />}
+              sx={{
+                width: "100%",
+                justifyContent: "flex-start",
+                minHeight: 48,
+                fontSize: 16,
+                mb: 0.6,
+                px: 2,
+                color: page === label ? "primary.main" : "text.secondary",
+                bgcolor: page === label ? "#fcecef" : "transparent",
+              }}
+            >
+              {label}
+              {label === "Inbox" && !!waiting && (
+                <Chip
+                  size="small"
+                  sx={{ ml: "auto", height: 24 }}
+                  color="primary"
+                  label={waiting}
+                />
+              )}
+            </Button>
+          ))}
+        </Box>
+      )}
       <Box
         component="main"
         aria-busy={data.busy || agency.busy}
         sx={{
           maxWidth: 1600,
           mx: "auto",
+          ml: live ? { lg: "224px" } : undefined,
           px: { xs: 2, sm: 3, md: 5 },
           pt: 3,
           pb: 3,
@@ -441,8 +555,9 @@ export default function Workspace() {
             alignItems: "center",
             justifyContent: "flex-start",
             gap: 1.5,
-            ml: { xs: 9, sm: 10 },
-            mb: 4,
+            ml: { xs: 9, sm: 10, lg: live ? 0 : 10 },
+            mb: 3,
+            ...(page === "Inbox" ? { display: "contents" } : {}),
           }}
         >
           <Typography
@@ -450,12 +565,24 @@ export default function Workspace() {
             variant="h1"
             sx={{
               fontSize: { xs: "clamp(1.35rem,7vw,2.25rem)", sm: "2.25rem" },
+              ...(page === "Inbox"
+                ? {
+                    minHeight: 56,
+                    display: "flex",
+                    alignItems: "center",
+                    ml: { xs: 9, sm: 10, lg: 0 },
+                    mb: 3,
+                  }
+                : {}),
             }}
           >
             {page}
           </Typography>
           <CandidateReviews
-            visible={page === "Candidates"}
+            visible={page === "Candidates" || page === "Inbox"}
+            inline={page === "Inbox"}
+            onProfile={setRecord}
+            onCount={setWaiting}
             onUnseen={setUnseen}
             live={data.mode === "live"}
             view={reviewView}
@@ -471,60 +598,79 @@ export default function Workspace() {
             {data.error}
           </Alert>
         )}
-        {page === "Clients" ? (
-          <ClientsPage data={agency} />
+        {record && live && (
+          <Profile
+            key={record}
+            record={record}
+            close={() => setRecord("")}
+            changed={(action) => {
+              setRevision((v) => v + 1);
+              if (action === "client") agency.retry();
+              if (action === "candidate")
+                void data.refresh().catch((e) => data.setError(e.message));
+            }}
+          />
+        )}
+        {page === "Inbox" ? null : page === "Contacts" ? (
+          <Contacts open={setRecord} revision={revision} />
+        ) : page === "Clients" ? (
+          <ClientsPage data={agency} onProfile={live ? setRecord : undefined} />
         ) : page === "Settings" ? (
           <SettingsPage data={agency} />
         ) : page === "Dashboard" ? (
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: {
-                xs: "1fr",
-                sm: "1fr 1fr",
-                lg: "repeat(4,1fr)",
-              },
-              gap: 3,
-            }}
-          >
-            {[
-              { label: "Total candidates", value: data.candidates.length },
-              {
-                label: "Licensed advisors",
-                value: data.candidates.filter((c) => c.status === "Licensed")
-                  .length,
-              },
-              {
-                label: "In progress",
-                value: data.candidates.filter((c) => c.status === "In Progress")
-                  .length,
-              },
-              {
-                label: "Passed examination",
-                value: data.candidates.filter((c) => c.exam === "Passed")
-                  .length,
-              },
-            ].map((stat) => (
-              <Paper
-                key={stat.label}
-                variant="outlined"
-                component="section"
-                aria-label={stat.label}
-                sx={{ p: 3 }}
-              >
-                <Typography
-                  component="h2"
-                  sx={{ fontSize: 21, color: "text.secondary", mb: 2 }}
+          <Box sx={{ overflowY: "auto", minHeight: 0, flex: 1 }}>
+            {live && <ContactDashboard waiting={waiting} open={changePage} />}
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: {
+                  xs: "1fr",
+                  sm: "1fr 1fr",
+                  lg: "repeat(4,1fr)",
+                },
+                gap: 3,
+              }}
+            >
+              {[
+                { label: "Total candidates", value: data.candidates.length },
+                {
+                  label: "Licensed advisors",
+                  value: data.candidates.filter((c) => c.status === "Licensed")
+                    .length,
+                },
+                {
+                  label: "In progress",
+                  value: data.candidates.filter(
+                    (c) => c.status === "In Progress",
+                  ).length,
+                },
+                {
+                  label: "Passed examination",
+                  value: data.candidates.filter((c) => c.exam === "Passed")
+                    .length,
+                },
+              ].map((stat) => (
+                <Paper
+                  key={stat.label}
+                  variant="outlined"
+                  component="section"
+                  aria-label={stat.label}
+                  sx={{ p: 3 }}
                 >
-                  {stat.label}
-                </Typography>
-                <Typography
-                  sx={{ fontSize: 52, fontWeight: 600, lineHeight: 1.2 }}
-                >
-                  {stat.value}
-                </Typography>
-              </Paper>
-            ))}
+                  <Typography
+                    component="h2"
+                    sx={{ fontSize: 21, color: "text.secondary", mb: 2 }}
+                  >
+                    {stat.label}
+                  </Typography>
+                  <Typography
+                    sx={{ fontSize: 52, fontWeight: 600, lineHeight: 1.2 }}
+                  >
+                    {stat.value}
+                  </Typography>
+                </Paper>
+              ))}
+            </Box>
           </Box>
         ) : (
           <Paper
@@ -701,8 +847,27 @@ export default function Workspace() {
                           },
                         }}
                       >
-                        <TableCell sx={{ fontWeight: 600 }}>
-                          {c.firstName} {c.lastName}
+                        <TableCell
+                          aria-label={c.firstName + " " + c.lastName}
+                          sx={{ fontWeight: 600 }}
+                        >
+                          {c.firstName} {c.lastName}{" "}
+                          {live && (
+                            <Button
+                              sx={{
+                                display: "block",
+                                fontSize: 14,
+                                minHeight: 30,
+                                p: 0,
+                              }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRecord(c.id);
+                              }}
+                            >
+                              View contact
+                            </Button>
+                          )}
                         </TableCell>
                         <TableCell>{getAge(c) ?? "--"}</TableCell>
                         <TableCell>{c.residence || "--"}</TableCell>

@@ -197,7 +197,17 @@ export default function SettingsPage({
           <Typography component="h2" variant="h2">
             Allow automations
           </Typography>
-          {busy && <CircularProgress size={18} aria-label="Saving settings" />}
+          {busy && (
+            <Stack
+              direction="row"
+              role="status"
+              spacing={1}
+              sx={{ alignItems: "center", fontSize: 14 }}
+            >
+              <CircularProgress size={18} aria-label="Saving settings" />
+              <span>Saving…</span>
+            </Stack>
+          )}
           {toggle("enabled", "Allow automations")}
         </Stack>
         {data.demo && (

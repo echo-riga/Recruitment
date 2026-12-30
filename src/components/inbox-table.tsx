@@ -163,7 +163,7 @@ function FilterDialog({
       aria-labelledby="inbox-filter-title"
     >
       <DialogTitle id="inbox-filter-title">
-        Filter {mails ? "mails" : "inbox"}
+        {mails ? "Filter mails" : "Filter items for review"}
         <IconButton
           aria-label="Close filters"
           onClick={close}
@@ -270,7 +270,7 @@ export default function InboxTable({
   error: string;
   retry: () => void;
 }) {
-  const title = mails ? "Mails" : "Inbox";
+  const title = mails ? "Mails" : "For Review";
   const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState(query.q);
   useEffect(() => {
@@ -319,7 +319,7 @@ export default function InboxTable({
             }}
           >
             <TextField
-              label={mails ? "Search mails" : "Search inbox"}
+              label={mails ? "Search mails" : "Search for review"}
               placeholder="Name, email, or message"
               value={search}
               onChange={(e) => setSearch(e.target.value)}

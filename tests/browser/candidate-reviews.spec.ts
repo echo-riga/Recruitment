@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-test("Recruits keeps the review shortcut and updates the Inbox badge", async ({
+test("For Review handles reviews, links and deletions without a Recruits bell", async ({
   page,
 }) => {
   let items = [
@@ -108,7 +108,11 @@ test("Recruits keeps the review shortcut and updates the Inbox badge", async ({
                           params.get("tab") === "all" ||
                           x.category === params.get("tab"),
                       )
-                      .map((x) => ({ ...x, version: x.id }))
+                      .map((x) => ({
+                        ...x,
+                        version: x.id,
+                        receivedAt: "2026-12-12T09:00:00Z",
+                      }))
                   : undefined,
             },
     });
@@ -129,52 +133,56 @@ test("Recruits keeps the review shortcut and updates the Inbox badge", async ({
   await page.goto("/");
   const nav = page.getByRole("navigation");
   const recruits = nav.getByRole("button", { name: "Recruits" });
-  const badge = nav.getByRole("button", { name: "Inbox" }).getByRole("status");
+  const review = nav.getByRole("button", { name: "For Review" });
+  const badge = review.getByRole("status");
   await expect(badge).toHaveText("4");
   await recruits.click();
-  await expect(page.getByText(/Public demo until/)).toHaveCount(0);
-  await page.getByRole("button", { name: "4 waiting for review" }).click();
-  const dialog = page.getByRole("dialog", { name: "Waiting for review" });
-  await expect(dialog.getByRole("tab")).toHaveCount(3);
-  await expect(dialog.getByText("2 fields missing")).toBeVisible();
-  await dialog.getByText("Ana Cruz").click();
+  await expect(
+    page.getByRole("button", { name: /waiting for review/i }),
+  ).toHaveCount(0);
+  await review.click();
+  const dialog = page.getByRole("dialog", { name: "Inquiry details" });
+  const open = async (text: string | RegExp) => {
+    await page.getByRole("row").filter({ hasText: text }).click();
+    await expect(dialog).toBeVisible();
+  };
+  const mark = async (n: number) => {
+    await dialog.getByText("Mark as reviewed").click();
+    await expect(dialog).toBeHidden();
+    if (n) await expect(badge).toHaveText(String(n));
+    else await expect(badge).toHaveCount(0);
+  };
+  await open("Application in progress");
   await expect(
     dialog.getByText("Still needed: Birth date, Course"),
   ).toBeVisible();
   await expect(dialog.getByText("ana@example.org")).toBeVisible();
-  await expect(dialog.getByText("Mark as seen")).toHaveCount(0);
-  await dialog.getByText("Mark as reviewed").click();
-  await expect(dialog.getByText("Reviewed", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("tab", { name: /0 Recruits/i })).toBeVisible();
-  await expect(dialog.getByRole("tab", { name: /1 Clients/i })).toBeVisible();
-  await dialog.getByRole("tab", { name: /clients/i }).click();
+  await mark(3);
+  await open(/Ana Cruz.*PRUShield/);
+  const messenger = dialog.getByRole("link", {
+    name: "Open in Messenger",
+    exact: true,
+  });
+  await expect(messenger).toHaveAttribute(
+    "href",
+    "/api/recruits?view=messenger&id=quote",
+  );
   await expect(dialog.getByText("Complete")).toBeVisible();
-  await expect(
-    dialog.getByRole("link", {
-      name: "Open in Messenger",
-      exact: true,
-    }),
-  ).toHaveAttribute("href", "/api/recruits?view=messenger&id=quote");
-  await dialog.getByText("PRUShield", { exact: true }).click();
   await expect(dialog.getByText("123 Main St, Pasig")).toBeVisible();
-  await dialog.getByText("Mark as reviewed").click();
-  await expect(dialog.getByRole("tab", { name: /0 Clients/i })).toBeVisible();
-  await expect(dialog.getByText("Ana Cruz")).toBeVisible();
-  await dialog.getByRole("tab", { name: /All/i }).click();
-  await expect(dialog.getByText("Could I ask about the exam?")).toBeVisible();
-  await expect(dialog.getByText("How much is PRUShield?")).toBeVisible();
-  await expect(dialog.getByText("Mark as reviewed")).toHaveCount(0);
-  const messenger = dialog
-    .getByRole("listitem")
-    .filter({ hasText: "Could I ask" })
-    .getByRole("link", {
-      name: "Open in Messenger",
-      exact: true,
-    });
+  await mark(2);
+  await open("Could I ask");
   await expect(messenger.locator("img")).toHaveAttribute(
     "src",
     "/brand/rdfs.png",
   );
+  await expect(messenger).toHaveAttribute(
+    "href",
+    "/api/recruits?view=messenger&id=one",
+  );
+  await expect(messenger).toHaveAttribute("target", "_blank");
+  await expect(messenger.locator("svg")).toBeVisible();
+  await mark(1);
+  await open("Paolo Reyes");
   const gmail = dialog.getByRole("link", {
     name: "Open in Gmail",
     exact: true,
@@ -188,32 +196,8 @@ test("Recruits keeps the review shortcut and updates the Inbox badge", async ({
   await expect
     .poll(() => dialog.evaluate((node) => node.scrollWidth <= node.clientWidth))
     .toBe(true);
-  await expect(messenger).toHaveCount(1);
-  await expect(messenger).toHaveAttribute(
-    "href",
-    "/api/recruits?view=messenger&id=one",
-  );
-  await expect(messenger).toHaveAttribute("target", "_blank");
-  await expect(messenger.locator("svg")).toBeVisible();
-  await dialog.getByText("Could I ask about the exam?").click();
-  await dialog.getByText("Mark as reviewed").click();
-  await expect(dialog.getByRole("tab", { name: /1 All/i })).toBeVisible();
-  await expect(messenger).toBeVisible();
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(badge).toHaveText("1");
-  const waiting = page.getByRole("button", { name: "1 waiting for review" });
-  await waiting.click();
-  await dialog.getByText("Paolo Reyes").click();
-  await dialog.getByText("Mark as reviewed").click();
-  await expect(dialog.getByText("Reviewed", { exact: true })).toHaveCount(4);
-  await expect(badge).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Close" }).click();
-  const zero = page.getByRole("button", { name: "0 waiting for review" });
-  await expect(zero).toBeVisible();
-  await nav.getByRole("button", { name: "Dashboard" }).click();
-  await recruits.click();
-  await zero.click();
-  await dialog.getByText("Ana Cruz").click();
+  await mark(0);
+  await open("Application in progress");
   await expect(dialog.getByText("Mark as reviewed")).toHaveCount(0);
   const trash = dialog.getByRole("button", {
     name: "Delete review entry for Ana Cruz",
@@ -227,14 +211,13 @@ test("Recruits keeps the review shortcut and updates the Inbox badge", async ({
   expect(items.length).toBe(4);
   await trash.click();
   await confirmation.getByRole("button", { name: "Delete entry" }).click();
-  await expect(dialog.getByText("No entries in this category.")).toBeVisible();
-  await dialog.getByRole("tab", { name: /All/i }).click();
-  await expect(dialog.getByText("Could I ask about the exam?")).toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "Application in progress" }),
+  ).toHaveCount(0);
+  await open("Could I ask");
   await expect(messenger).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(
-    page.getByRole("button", { name: "0 waiting for review" }),
-  ).toBeVisible();
+  await recruits.click();
   await page.getByRole("button", { name: "More actions" }).click();
   await page
     .getByRole("menuitem", { name: "Applications in progress" })

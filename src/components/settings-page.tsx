@@ -181,7 +181,6 @@ export default function SettingsPage({
         variant="outlined"
         sx={{
           maxWidth: 780,
-          mx: "auto",
           overflow: "hidden",
           "& .MuiButton-root": { minHeight: 42, fontSize: "1rem" },
         }}

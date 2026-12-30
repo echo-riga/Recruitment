@@ -66,7 +66,7 @@ test("Ten compact rows fit on desktop and tablet with fixed pagination", async (
   });
   await page.goto("/");
   await expect(page.getByText("Manual", { exact: true })).toBeVisible();
-  for (const name of ["Recruits", "Clients", "Inbox", "Mails"]) {
+  for (const name of ["Recruits", "Clients", "For Review", "Mails"]) {
     await page
       .getByRole("navigation")
       .getByRole("button", { name, exact: true })

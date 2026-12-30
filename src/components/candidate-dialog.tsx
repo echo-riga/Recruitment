@@ -172,12 +172,7 @@ export default function CandidateDialog({
                       : f === "debriefing"
                         ? ["Unknown", "Yes", "No"]
                         : f === "status"
-                          ? [
-                              "Unknown",
-                              "In Progress",
-                              "Licensed",
-                              "Did Not Push Through",
-                            ]
+                          ? ["In Progress", "Licensed", "Did Not Push Through"]
                           : null;
                   return (
                     <TextField
@@ -190,7 +185,9 @@ export default function CandidateDialog({
                           ? dateError
                             ? ""
                             : (getAge(draft) ?? "")
-                          : (draft[f] ?? "")
+                          : f === "status" && draft.status === "Unknown"
+                            ? ""
+                            : (draft[f] ?? "")
                       }
                       onChange={(e) =>
                         setDraft({

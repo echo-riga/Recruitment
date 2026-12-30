@@ -181,12 +181,7 @@ export default function FilterDialog({
                   ? ["Passed", "Failed", "Unknown"]
                   : k === "debriefing"
                     ? ["Yes", "No", "Unknown"]
-                    : [
-                        "Licensed",
-                        "In Progress",
-                        "Did Not Push Through",
-                        "Unknown",
-                      ]
+                    : ["Licensed", "In Progress", "Did Not Push Through"]
                 ).map((v) => (
                   <MenuItem key={v} value={v}>
                     {v === "Unknown" ? "--" : v}

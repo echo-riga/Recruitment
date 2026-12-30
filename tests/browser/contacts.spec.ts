@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-test("Six-page navigation separates portfolio Mails from Inbox on desktop and mobile", async ({
+test("Six-page navigation separates portfolio Mails from For Review on desktop and mobile", async ({
   page,
 }) => {
   const person = {
@@ -182,7 +182,7 @@ test("Six-page navigation separates portfolio Mails from Inbox on desktop and mo
   const nav = page.getByRole("navigation");
   const pages = [
     "Dashboard",
-    "Inbox",
+    "For Review",
     "Recruits",
     "Clients",
     "Mails",
@@ -194,7 +194,7 @@ test("Six-page navigation separates portfolio Mails from Inbox on desktop and mo
   await expect(
     page.getByRole("button", { name: "Open page menu" }),
   ).toHaveCount(0);
-  await nav.getByRole("button", { name: "Inbox" }).click();
+  await nav.getByRole("button", { name: "For Review" }).click();
   await expect(page.getByRole("tab")).toHaveCount(0);
 
   await page.getByRole("button", { name: /^Filters/ }).click();
@@ -205,7 +205,7 @@ test("Six-page navigation separates portfolio Mails from Inbox on desktop and mo
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByText(/No inquiries match/)).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
-  const inbox = page.getByRole("table", { name: "Inbox" });
+  const inbox = page.getByRole("table", { name: "For Review" });
   await expect(
     inbox.getByRole("columnheader", { name: "Source" }),
   ).toBeVisible();
@@ -219,7 +219,7 @@ test("Six-page navigation separates portfolio Mails from Inbox on desktop and mo
       inbox.getByRole("cell", { name: label }).locator("img"),
     ).toHaveAttribute("src", "/brand/rdfs.png?" + photo);
   }
-  const search = page.getByRole("textbox", { name: "Search inbox" });
+  const search = page.getByRole("textbox", { name: "Search for review" });
   await expect(
     inbox.getByText(/General inquiry|Potential client|Candidate/),
   ).toHaveCount(0);
@@ -258,7 +258,7 @@ test("Six-page navigation separates portfolio Mails from Inbox on desktop and mo
     nav.getByRole("button", { name: "Mails" }).getByRole("status"),
   ).toHaveCount(0);
   await expect(
-    nav.getByRole("button", { name: "Inbox" }).getByRole("status"),
+    nav.getByRole("button", { name: "For Review" }).getByRole("status"),
   ).toHaveText("3");
   await page.setViewportSize({ width: 375, height: 812 });
   for (const name of pages)
@@ -270,7 +270,7 @@ test("Six-page navigation separates portfolio Mails from Inbox on desktop and mo
   await expect(
     page.getByRole("heading", { name: "Clients", exact: true }),
   ).toBeVisible();
-  await nav.getByRole("button", { name: "Inbox" }).click();
+  await nav.getByRole("button", { name: "For Review" }).click();
   await expect(inbox.getByText("Facebook Inquire Page")).toBeVisible();
   await nav.getByRole("button", { name: "Mails" }).click();
   await page.getByText("Alex Cruz").click();

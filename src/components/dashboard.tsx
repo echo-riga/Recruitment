@@ -391,15 +391,12 @@ export default function Dashboard({
           flexWrap: "wrap",
         }}
       >
-        <Typography color="text.secondary" sx={{ fontSize: 15 }}>
-          Dates use Manila time. Sources use the first contact date.
-        </Typography>
         <TextField
           select
           size="small"
           label="Date range"
           value={period}
-          sx={{ width: 180 }}
+          sx={{ width: 180, ml: "auto" }}
           onChange={(e) => setPeriod(e.target.value as Period)}
         >
           {Object.entries(periods).map(([key, label]) => (
@@ -438,7 +435,7 @@ export default function Dashboard({
         open={open}
         stats={[
           ["Total recruits", r.length, ""],
-          ...["In Progress", "Licensed", "Did Not Push Through", "Unknown"].map(
+          ...["In Progress", "Licensed", "Did Not Push Through"].map(
             (s): Stat => [s, r.filter((x) => x.status === s).length, s],
           ),
         ]}

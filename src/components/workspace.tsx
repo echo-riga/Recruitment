@@ -70,7 +70,7 @@ import { paintLoadingState } from "@/lib/request";
 
 const navItems = [
   { label: "Dashboard", Icon: LayoutDashboard },
-  { label: "Inbox", Icon: Inbox },
+  { label: "For Review", Icon: Inbox },
   { label: "Recruits", Icon: Users },
   { label: "Clients", Icon: ContactRound },
   { label: "Mails", Icon: Mail },
@@ -274,7 +274,7 @@ export default function Workspace() {
         </Paper>
       </Box>
     );
-  const isList = page === "Inbox" || page === "Mails";
+  const isList = page === "For Review" || page === "Mails";
   const live = data.mode === "live";
 
   return (
@@ -316,7 +316,11 @@ export default function Workspace() {
         </Typography>
         {navItems.map(({ label, Icon }) => {
           const badge =
-            label === "Inbox" ? waiting : label === "Mails" ? mailCount : 0;
+            label === "For Review"
+              ? waiting
+              : label === "Mails"
+                ? mailCount
+                : 0;
           return (
             <Button
               key={label}
@@ -454,12 +458,12 @@ export default function Workspace() {
             </Button>
           )}
           <CandidateReviews
-            key={isList ? page : "shortcut"}
+            key={isList ? page : "drafts"}
             initialStatus={status}
             initialRange={range}
             mails={page === "Mails"}
             onMailCount={setMailCount}
-            visible={page === "Recruits" || isList}
+            visible={reviewView === "drafts" || isList}
             inline={isList}
             onProfile={setRecord}
             onCount={setWaiting}

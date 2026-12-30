@@ -228,6 +228,7 @@ export function Profile({
       : (person?.name.split(/\s+/) ?? []);
   return (
     <Drawer
+      sx={{ zIndex: (theme) => theme.zIndex.modal }}
       anchor="right"
       open
       onClose={() => {

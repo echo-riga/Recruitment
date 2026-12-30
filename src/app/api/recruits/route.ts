@@ -1,4 +1,4 @@
-import { threadPage } from "@/lib/facebook-pages";
+import { pageCredentials, threadPage } from "@/lib/facebook-pages";
 import { pageLabels } from "@/lib/messenger-welcome";
 import { applicationFields, missingFields } from "@/lib/recruitment-intake";
 import { contactFields, missingContact } from "@/lib/quote-contact";
@@ -16,7 +16,7 @@ import {
 } from "@/db/schema";
 import { authenticated, sameOrigin } from "@/lib/auth";
 
-const pageSize = 25;
+const defaultSize = 25;
 const pageNumber = z.coerce.number().int().min(0).max(100000);
 const json = (body: unknown) =>
   Response.json(body, { headers: { "Cache-Control": "no-store" } });
@@ -61,6 +61,7 @@ export async function GET(req: Request) {
       });
     }
     if (view === "drafts") {
+      const pageSize = defaultSize;
       const drafts = await db
         .select({
           id: messengerThreads.id,
@@ -111,7 +112,11 @@ export async function GET(req: Request) {
     // Group Facebook by Page thread and Gmail by sender. Each website form stands alone.
     const filters = z
       .object({
-        source: z.enum(["website", "gmail", "facebook"]).optional(),
+        source: z
+          .enum(["website", "gmail", "facebook", "hire", "inquire"])
+          .optional(),
+        size: z.enum(["10", "25", "50"]).optional(),
+        q: z.string().trim().max(200).optional(),
         status: z.enum(["waiting", "reviewed", "progress"]).optional(),
         date: z.iso.date().optional(),
       })
@@ -121,7 +126,17 @@ export async function GET(req: Request) {
         { error: "Invalid inbox filters." },
         { status: 400 },
       );
-    const { source, status, date } = filters.data;
+    const { source, status, date, q, size } = filters.data;
+    const pageSize = size ? Number(size) : defaultSize;
+    const pageKind =
+      source === "hire"
+        ? "facebook"
+        : source === "inquire"
+          ? "inquiry"
+          : undefined;
+    const channel =
+      source === "hire" || source === "inquire" ? "facebook" : source;
+    const pageId = pageKind ? pageCredentials(pageKind)?.id : undefined;
     const group = [
       inquiries.category,
       inquiries.channel,
@@ -140,7 +155,12 @@ export async function GET(req: Request) {
       .where(
         and(
           category === "all" ? undefined : eq(inquiries.category, category),
-          source ? eq(inquiries.channel, source) : undefined,
+          channel ? eq(inquiries.channel, channel) : undefined,
+          pageKind
+            ? pageId
+              ? sql`split_part(${inquiries.threadId},':',1)=${pageId}`
+              : sql`false`
+            : undefined,
         ),
       )
       .orderBy(...group, desc(inquiries.receivedAt), desc(inquiries.id))
@@ -148,6 +168,7 @@ export async function GET(req: Request) {
     const candidateKey = sql`case when ${latest.category}='candidate' then ${latest.candidateId} else ${messengerThreads.candidateId} end`;
     const rows = await db
       .select({
+        total: sql<number>`count(*) over()::int`,
         id: latest.id,
         category: latest.category,
         version: latest.messageId,
@@ -176,6 +197,14 @@ export async function GET(req: Request) {
       .leftJoin(candidates, eq(candidates.id, candidateKey))
       .where(
         and(
+          q
+            ? sql`strpos(lower(concat_ws(' ',${latest.sender},${latest.subject},${latest.message},
+          ${latest.contact}->>'name',${latest.contact}->>'email',${latest.contact}->>'phone',
+          ${candidates.firstName},${candidates.lastName},${candidates.email},${candidates.phone},
+          case when ${latest.category}='candidate' and ${latest.candidateId} is null then
+          concat_ws(' ',${messengerThreads.state}->'draft'->>'firstName',${messengerThreads.state}->'draft'->>'lastName',
+          ${messengerThreads.state}->'draft'->>'email',${messengerThreads.state}->'draft'->>'phone') end)),lower(${q}))>0`
+            : undefined,
           status ? eq(latest.reviewed, status === "reviewed") : undefined,
           status === "progress"
             ? sql`${latest.category}='candidate' and ${latest.channel}<>'website' and ${latest.candidateId} is null and jsonb_typeof(${messengerThreads.state}->'draft')='object'`
@@ -247,6 +276,7 @@ export async function GET(req: Request) {
           subject: row.subject,
           sender: row.sender,
           channel: row.channel,
+          pageKind: kind,
           pageLabel: kind ? pageLabels[kind] : undefined,
           destination,
           receivedAt: row.receivedAt,
@@ -280,6 +310,7 @@ export async function GET(req: Request) {
     return json({
       ...summary,
       items,
+      total: rows[0]?.total ?? 0,
       more: rows.length > pageSize,
     });
   } catch {

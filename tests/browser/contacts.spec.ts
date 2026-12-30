@@ -42,17 +42,64 @@ test("Five-page navigation keeps profiles accessible from Inbox on desktop and m
       },
     }),
   );
+  const rows = [
+    row,
+    {
+      ...row,
+      id: "b",
+      category: "general",
+      channel: "gmail",
+      name: "Mia Santos",
+      subject: "Meeting times",
+      photo: "/brand/rdfs.png?sender",
+    },
+    ...["facebook", "inquiry"].map((pageKind, i) => ({
+      ...row,
+      id: "fb" + i,
+      category: "general",
+      channel: "facebook",
+      pageKind,
+      name: i ? "Evan Ramos" : "John Tan",
+      photo: "/brand/rdfs.png?sender",
+      destination: {
+        name: pageKind,
+        photo: "/brand/rdfs.png?" + pageKind,
+        href: "https://example.org/",
+      },
+    })),
+  ];
+  await page.route("**/api/recruits", (r) => {
+    expect(r.request().method()).toBe("PATCH");
+    expect(r.request().postDataJSON()).toEqual({
+      id: "a",
+      version: "v1",
+      action: "reviewed",
+    });
+    row.reviewed = true;
+    return r.fulfill({ json: { ok: true } });
+  });
   await page.route("**/api/recruits?*", (r) => {
     const p = new URL(r.request().url()).searchParams;
+    const items = rows.filter(
+      (item) =>
+        (p.get("tab") === "all" || p.get("tab") === item.category) &&
+        (!p.has("source") || p.get("source") === item.channel) &&
+        (!p.has("q") || item.name.includes(p.get("q")!)),
+    );
     return r.fulfill({
       json:
         p.get("view") === "mailbox"
-          ? null
+          ? {
+              email: "office@example.org",
+              name: "Office",
+              photo: "/brand/rdfs.png?gmail",
+            }
           : {
               count: 1,
               unseen: true,
               counts: { candidate: 0, general: 0, client: 1 },
-              items: p.get("source") === "gmail" ? [] : [row],
+              items,
+              total: items.length,
             },
     });
   });
@@ -106,16 +153,37 @@ test("Five-page navigation keeps profiles accessible from Inbox on desktop and m
     page.getByRole("button", { name: "Open page menu" }),
   ).toHaveCount(0);
   await page.getByText("Potential clients", { exact: true }).click();
-  await expect(
-    page.getByRole("tab", { name: /Potential clients/ }),
-  ).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("tab", { name: /All/ }).click();
-  await expect(page.getByRole("tab")).toHaveCount(4);
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(page.getByText("Category: Potential client")).toBeVisible();
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByRole("combobox", { name: "Source" }).click();
   await page.getByRole("option", { name: "Gmail" }).click();
+  await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByText(/No inquiries match/)).toBeVisible();
-  await page.getByRole("combobox", { name: "Source" }).click();
-  await page.getByRole("option", { name: "Website" }).click();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  const inbox = page.getByRole("table", { name: "Inbox" });
+  await expect(
+    inbox.getByRole("columnheader", { name: "Source" }),
+  ).toBeVisible();
+  await expect(
+    inbox.getByRole("cell", { name: "Website" }).locator("svg"),
+  ).toBeVisible();
+  for (const [label, photo] of [
+    ["Gmail", "gmail"],
+    ["Facebook Hire Page", "facebook"],
+    ["Facebook Inquire Page", "inquiry"],
+  ]) {
+    await expect(
+      inbox.getByRole("cell", { name: label }).locator("img"),
+    ).toHaveAttribute("src", "/brand/rdfs.png?" + photo);
+  }
+  const search = page.getByRole("textbox", { name: "Search inbox" });
+  await search.fill("Mia");
+  await expect(inbox.getByRole("row")).toHaveCount(2);
+  await expect(
+    inbox.getByRole("cell", { name: /Meeting times/ }),
+  ).toBeVisible();
+  await search.clear();
   await page.getByText("Alex Cruz").click();
   await page.getByText("View contact").click();
   const drawer = page.getByRole("dialog", { name: "Contact profile" });
@@ -131,6 +199,10 @@ test("Five-page navigation keeps profiles accessible from Inbox on desktop and m
   await drawer.getByText("Save client").click();
   await expect(drawer.getByText("Added to Clients.")).toBeVisible();
   await drawer.getByLabel("Close contact").click();
+  await page.getByRole("button", { name: "Close inquiry" }).click();
+  await inbox.getByText("Alex Cruz").press("Enter");
+  await page.getByRole("button", { name: "Mark as reviewed" }).click();
+  await expect(inbox.getByRole("cell", { name: "Reviewed" })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
   for (const name of pages)
     await expect(
@@ -142,6 +214,7 @@ test("Five-page navigation keeps profiles accessible from Inbox on desktop and m
     page.getByRole("heading", { name: "Clients", exact: true }),
   ).toBeVisible();
   await nav.getByRole("button", { name: "Inbox" }).click();
+  await expect(inbox.getByText("Facebook Inquire Page")).toBeVisible();
   await page.getByText("Alex Cruz").click();
   await page.getByText("View contact").click();
   await expect(drawer.getByText("Follow up tomorrow")).toBeVisible();

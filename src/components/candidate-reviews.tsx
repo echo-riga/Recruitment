@@ -17,8 +17,6 @@ import {
   Tab,
   Tabs,
   Tooltip,
-  TextField,
-  MenuItem,
   Chip,
   Typography,
 } from "@mui/material";
@@ -27,7 +25,9 @@ import type { Details } from "@/lib/messenger-extract";
 import { requestJson } from "@/lib/request";
 import { LoadingState } from "./loading-feedback";
 
-type Inquiry = {
+import InboxTable, { defaultInboxQuery, type InboxQuery } from "./inbox-table";
+export type Inquiry = {
+  pageKind?: "facebook" | "inquiry";
   category: Category;
   subject?: string;
   sender?: string;
@@ -48,12 +48,13 @@ type Inquiry = {
 type Data = {
   counts?: Record<Category, number>;
   count?: number;
+  total?: number;
   items?: Inquiry[];
   drafts?: Draft[];
   more?: boolean;
 };
 type View = "waiting" | "drafts" | null;
-type Mailbox = { email: string; name?: string; photo?: string };
+export type Mailbox = { email: string; name?: string; photo?: string };
 const tabs = {
   candidate: "Candidates",
   client: "Potential clients",
@@ -85,18 +86,18 @@ export default function CandidateReviews({
   const [count, setCount] = useState<number>();
   const [counts, setCounts] = useState<Data["counts"]>();
   const [chosen, setTab] = useState<Category>("candidate");
-  const [inboxTab, setInboxTab] = useState<Category | "all">(initialTab);
-  const tab = inline ? inboxTab : chosen;
-  const [filters, setFilters] = useState({ source: "", status: "", date: "" });
+  const [query, setQuery] = useState<InboxQuery>({
+    ...defaultInboxQuery,
+    category: initialTab === "all" ? "" : initialTab,
+  });
+  const tab = inline ? query.category || "all" : chosen;
   const filterString = inline
     ? new URLSearchParams(
-        Object.entries(filters).filter(([, v]) => v),
+        Object.entries(query).filter(
+          ([key, value]) => key !== "category" && !!value,
+        ),
       ).toString()
     : "";
-  const filter = (k: keyof typeof filters, v: string) => {
-    setFilters({ ...filters, [k]: v === "all" ? "" : v });
-    reset("waiting");
-  };
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Data>();
   const [mailbox, setMailbox] = useState<Mailbox | null>(null);
@@ -214,10 +215,9 @@ export default function CandidateReviews({
         setCount(count - 1);
         onCount(count - 1);
       }
-      if (action === "delete") {
+      if (inline || action === "delete") setSelected("");
+      if (!inline && action === "delete")
         closeButton.current?.focus({ preventScroll: true });
-        setSelected("");
-      }
       setData(
         (previous) =>
           previous && {
@@ -241,16 +241,18 @@ export default function CandidateReviews({
   const label =
     view === "drafts" ? "Applications in progress" : "Waiting for review";
   const number = live ? (count ?? (error ? "!" : "...")) : 0;
+  const messages = inline
+    ? data?.items?.filter((item) => item.id === selected)
+    : data?.items;
   const panel = (
     <>
-      {view === "waiting" && (
+      {!inline && view === "waiting" && (
         <Tabs
           value={tab}
           aria-label="Review categories"
           variant="fullWidth"
-          onChange={(_, next: Category | "all") => {
-            if (inline) setInboxTab(next);
-            else if (next !== "all") setTab(next);
+          onChange={(_, next: Category) => {
+            setTab(next);
             reset("waiting");
           }}
           sx={{
@@ -266,11 +268,7 @@ export default function CandidateReviews({
             },
           }}
         >
-          {(
-            Object.keys(inline ? { all: "All", ...tabs } : tabs) as (
-              Category | "all"
-            )[]
-          ).map((key) => (
+          {(Object.keys(tabs) as Category[]).map((key) => (
             <Tab
               key={key}
               value={key}
@@ -292,8 +290,7 @@ export default function CandidateReviews({
                         tab === key ? "primary.contrastText" : "text.secondary",
                     }}
                   >
-                    {(key === "all" ? count : counts?.[key]) ??
-                      (live ? "…" : 0)}
+                    {counts?.[key] ?? (live ? "…" : 0)}
                   </Box>
                   <Box
                     sx={{
@@ -302,7 +299,7 @@ export default function CandidateReviews({
                       placeItems: "center",
                     }}
                   >
-                    {key === "all" ? "All" : tabs[key]}
+                    {tabs[key]}
                   </Box>
                 </Stack>
               }
@@ -310,55 +307,11 @@ export default function CandidateReviews({
           ))}
         </Tabs>
       )}
-      {inline && (
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: { xs: "1fr 1fr", sm: "1fr 1fr 1fr" },
-            gap: 1.5,
-            p: 2,
-          }}
-        >
-          <TextField
-            select
-            label="Source"
-            size="small"
-            value={filters.source || "all"}
-            onChange={(e) => filter("source", e.target.value)}
-          >
-            <MenuItem value="all">All sources</MenuItem>
-            <MenuItem value="website">Website</MenuItem>
-            <MenuItem value="gmail">Gmail</MenuItem>
-            <MenuItem value="facebook">Messenger</MenuItem>
-          </TextField>
-          <TextField
-            select
-            label="Status"
-            size="small"
-            value={filters.status || "all"}
-            onChange={(e) => filter("status", e.target.value)}
-          >
-            <MenuItem value="all">All statuses</MenuItem>
-            <MenuItem value="waiting">Waiting</MenuItem>
-            <MenuItem value="progress">In progress</MenuItem>
-            <MenuItem value="reviewed">Reviewed</MenuItem>
-          </TextField>
-          <TextField
-            type="date"
-            size="small"
-            sx={{ gridColumn: { xs: "1/-1", sm: "auto" } }}
-            label="Received in Manila"
-            slotProps={{ inputLabel: { shrink: true } }}
-            value={filters.date}
-            onChange={(e) => filter("date", e.target.value)}
-          />
-        </Box>
-      )}
       <DialogContent
         key={tab + filterString}
         dividers
-        sx={{ p: 0, ...(inline ? { flex: "1 0 260px" } : {}) }}
-        {...(view === "waiting"
+        sx={{ p: 0 }}
+        {...(!inline && view === "waiting"
           ? {
               role: "tabpanel",
               id: "review-panel",
@@ -386,14 +339,12 @@ export default function CandidateReviews({
                 sx={{ p: 4, textAlign: "center" }}
                 color="text.secondary"
               >
-                {inline
-                  ? "No inquiries match these filters."
-                  : "No entries in this category."}
+                No entries in this category.
               </Typography>
             )}
-            {!!data?.items?.length && (
+            {!!messages?.length && (
               <List disablePadding>
-                {data.items.map((item) => {
+                {messages.map((item) => {
                   const expanded = selected === item.id;
                   return (
                     <Box
@@ -406,10 +357,16 @@ export default function CandidateReviews({
                         },
                       }}
                     >
-                      <ListItemButton
-                        aria-expanded={expanded}
-                        onClick={() => setSelected(expanded ? "" : item.id)}
+                      <Box
+                        component={inline ? "div" : ListItemButton}
+                        aria-expanded={inline ? undefined : expanded}
+                        onClick={
+                          inline
+                            ? undefined
+                            : () => setSelected(expanded ? "" : item.id)
+                        }
                         sx={{
+                          display: "flex",
                           px: { xs: 2, sm: 3 },
                           py: 2,
                           alignItems: "flex-start",
@@ -565,7 +522,7 @@ export default function CandidateReviews({
                             {item.message}
                           </Typography>
                         </Box>
-                      </ListItemButton>
+                      </Box>
                       {expanded &&
                         (item.missing || item.channel === "website") && (
                           <Box
@@ -672,7 +629,7 @@ export default function CandidateReviews({
           </>
         )}
         {view === "drafts" && data?.drafts && <Drafts drafts={data.drafts} />}
-        {(!!page || data?.more) && (
+        {!inline && (!!page || data?.more) && (
           <Stack
             direction="row"
             sx={{ justifyContent: "space-between", px: 1 }}
@@ -694,20 +651,45 @@ export default function CandidateReviews({
   return (
     <>
       {inline ? (
-        <Paper
-          component="section"
-          aria-label="Inbox messages"
-          variant="outlined"
-          sx={{
-            display: "flex",
-            flexDirection: "column",
-            minHeight: 0,
-            flex: 1,
-            overflow: "auto",
-          }}
-        >
-          {panel}
-        </Paper>
+        <>
+          <InboxTable
+            query={query}
+            change={(next) => {
+              setQuery(next);
+              reset("waiting");
+              setRefresh((n) => n + 1);
+            }}
+            items={live ? data?.items : []}
+            total={data?.total}
+            page={page}
+            setPage={(p) => reset("waiting", p)}
+            open={setSelected}
+            mailbox={mailbox}
+            error={error}
+            retry={() => setRefresh((n) => n + 1)}
+          />
+          <Dialog
+            open={!!messages?.length}
+            maxWidth="sm"
+            aria-labelledby="inquiry-title"
+            onClose={() => {
+              if (!pending) setSelected("");
+            }}
+          >
+            <DialogTitle id="inquiry-title">
+              Inquiry details
+              <IconButton
+                aria-label="Close inquiry"
+                disabled={pending}
+                onClick={() => setSelected("")}
+                sx={{ position: "absolute", top: 12, right: 12 }}
+              >
+                <X />
+              </IconButton>
+            </DialogTitle>
+            {panel}
+          </Dialog>
+        </>
       ) : (
         <>
           <Tooltip title="Waiting for review">

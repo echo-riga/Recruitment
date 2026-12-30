@@ -10,7 +10,12 @@ import {
   messengerThreads as threads,
   resumes,
 } from "@/db/schema";
-import { handleMail, latestText, mailSchema } from "@/lib/gmail";
+import {
+  formatGmailReply,
+  handleMail,
+  latestText,
+  mailSchema,
+} from "@/lib/gmail";
 import { candidateDetails } from "@/lib/messenger";
 import { candidateSchema } from "@/lib/model";
 import { applicationReceipt } from "@/lib/recruitment-intake";
@@ -124,6 +129,11 @@ export async function POST(req: Request) {
             });
         }
       }
+      if (out.reply)
+        out.reply = {
+          ...out.reply,
+          text: formatGmailReply(out.reply.text),
+        };
       await saveReview(tx, row?.state, out, {
         threadId: id,
         messageId: mail.mid,

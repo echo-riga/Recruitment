@@ -1,10 +1,5 @@
-import {
-  TableContainer,
-  TablePagination,
-  Box,
-  IconButton,
-} from "@mui/material";
-import { ContactRound } from "lucide-react";
+import { TableContainer, TablePagination, Box } from "@mui/material";
+
 import type { ReactNode } from "react";
 
 export const pageSize = 10;
@@ -31,14 +26,14 @@ export function RecordTable({ children }: { children: ReactNode }) {
           "& thead th": {
             height: 34,
             py: 0,
-            px: 1,
+            px: { xs: 0.5, md: 1 },
             fontSize: 14,
             lineHeight: 1.15,
           },
           // Divide the remaining height among ten rows. Keep a readable minimum on short screens.
           "& tbody tr[tabindex] td": {
             height: "clamp(34px, calc(10cqh - 3.6px), 44px)",
-            px: 1,
+            px: { xs: 0.5, md: 1 },
             py: 0,
             fontSize: 16,
             lineHeight: "18px",
@@ -62,37 +57,50 @@ export function RecordTable({ children }: { children: ReactNode }) {
     </TableContainer>
   );
 }
-export function RecordName({
-  name,
-  view,
+export function RecordPair({
+  primary,
+  secondary,
+  heading = false,
+  strong = false,
 }: {
-  name: string;
-  view?: () => void;
+  primary: string;
+  secondary: string;
+  heading?: boolean;
+  strong?: boolean;
 }) {
+  const line = {
+    display: "block",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    lineHeight: "16px",
+  };
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+    <>
       <Box
         component="span"
-        title={name}
-        sx={{ overflow: "hidden", textOverflow: "ellipsis" }}
+        title={primary}
+        sx={{
+          ...line,
+          fontWeight: heading || strong ? 600 : 400,
+          fontSize: heading ? 14 : { xs: 14, md: 15 },
+        }}
       >
-        {name}
+        {primary || "--"}
       </Box>
-      {view && (
-        <IconButton
-          aria-label={"View contact for " + name}
-          title="View contact"
-          color="primary"
-          sx={{ p: 0.5, minWidth: 32, minHeight: 32, ml: "auto" }}
-          onClick={(e) => {
-            e.stopPropagation();
-            view();
-          }}
-        >
-          <ContactRound size={18} />
-        </IconButton>
-      )}
-    </Box>
+      <Box
+        component="span"
+        title={secondary}
+        sx={{
+          ...line,
+          fontSize: heading ? 12 : 13,
+          color: "text.secondary",
+          fontWeight: heading ? 500 : 400,
+        }}
+      >
+        {secondary || "--"}
+      </Box>
+    </>
   );
 }
 export function RecordPagination({

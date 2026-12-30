@@ -1,11 +1,12 @@
 "use client";
+import RecordNotes from "./record-notes";
 import { periods, updatedSince, type Period } from "@/lib/dashboard";
 import {
   RecordTable,
   RecordPagination,
   pageSize,
   toolbarSx,
-  RecordName,
+  RecordPair,
 } from "./record-table";
 import { EmptyTableRow } from "./empty-table-row";
 import { useMemo, useState, type FormEvent, type MouseEvent } from "react";
@@ -72,6 +73,7 @@ function filterClients(clients: Client[], filters: ClientFilters) {
       field === "status"
         ? client.status === filters.status
         : client[field]
+            .replace(/\s+/g, " ")
             .toLowerCase()
             .includes(filters[field].trim().toLowerCase()),
     );
@@ -111,7 +113,7 @@ export default function ClientsPage({
     () =>
       filterClients(updatedSince(data.clients, range), filters)
         .filter((c) =>
-          `${c.name} ${c.email} ${c.phone} ${c.address}`
+          `${c.name} ${c.email} ${c.phone} ${c.address} ${c.notes}`
             .toLowerCase()
             .includes(search.trim().toLowerCase()),
         )
@@ -190,7 +192,7 @@ export default function ClientsPage({
           >
             <TextField
               label="Search clients"
-              placeholder="Name, email, phone, or address"
+              placeholder="Name, email, phone, address, or notes"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -290,6 +292,7 @@ export default function ClientsPage({
             aria-label="Clients"
             sx={{
               tableLayout: "fixed",
+              minWidth: 680,
               ...(!rows.length && {
                 height: "100%",
                 "& thead": { height: "1px" },
@@ -300,10 +303,13 @@ export default function ClientsPage({
           >
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: "27%" }}>Name</TableCell>
-                <TableCell sx={{ width: "33%" }}>Email</TableCell>
-                <TableCell>Phone</TableCell>
-                <TableCell>Status</TableCell>
+                <TableCell sx={{ width: "19%" }}>Name</TableCell>
+                <TableCell sx={{ width: "24%" }}>
+                  <RecordPair primary="Phone" secondary="Email" heading />
+                </TableCell>
+                <TableCell sx={{ width: "21%" }}>Address</TableCell>
+                <TableCell sx={{ width: "17%" }}>Status</TableCell>
+                <TableCell>Notes</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -333,20 +339,41 @@ export default function ClientsPage({
                       },
                     }}
                   >
-                    <TableCell aria-label={c.name} sx={{ fontWeight: 600 }}>
-                      <RecordName
-                        name={c.name}
-                        view={onProfile ? () => onProfile(c.id) : undefined}
-                      />
+                    <TableCell title={c.name} sx={{ fontWeight: 600 }}>
+                      {c.name}
                     </TableCell>
-                    <TableCell title={c.email}>{c.email || "--"}</TableCell>
-                    <TableCell>{c.phone || "--"}</TableCell>
-                    <TableCell>{c.status}</TableCell>
+                    <TableCell>
+                      <RecordPair primary={c.phone} secondary={c.email} />
+                    </TableCell>
+                    <TableCell title={c.address}>
+                      <Box
+                        sx={{
+                          fontSize: 14,
+                          lineHeight: "16px",
+                          whiteSpace: "normal",
+                          display: "-webkit-box",
+                          WebkitBoxOrient: "vertical",
+                          WebkitLineClamp: 2,
+                          overflow: "hidden",
+                        }}
+                      >
+                        {c.address || "--"}
+                      </Box>
+                    </TableCell>
+                    <TableCell title={c.status}>{c.status}</TableCell>
+                    <RecordNotes
+                      name={c.name}
+                      notes={c.notes}
+                      busy={data.busy}
+                      error={data.error}
+                      clearError={() => data.setError("")}
+                      save={(notes) => data.saveNotes(c, notes)}
+                    />
                   </TableRow>
                 ))}
               {!rows.length && (
                 <EmptyTableRow
-                  columns={4}
+                  columns={5}
                   message={
                     data.clients.length
                       ? activeFilters.length
@@ -424,6 +451,9 @@ export default function ClientsPage({
       )}
       {selected && (
         <ClientDialog
+          onProfile={
+            onProfile ? () => onProfile(selected.client.id) : undefined
+          }
           key={selected.client.id}
           client={selected.client}
           isNew={selected.isNew}
@@ -552,11 +582,13 @@ function ClientFilterDialog({
   );
 }
 function ClientDialog({
+  onProfile,
   client,
   isNew,
   data,
   onClose,
 }: {
+  onProfile?: () => void;
   client: Client;
   isNew: boolean;
   data: Agency;
@@ -711,6 +743,16 @@ function ClientDialog({
                 >
                   Delete
                 </Button>
+                {onProfile && (
+                  <Button
+                    onClick={() => {
+                      onClose();
+                      onProfile();
+                    }}
+                  >
+                    View contact
+                  </Button>
+                )}
                 <Button onClick={onClose}>Close</Button>
                 <Button variant="contained" onClick={() => setEditing(true)}>
                   Edit

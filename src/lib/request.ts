@@ -44,3 +44,20 @@ export async function requestJson<T>(
     clearTimeout(timer);
   }
 }
+
+export function updateRecordNotes(
+  kind: "client" | "recruit",
+  record: { id: string; notes: string },
+  notes: string,
+) {
+  return requestJson<unknown>("/api/notes", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      kind,
+      id: record.id,
+      previous: record.notes,
+      notes,
+    }),
+  });
+}

@@ -8,7 +8,7 @@ import {
   type Client,
   type AutomationSettings,
 } from "@/lib/agency";
-import { requestJson } from "@/lib/request";
+import { requestJson, updateRecordNotes } from "@/lib/request";
 export function useAgency(
   mode: "loading" | "demo" | "live",
   signedIn: boolean,
@@ -139,6 +139,18 @@ export function useAgency(
       );
       setNotice("Client saved.");
     }, "Saving client…");
+  const saveNotes = async (row: Client, notes: string) => {
+    if (mode === "demo") return save({ ...row, notes });
+    return run(async () => {
+      const saved = clientSchema.parse(
+        await updateRecordNotes("client", row, notes),
+      );
+      setClients((prev) =>
+        prev.map((item) => (item.id === saved.id ? saved : item)),
+      );
+      setNotice("Notes saved.");
+    }, "Saving notes...");
+  };
   const remove = async (client: Client) =>
     run(async () => {
       await persist(
@@ -203,6 +215,7 @@ export function useAgency(
     notice,
     setNotice,
     save,
+    saveNotes,
     remove,
     run,
     importClients,

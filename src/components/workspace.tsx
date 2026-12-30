@@ -1,10 +1,11 @@
 "use client";
+import RecordNotes from "./record-notes";
 import {
   RecordTable,
   RecordPagination,
   pageSize,
   toolbarSx,
-  RecordName,
+  RecordPair,
 } from "./record-table";
 import { EmptyTableRow } from "./empty-table-row";
 import { useMemo, useState } from "react";
@@ -107,7 +108,8 @@ export default function Workspace() {
     () =>
       filterCandidates(updatedSince(data.candidates, range), filters)
         .filter((c) =>
-          `${c.firstName} ${c.lastName} ${c.email} ${c.residence}`
+          `${c.firstName} ${c.lastName} ${c.email} ${c.residence} ${c.notes}`
+            .replace(/\s+/g, " ")
             .toLowerCase()
             .includes(search.toLowerCase().trim()),
         )
@@ -549,7 +551,7 @@ export default function Workspace() {
               >
                 <TextField
                   label="Search candidates"
-                  placeholder="Name, email, or residence"
+                  placeholder="Name, email, residence, or notes"
                   value={search}
                   onChange={(e) => {
                     setSearch(e.target.value);
@@ -649,6 +651,7 @@ export default function Workspace() {
                 sx={{
                   width: "100%",
                   tableLayout: "fixed",
+                  minWidth: 718,
                   ...(!visible.length && {
                     height: "100%",
                     "& thead": { height: "1px" },
@@ -658,12 +661,42 @@ export default function Workspace() {
               >
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={{ width: "25%" }}>Name</TableCell>
-                    <TableCell sx={{ width: "7%" }}>Age</TableCell>
-                    <TableCell>Residence</TableCell>
-                    <TableCell sx={{ width: "15%" }}>Exam result</TableCell>
-                    <TableCell sx={{ width: "24%" }}>Status</TableCell>
-                    <TableCell sx={{ width: 84 }}>Résumé</TableCell>
+                    <TableCell sx={{ width: { xs: "16.5%", md: "17%" } }}>
+                      <RecordPair primary="Name" secondary="Degree" heading />
+                    </TableCell>
+                    <TableCell
+                      sx={{ width: { xs: "15%", md: "17%", xl: "19%" } }}
+                    >
+                      <RecordPair primary="Phone" secondary="Email" heading />
+                    </TableCell>
+                    <TableCell sx={{ width: { xs: 84, md: 96 } }}>
+                      <RecordPair
+                        primary="Age"
+                        secondary="Birth date"
+                        heading
+                      />
+                    </TableCell>
+                    <TableCell sx={{ width: "12%" }}>
+                      <RecordPair
+                        primary="Residence"
+                        secondary="Work area"
+                        heading
+                      />
+                    </TableCell>
+                    <TableCell sx={{ width: { xs: 76, md: 90 } }}>
+                      <RecordPair
+                        primary="Exam"
+                        secondary="Debriefing"
+                        heading
+                      />
+                    </TableCell>
+                    <TableCell
+                      sx={{ width: { xs: "14%", md: "14%", xl: "12%" } }}
+                    >
+                      Status
+                    </TableCell>
+                    <TableCell>Notes</TableCell>
+                    <TableCell sx={{ width: 72 }}>Résumé</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -693,29 +726,59 @@ export default function Workspace() {
                           },
                         }}
                       >
-                        <TableCell
-                          aria-label={c.firstName + " " + c.lastName}
-                          sx={{ fontWeight: 600 }}
-                        >
-                          <RecordName
-                            name={c.firstName + " " + c.lastName}
-                            view={live ? () => setRecord(c.id) : undefined}
+                        <TableCell aria-label={c.firstName + " " + c.lastName}>
+                          <RecordPair
+                            primary={c.firstName + " " + c.lastName}
+                            secondary={c.degree}
+                            strong
                           />
                         </TableCell>
-                        <TableCell>{getAge(c) ?? "--"}</TableCell>
-                        <TableCell title={c.residence}>
-                          {c.residence || "--"}
+                        <TableCell>
+                          <RecordPair primary={c.phone} secondary={c.email} />
                         </TableCell>
                         <TableCell>
-                          {c.exam === "Unknown" ? "--" : c.exam}
+                          <RecordPair
+                            primary={String(getAge(c) ?? "--")}
+                            secondary={c.birthDate}
+                          />
                         </TableCell>
                         <TableCell>
-                          {c.status === "Unknown" ? "--" : c.status}
+                          <RecordPair
+                            primary={c.residence}
+                            secondary={c.employment}
+                          />
                         </TableCell>
+                        <TableCell>
+                          <RecordPair
+                            primary={c.exam === "Unknown" ? "--" : c.exam}
+                            secondary={
+                              c.debriefing === "Unknown" ? "--" : c.debriefing
+                            }
+                          />
+                        </TableCell>
+                        <TableCell title={c.status}>
+                          <Box
+                            sx={{
+                              whiteSpace: "normal",
+                              fontSize: 14,
+                              lineHeight: "16px",
+                            }}
+                          >
+                            {c.status === "Unknown" ? "--" : c.status}
+                          </Box>
+                        </TableCell>
+                        <RecordNotes
+                          name={c.firstName + " " + c.lastName}
+                          notes={c.notes}
+                          busy={data.busy}
+                          error={data.error}
+                          clearError={() => data.setError("")}
+                          save={(notes) => data.saveNotes(c, notes)}
+                        />
                         <TableCell sx={{ px: 0.5 }}>
                           <Button
                             disabled={data.busy}
-                            sx={{ minWidth: 0, px: 1 }}
+                            sx={{ minWidth: 0, px: 0.5 }}
                             aria-label={
                               (data.resumes[c.id] ? "View" : "Upload") +
                               " résumé for " +
@@ -735,7 +798,7 @@ export default function Workspace() {
                     ))}
                   {!visible.length && (
                     <EmptyTableRow
-                      columns={6}
+                      columns={8}
                       message={
                         data.candidates.length
                           ? "No candidates match your search or filters."
@@ -841,6 +904,7 @@ export default function Workspace() {
       )}
       {selected && (
         <CandidateDialog
+          onProfile={live ? () => setRecord(selected.candidate.id) : undefined}
           onResume={() => openResume(selected.candidate)}
           hasResume={!!data.resumes[selected.candidate.id]}
           key={selected.candidate.id}

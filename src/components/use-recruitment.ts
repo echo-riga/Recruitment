@@ -9,7 +9,7 @@ import {
   type Filters,
 } from "@/lib/model";
 import { sampleCandidates } from "@/lib/sample";
-import { requestJson } from "@/lib/request";
+import { requestJson, updateRecordNotes } from "@/lib/request";
 import {
   resumeTypes,
   maxResumeBytes,
@@ -167,6 +167,18 @@ export function useRecruitment() {
       }
       setNotice("Candidate saved.");
     }, "Saving candidate…");
+  const saveNotes = async (row: Candidate, notes: string) => {
+    if (mode === "demo") return save({ ...row, notes });
+    return run(async () => {
+      const saved = candidateSchema.parse(
+        await updateRecordNotes("recruit", row, notes),
+      );
+      setCandidates((prev) =>
+        prev.map((item) => (item.id === saved.id ? saved : item)),
+      );
+      setNotice("Notes saved.");
+    }, "Saving notes...");
+  };
   const remove = async (candidate: Candidate) =>
     run(async () => {
       if (mode === "live") await post({ type: "delete", id: candidate.id });
@@ -286,6 +298,7 @@ export function useRecruitment() {
     setNotice,
     run,
     save,
+    saveNotes,
     remove,
     logFilter,
     importRows,

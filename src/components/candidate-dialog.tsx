@@ -42,6 +42,7 @@ export const createCandidate = (): Candidate => ({
   updatedAt: new Date().toISOString(),
 });
 export default function CandidateDialog({
+  onProfile,
   candidate,
   isNew,
   busy,
@@ -59,6 +60,7 @@ export default function CandidateDialog({
   onClose: () => void;
   onSave: (c: Candidate) => Promise<boolean>;
   onDelete: (c: Candidate) => Promise<boolean>;
+  onProfile?: () => void;
   onResume: () => void;
   hasResume: boolean;
 }) {
@@ -326,6 +328,16 @@ export default function CandidateDialog({
                 >
                   Delete
                 </Button>
+                {onProfile && (
+                  <Button
+                    onClick={() => {
+                      onClose();
+                      onProfile();
+                    }}
+                  >
+                    View contact
+                  </Button>
+                )}
                 <Button onClick={onClose}>Close</Button>
                 <Button
                   variant="contained"

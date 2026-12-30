@@ -1,14 +1,12 @@
 "use client";
 import { EmptyTableRow } from "./empty-table-row";
-import { useMemo, useState, type MouseEvent } from "react";
+import { useMemo, useState } from "react";
 import {
   Alert,
   Box,
   Button,
   Chip,
   CircularProgress,
-  Fab,
-  Fade,
   IconButton,
   InputAdornment,
   ListItemIcon,
@@ -26,12 +24,9 @@ import {
   TableRow,
   TextField,
   Typography,
-  useMediaQuery,
 } from "@mui/material";
 import {
-  Bell,
   Inbox,
-  BookUser,
   LayoutDashboard,
   Users,
   Filter,
@@ -61,52 +56,26 @@ import ImportDialog from "./import-dialog";
 import ClientsPage from "./clients-page";
 import SettingsPage from "./settings-page";
 import CandidateReviews from "./candidate-reviews";
-import { Contacts, ContactDashboard, Profile } from "./contacts";
+import { ContactDashboard, Profile } from "./contacts";
 import { useAgency } from "./use-agency";
 import { paintLoadingState } from "@/lib/request";
 
-function ReviewAlert({ floating = false }: { floating?: boolean }) {
-  return (
-    <Box
-      component="span"
-      role="img"
-      aria-label="Unseen inquiries"
-      sx={{
-        display: "grid",
-        placeItems: "center",
-        borderRadius: "50%",
-        width: 24,
-        height: 24,
-        bgcolor: "#df1836",
-        color: "white",
-        pointerEvents: "none",
-        ...(floating
-          ? {
-              position: "absolute",
-              top: -4,
-              right: -5,
-              boxShadow: "0 0 0 2px white",
-            }
-          : { ml: "auto" }),
-      }}
-    >
-      <Bell size={14} fill="currentColor" aria-hidden />
-    </Box>
-  );
-}
+const navItems = [
+  { label: "Dashboard", Icon: LayoutDashboard },
+  { label: "Inbox", Icon: Inbox },
+  { label: "Recruits", Icon: Users },
+  { label: "Clients", Icon: ContactRound },
+  { label: "Settings", Icon: Settings },
+] as const;
+type Page = (typeof navItems)[number]["label"];
 
 export default function Workspace() {
-  const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const data = useRecruitment();
   const agency = useAgency(data.mode, data.signedIn);
-  const [page, setPage] = useState<
-      "Dashboard" | "Inbox" | "Contacts" | "Candidates" | "Clients" | "Settings"
-    >("Dashboard"),
-    [navAnchor, setNavAnchor] = useState<HTMLElement | null>(null),
-    [unseen, setUnseen] = useState(false),
+  const [page, setPage] = useState<Page>("Dashboard"),
+    [initialTab, setInitialTab] = useState<"all" | "client">("all"),
     [waiting, setWaiting] = useState<number>(),
     [record, setRecord] = useState(""),
-    [revision, setRevision] = useState(0),
     [reviewView, setReviewView] = useState<"waiting" | "drafts" | null>(null),
     [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null),
     [search, setSearch] = useState(""),
@@ -156,11 +125,11 @@ export default function Workspace() {
       Add candidate
     </Button>
   );
-  const changePage = (next: typeof page) => {
+  const changePage = (next: Page, tab: "all" | "client" = "all") => {
+    setInitialTab(tab);
     setPage(next);
     setReviewView(null);
     setRecord("");
-    setNavAnchor(null);
   };
   const exportFile = (format: "csv" | "xlsx") => {
     setMoreAnchor(null);
@@ -289,257 +258,105 @@ export default function Workspace() {
       </Box>
     );
   const live = data.mode === "live";
-  const navItems = [
-    { label: "Dashboard", Icon: LayoutDashboard },
-    { label: "Inbox", Icon: Inbox },
-    { label: "Contacts", Icon: BookUser },
-    { label: "Candidates", Icon: Users },
-    { label: "Clients", Icon: ContactRound },
-    { label: "Settings", Icon: Settings },
-  ] as const;
+
   return (
     <>
-      <Fab
-        disabled={data.busy || agency.busy}
-        color="primary"
-        aria-label={navAnchor ? "Close page menu" : "Open page menu"}
-        aria-description={unseen ? "Unseen inquiries in Inbox" : undefined}
-        aria-haspopup="menu"
-        aria-expanded={!!navAnchor}
-        aria-controls={navAnchor ? "page-menu" : undefined}
-        onClick={(e: MouseEvent<HTMLButtonElement>) =>
-          setNavAnchor(navAnchor ? null : e.currentTarget)
-        }
+      <Box
+        component="nav"
+        aria-label="Workspace"
         sx={{
           position: "fixed",
-          top: 24,
-          left: 24,
-          zIndex: 1100,
-          overflow: "visible",
-          width: 56,
-          height: 56,
-          boxShadow: 2,
+          zIndex: 1000,
+          bottom: 0,
+          left: 0,
+          top: { lg: 0 },
+          width: { xs: "100%", lg: 224 },
+          display: "flex",
+          flexDirection: { xs: "row", lg: "column" },
+          bgcolor: "white",
+          borderTop: { xs: 1, lg: 0 },
+          borderRight: { lg: 1 },
+          borderColor: "divider",
+          pt: { lg: 3 },
+          px: { lg: 1.5 },
+          pb: "env(safe-area-inset-bottom)",
+          overflowY: { lg: "auto" },
         }}
       >
-        <Box
-          component="span"
-          aria-hidden="true"
+        <Typography
           sx={{
-            display: "grid",
-            gap: "5px",
-            transform: navAnchor ? "rotate(180deg)" : "rotate(0deg)",
-            transition: reduceMotion
-              ? "none"
-              : "transform 260ms cubic-bezier(.4,0,.2,1)",
-            "& span": {
-              width: 22,
-              height: 2,
-              borderRadius: 1,
-              bgcolor: "currentColor",
-              transition: reduceMotion
-                ? "none"
-                : "transform 220ms ease, opacity 120ms ease",
-            },
-            ...(navAnchor && {
-              "& span:first-child": {
-                transform: "translateY(7px) rotate(45deg)",
-              },
-              "& span:nth-child(2)": { opacity: 0, transform: "scaleX(0)" },
-              "& span:last-child": {
-                transform: "translateY(-7px) rotate(-45deg)",
-              },
-            }),
+            display: { xs: "none", lg: "flex" },
+            alignItems: "center",
+            height: 56,
+            mb: 3,
+            pl: 2,
+            fontWeight: 700,
+            fontSize: 22,
           }}
         >
-          <span />
-          <span />
-          <span />
-        </Box>
-        {unseen && <ReviewAlert floating />}
-      </Fab>
-      <Menu
-        id="page-menu"
-        anchorEl={navAnchor}
-        open={!!navAnchor}
-        onClose={() => setNavAnchor(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-        transformOrigin={{ vertical: "top", horizontal: 28 }}
-        slots={{ transition: Fade }}
-        transitionDuration={reduceMotion ? 0 : { enter: 150, exit: 120 }}
-        slotProps={{
-          transition: {
-            style: {
-              transitionDelay: navAnchor && !reduceMotion ? "100ms" : "0ms",
-            },
-          },
-        }}
-        sx={{ "& .MuiPaper-root": { minWidth: 252, mt: 1 } }}
-      >
-        <MenuItem
-          selected={page === "Dashboard"}
-          onClick={() => changePage("Dashboard")}
-        >
-          <ListItemIcon>
-            <LayoutDashboard color="#2563cc" size={22} />
-          </ListItemIcon>
-          Dashboard
-        </MenuItem>
-        {live && (
-          <MenuItem
-            aria-label="Inbox"
-            selected={page === "Inbox"}
-            onClick={() => changePage("Inbox")}
-          >
-            <ListItemIcon>
-              <Inbox size={22} color="#b52236" />
-            </ListItemIcon>
-            Inbox{" "}
-            {waiting ? (
-              <Chip
-                sx={{ ml: "auto" }}
-                color="primary"
-                size="small"
-                label={waiting}
-              />
-            ) : null}
-          </MenuItem>
-        )}
-        {live && (
-          <MenuItem
-            selected={page === "Contacts"}
-            onClick={() => changePage("Contacts")}
-          >
-            <ListItemIcon>
-              <BookUser size={22} color="#246292" />
-            </ListItemIcon>
-            Contacts
-          </MenuItem>
-        )}
-        <MenuItem
-          aria-label="Candidates"
-          aria-description={unseen ? "Unseen inquiries" : undefined}
-          selected={page === "Candidates"}
-          onClick={() => changePage("Candidates")}
-        >
-          <ListItemIcon>
-            <Users color="#7044bb" size={22} />
-          </ListItemIcon>
-          Candidates
-          {unseen && <ReviewAlert />}
-        </MenuItem>
-        <MenuItem
-          selected={page === "Clients"}
-          onClick={() => changePage("Clients")}
-        >
-          <ListItemIcon>
-            <ContactRound color="#00796b" size={22} />
-          </ListItemIcon>
-          Clients
-        </MenuItem>
-        <MenuItem
-          selected={page === "Settings"}
-          onClick={() => changePage("Settings")}
-        >
-          <ListItemIcon>
-            <Settings color="#b65c06" size={22} />
-          </ListItemIcon>
-          Settings
-        </MenuItem>
-        {data.mode === "live" && (
-          <MenuItem
-            disabled={data.busy}
-            onClick={() => {
-              void data.logout().then((ok) => {
-                if (ok) {
-                  changePage("Dashboard");
-                  setWaiting(undefined);
-                  setUnseen(false);
-                }
-              });
-            }}
-          >
-            <ListItemIcon>
-              {data.busyLabel === "Signing out…" ? (
-                <CircularProgress size={22} aria-label="Signing out" />
-              ) : (
-                <LogOut color="#b52236" size={22} />
-              )}
-            </ListItemIcon>
-            Sign out
-          </MenuItem>
-        )}
-      </Menu>
-      {live && (
-        <Box
-          component="nav"
-          aria-label="Workspace"
-          sx={{
-            display: { xs: "none", lg: "block" },
-            position: "fixed",
-            inset: "0 auto 0 0",
-            width: 224,
-            bgcolor: "white",
-            borderRight: 1,
-            borderColor: "divider",
-            pt: 3,
-            px: 1.5,
-            overflow: "auto",
-          }}
-        >
-          <Typography
+          RDFS
+        </Typography>
+        {navItems.map(({ label, Icon }) => (
+          <Button
+            key={label}
+            aria-label={label}
+            aria-current={page === label ? "page" : undefined}
+            disabled={data.busy || agency.busy}
+            onClick={() => changePage(label)}
             sx={{
-              height: 56,
-              pl: 10,
-              display: "flex",
-              alignItems: "center",
-              mb: 4,
-              fontWeight: 700,
-              fontSize: 22,
+              flex: { xs: "1 1 0", lg: "0 0 auto" },
+              minWidth: 0,
+              flexDirection: { xs: "column", lg: "row" },
+              justifyContent: { lg: "flex-start" },
+              minHeight: 56,
+              gap: { xs: 0.45, lg: 1.5 },
+              fontSize: { xs: "clamp(10px, 2.9vw, 13px)", sm: 14, lg: 16 },
+              lineHeight: 1.2,
+              mb: { lg: 0.6 },
+              p: { xs: 0, lg: 2 },
+              borderRadius: { xs: 0, lg: 1 },
+              color: page === label ? "primary.main" : "text.secondary",
+              bgcolor: page === label ? "#fcecef" : "transparent",
             }}
           >
-            RDFS
-          </Typography>
-          {navItems.map(({ label, Icon }) => (
-            <Button
-              key={label}
-              disabled={data.busy || agency.busy}
-              onClick={() => changePage(label)}
-              aria-current={page === label ? "page" : undefined}
-              startIcon={<Icon size={20} />}
-              sx={{
-                width: "100%",
-                justifyContent: "flex-start",
-                minHeight: 48,
-                fontSize: 16,
-                mb: 0.6,
-                px: 2,
-                color: page === label ? "primary.main" : "text.secondary",
-                bgcolor: page === label ? "#fcecef" : "transparent",
-              }}
-            >
-              {label}
-              {label === "Inbox" && !!waiting && (
-                <Chip
-                  size="small"
-                  sx={{ ml: "auto", height: 24 }}
-                  color="primary"
-                  label={waiting}
-                />
-              )}
-            </Button>
-          ))}
-        </Box>
-      )}
+            <Icon size={20} aria-hidden />
+            {label}
+            {label === "Inbox" && !!waiting && (
+              <Box
+                component="span"
+                role="status"
+                aria-label={waiting + " waiting in Inbox"}
+                sx={{
+                  position: { xs: "absolute", lg: "static" },
+                  top: 2,
+                  left: "calc(50% + 6px)",
+                  ml: { lg: "auto" },
+                  px: 0.6,
+                  minWidth: 18,
+                  borderRadius: 6,
+                  fontSize: { xs: 11, lg: 14 },
+                  lineHeight: { xs: "18px", lg: "24px" },
+                  bgcolor: "primary.main",
+                  color: "white",
+                }}
+              >
+                {waiting}
+              </Box>
+            )}
+          </Button>
+        ))}
+      </Box>
       <Box
         component="main"
         aria-busy={data.busy || agency.busy}
         sx={{
           maxWidth: 1600,
           mx: "auto",
-          ml: live ? { lg: "224px" } : undefined,
+          ml: { lg: "224px" },
+          position: "relative",
           px: { xs: 2, sm: 3, md: 5 },
           pt: 3,
-          pb: 3,
+          pb: { xs: "calc(72px + env(safe-area-inset-bottom))", lg: 3 },
           height: "100dvh",
           minHeight: 0,
           display: "flex",
@@ -555,7 +372,7 @@ export default function Workspace() {
             alignItems: "center",
             justifyContent: "flex-start",
             gap: 1.5,
-            ml: { xs: 9, sm: 10, lg: live ? 0 : 10 },
+
             mb: 3,
             ...(page === "Inbox" ? { display: "contents" } : {}),
           }}
@@ -570,7 +387,7 @@ export default function Workspace() {
                     minHeight: 56,
                     display: "flex",
                     alignItems: "center",
-                    ml: { xs: 9, sm: 10, lg: 0 },
+
                     mb: 3,
                   }
                 : {}),
@@ -578,12 +395,48 @@ export default function Workspace() {
           >
             {page}
           </Typography>
+          {live && (
+            <Button
+              aria-label="Sign out"
+              disabled={data.busy || agency.busy}
+              onClick={async () => {
+                if (await data.logout()) {
+                  changePage("Dashboard");
+                  setWaiting(undefined);
+                }
+              }}
+              sx={{
+                position: "absolute",
+                top: 28,
+                right: { xs: 16, sm: 24, md: 40 },
+                minWidth: 44,
+                minHeight: 44,
+                px: 1.25,
+                fontSize: 15,
+                gap: 1,
+                color: "text.secondary",
+              }}
+            >
+              {data.busyLabel === "Signing out\u2026" ? (
+                <CircularProgress size={20} aria-label="Signing out" />
+              ) : (
+                <LogOut size={20} />
+              )}
+              <Box
+                component="span"
+                sx={{ display: { xs: "none", sm: "inline" } }}
+              >
+                Sign out
+              </Box>
+            </Button>
+          )}
           <CandidateReviews
-            visible={page === "Candidates" || page === "Inbox"}
+            key={page === "Inbox" ? "inbox" : "shortcut"}
+            initialTab={initialTab}
+            visible={page === "Recruits" || page === "Inbox"}
             inline={page === "Inbox"}
             onProfile={setRecord}
             onCount={setWaiting}
-            onUnseen={setUnseen}
             live={data.mode === "live"}
             view={reviewView}
             onChange={setReviewView}
@@ -604,16 +457,13 @@ export default function Workspace() {
             record={record}
             close={() => setRecord("")}
             changed={(action) => {
-              setRevision((v) => v + 1);
               if (action === "client") agency.retry();
               if (action === "candidate")
                 void data.refresh().catch((e) => data.setError(e.message));
             }}
           />
         )}
-        {page === "Inbox" ? null : page === "Contacts" ? (
-          <Contacts open={setRecord} revision={revision} />
-        ) : page === "Clients" ? (
+        {page === "Inbox" ? null : page === "Clients" ? (
           <ClientsPage data={agency} onProfile={live ? setRecord : undefined} />
         ) : page === "Settings" ? (
           <SettingsPage data={agency} />
@@ -796,7 +646,7 @@ export default function Workspace() {
             >
               <Table
                 stickyHeader
-                aria-label="Candidates"
+                aria-label="Recruits"
                 sx={{
                   width: "100%",
                   tableLayout: "fixed",

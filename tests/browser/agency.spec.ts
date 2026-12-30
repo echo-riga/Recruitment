@@ -9,8 +9,7 @@ test.beforeEach(async ({ page }) => {
   );
 });
 async function open(page: Page, name: string) {
-  await page.getByRole("button", { name: "Open page menu" }).click();
-  const item = page.getByRole("menuitem", { name, exact: true });
+  const item = page.getByRole("button", { name, exact: true });
   await expect(item).toHaveCSS("height", "56px");
   await item.click();
   await expect(

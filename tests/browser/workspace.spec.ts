@@ -17,11 +17,13 @@ async function candidatesPage(page: Page) {
   await expect(
     page.getByRole("heading", { name: "Dashboard", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Open page menu" }).click();
-  await page.getByRole("menuitem", { name: "Candidates", exact: true }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Recruits", exact: true })
+    .click();
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: "Candidates", exact: true }),
+    page.getByRole("heading", { name: "Recruits", exact: true }),
   ).toBeVisible();
 }
 
@@ -258,9 +260,11 @@ test("simple navigation, four stats, paginated table, candidate view and edit", 
   ).toBeVisible();
   await expect(page.locator("main section")).toHaveCount(4);
   await expect(page.getByRole("table")).toHaveCount(0);
-  await page.getByRole("button", { name: "Open page menu" }).click();
-  await expect(page.getByRole("menuitem")).toHaveCount(4);
-  await page.getByRole("menuitem", { name: "Candidates", exact: true }).click();
+  await expect(page.getByRole("navigation").getByRole("button")).toHaveCount(5);
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Recruits", exact: true })
+    .click();
   await expect(page.locator("tbody tr")).toHaveCount(10);
   await page.getByRole("button", { name: "Go to next page" }).click();
   await expect(page.getByText("11–20 of 24")).toBeVisible();

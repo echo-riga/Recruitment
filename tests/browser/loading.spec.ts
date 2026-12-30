@@ -8,8 +8,7 @@ const gate = () => {
   return { promise, release };
 };
 async function open(page: Page, name: string) {
-  await page.getByRole("button", { name: "Open page menu" }).click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
+  await page.getByRole("button", { name, exact: true }).click();
 }
 test("startup and background page loads always show readable progress", async ({
   page,
@@ -164,7 +163,7 @@ test("candidate saving prevents duplicate submissions; failed deletion restores 
     }
   });
   await page.goto("/");
-  await open(page, "Candidates");
+  await open(page, "Recruits");
   await page.getByRole("row").filter({ hasText: "Adrian Valdez" }).click();
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Notes", { exact: true }).fill("Saved after waiting");

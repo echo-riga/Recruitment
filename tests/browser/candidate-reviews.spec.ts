@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-test("Candidates shows the waiting list without a separate Recruits page", async ({
+test("Recruits keeps the review shortcut and updates the Inbox badge", async ({
   page,
 }) => {
   let items = [
@@ -123,17 +123,11 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
-  const menu = page.getByRole("button", { name: "Open page menu" });
-  const candidates = page.getByRole("menuitem", {
-    name: "Candidates",
-    exact: true,
-  });
-  const badge = '[aria-label="Unseen inquiries"]';
-  await expect(menu.locator(badge)).toBeVisible();
-  await menu.click();
-  await expect(candidates.locator(badge)).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Recruits" })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "Candidates", exact: true }).click();
+  const nav = page.getByRole("navigation");
+  const recruits = nav.getByRole("button", { name: "Recruits" });
+  const badge = nav.getByRole("button", { name: "Inbox" }).getByRole("status");
+  await expect(badge).toHaveText("4");
+  await recruits.click();
   await expect(page.getByText(/Public demo until/)).toHaveCount(0);
   await page.getByRole("button", { name: "4 waiting for review" }).click();
   const dialog = page.getByRole("dialog", { name: "Waiting for review" });
@@ -207,20 +201,18 @@ test("Candidates shows the waiting list without a separate Recruits page", async
   ).toBeVisible();
   await expect(messenger).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(menu.locator(badge)).toBeVisible();
+  await expect(badge).toHaveText("1");
   const waiting = page.getByRole("button", { name: "1 waiting for review" });
   await waiting.click();
   await dialog.getByText("Paolo Reyes").click();
   await dialog.getByText("Mark as reviewed").click();
   await expect(dialog.getByText("Reviewed", { exact: true })).toHaveCount(2);
-  await expect(page.locator(badge)).toHaveCount(0);
+  await expect(badge).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close" }).click();
   const zero = page.getByRole("button", { name: "0 waiting for review" });
   await expect(zero).toBeVisible();
-  await menu.click();
-  await expect(candidates).toBeVisible();
-  await expect(candidates.locator(badge)).toHaveCount(0);
-  await candidates.click();
+  await nav.getByRole("button", { name: "Dashboard" }).click();
+  await recruits.click();
   await zero.click();
   await dialog.getByText("Ana Cruz").click();
   await expect(dialog.getByText("Mark as reviewed")).toHaveCount(0);

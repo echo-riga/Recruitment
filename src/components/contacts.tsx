@@ -9,7 +9,6 @@ import {
   Drawer,
   IconButton,
   ListItemButton,
-  MenuItem,
   Paper,
   Stack,
   TextField,
@@ -161,149 +160,6 @@ function Tags({ person }: { person: Person }) {
   );
 }
 type Results = { items: (Person & { record: string })[]; total: number };
-export function Contacts({
-  open,
-  revision,
-}: {
-  open: (id: string) => void;
-  revision: number;
-}) {
-  const [filters, setFilters] = useState({ q: "", role: "", source: "" });
-  const [page, setPage] = useState(0);
-  const filter = (key: keyof typeof filters, value: string) => {
-    setPage(0);
-    setFilters({
-      ...filters,
-      [key]: value === "all" && key !== "q" ? "" : value,
-    });
-  };
-  const query = new URLSearchParams(
-    Object.entries(filters).filter(([, v]) => v),
-  );
-  query.set("page", String(page));
-  const { data, feedback } = useContacts<Results>(
-    query.toString(),
-    revision,
-    filters.q ? 200 : 0,
-  );
-  const cols = { xs: "1fr", md: "minmax(0,1.5fr) minmax(0,1.15fr) 1fr 1fr" };
-  return (
-    <Paper
-      variant="outlined"
-      sx={{ overflow: "auto", minHeight: 0, ...compact }}
-    >
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: { xs: "1fr 1fr", md: "2fr 1fr 1fr" },
-          gap: 1.5,
-          p: 2,
-        }}
-      >
-        <TextField
-          size="small"
-          sx={{ gridColumn: { xs: "1/-1", md: "auto" } }}
-          label="Search contacts"
-          placeholder="Name, email or phone"
-          value={filters.q}
-          onChange={(e) => filter("q", e.target.value)}
-        />
-        {(["role", "source"] as const).map((k) => (
-          <TextField
-            key={k}
-            size="small"
-            select
-            label={k === "role" ? "Type" : "Original source"}
-            value={filters[k] || "all"}
-            onChange={(e) => filter(k, e.target.value)}
-          >
-            <MenuItem value="all">
-              {k === "role" ? "All types" : "All sources"}
-            </MenuItem>
-            {Object.entries(k === "role" ? roles : sources).map(
-              ([v, label]) => (
-                <MenuItem value={v} key={v}>
-                  {label}
-                </MenuItem>
-              ),
-            )}
-          </TextField>
-        ))}
-      </Box>
-      {feedback}
-      {data && (
-        <>
-          <Box
-            sx={{
-              display: { xs: "none", md: "grid" },
-              gridTemplateColumns: cols,
-              gap: 2,
-              px: 3,
-              py: 1.5,
-              bgcolor: "#f5f6f8",
-              fontWeight: 600,
-              fontSize: 15,
-            }}
-          >
-            <span>Contact ({data.total})</span>
-            <span>Type</span>
-            <span>Original source</span>
-            <span>Last activity</span>
-          </Box>
-          {!data.items.length && (
-            <Typography sx={{ p: 3, textAlign: "center" }}>
-              No contacts found.
-            </Typography>
-          )}
-          {data.items.map((p) => (
-            <ListItemButton
-              key={p.id}
-              onClick={() => open(p.record)}
-              sx={{
-                display: "grid",
-                gridTemplateColumns: cols,
-                px: 3,
-                py: 2,
-                gap: { xs: 1, md: 2 },
-                borderTop: 1,
-                borderColor: "divider",
-              }}
-            >
-              <Identity person={p} />
-              <Tags person={p} />
-              <SourceLabel source={p.source} />
-              <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
-                {when(p.last)}
-              </Typography>
-            </ListItemButton>
-          ))}
-          {(page > 0 || data.total > 25) && (
-            <Stack
-              direction="row"
-              sx={{
-                p: 1,
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <Button disabled={!page} onClick={() => setPage(page - 1)}>
-                Previous
-              </Button>
-              {page + 1} / {Math.ceil(data.total / 25)}
-              <Button
-                disabled={25 * (page + 1) >= data.total}
-                onClick={() => setPage(page + 1)}
-              >
-                Next
-              </Button>
-            </Stack>
-          )}
-        </>
-      )}
-    </Paper>
-  );
-}
-
 export function Profile({
   record,
   close,
@@ -356,7 +212,7 @@ export function Profile({
             ? "Profiles merged."
             : action === "client"
               ? "Added to Clients."
-              : "Added to Candidates.",
+              : "Added to Recruits.",
       );
       setRevision((r) => r + 1);
       changed(action);
@@ -700,7 +556,7 @@ export function ContactDashboard({
   open,
 }: {
   waiting?: number;
-  open: (name: "Inbox" | "Contacts") => void;
+  open: (name: "Inbox" | "Clients", tab?: "client") => void;
 }) {
   const { data, feedback } = useContacts<Metrics>("view=metrics");
   if (!data) return feedback;
@@ -715,54 +571,62 @@ export function ContactDashboard({
           mb: 2,
         }}
       >
-        {[
-          {
-            label: "Waiting for review",
-            value: waiting ?? "…",
-            target: "Inbox",
-          },
-          {
-            label: "Inquiries this month",
-            value: data.monthly,
-            target: "Inbox",
-          },
-          {
-            label: "Potential clients",
-            value: data.potential,
-            target: "Contacts",
-          },
-          {
-            label: "Converted clients",
-            value: data.converted,
-            target: "Contacts",
-          },
-        ].map(({ label, value, target }) => (
-          <Paper key={label} variant="outlined" sx={{ overflow: "hidden" }}>
-            <ListItemButton
-              onClick={() => open(target as "Contacts" | "Inbox")}
-              sx={{ p: 2.5, height: "100%", display: "block" }}
-            >
-              <Typography sx={{ fontSize: 16, color: "text.secondary" }}>
-                {label}
-              </Typography>
-              <Stack
-                direction="row"
-                sx={{
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  mt: 1,
-                }}
+        {(
+          [
+            {
+              label: "Waiting for review",
+              value: waiting ?? "…",
+              target: "Inbox",
+            },
+            {
+              label: "Inquiries this month",
+              value: data.monthly,
+              target: "Inbox",
+            },
+            {
+              label: "Potential clients",
+              value: data.potential,
+              target: "Inbox",
+              tab: "client",
+            },
+            {
+              label: "Converted clients",
+              value: data.converted,
+              target: "Clients",
+            },
+          ] as const
+        ).map((stat) => {
+          const { label, value, target } = stat;
+          return (
+            <Paper key={label} variant="outlined" sx={{ overflow: "hidden" }}>
+              <ListItemButton
+                onClick={() =>
+                  open(target, "tab" in stat ? stat.tab : undefined)
+                }
+                sx={{ p: 2.5, height: "100%", display: "block" }}
               >
-                <Typography
-                  sx={{ fontSize: 34, fontWeight: 650, lineHeight: 1.2 }}
-                >
-                  {value}
+                <Typography sx={{ fontSize: 16, color: "text.secondary" }}>
+                  {label}
                 </Typography>
-                <ArrowRight size={20} color="#b52236" />
-              </Stack>
-            </ListItemButton>
-          </Paper>
-        ))}
+                <Stack
+                  direction="row"
+                  sx={{
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    mt: 1,
+                  }}
+                >
+                  <Typography
+                    sx={{ fontSize: 34, fontWeight: 650, lineHeight: 1.2 }}
+                  >
+                    {value}
+                  </Typography>
+                  <ArrowRight size={20} color="#b52236" />
+                </Stack>
+              </ListItemButton>
+            </Paper>
+          );
+        })}
       </Box>
       <Paper variant="outlined" sx={{ p: 2.5, mb: 3 }}>
         <Stack
@@ -772,12 +636,9 @@ export function ContactDashboard({
           <Typography variant="h2" sx={{ fontSize: 21 }}>
             Contacts by original source
           </Typography>
-          <Button
-            onClick={() => open("Contacts")}
-            sx={{ minHeight: 36, fontSize: 15, px: 1 }}
-          >
+          <Typography color="text.secondary" sx={{ fontSize: 15 }}>
             {total} contacts
-          </Button>
+          </Typography>
         </Stack>
         {(Object.keys(sources) as Source[]).map((key) => (
           <Box

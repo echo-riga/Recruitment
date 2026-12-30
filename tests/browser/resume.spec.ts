@@ -37,7 +37,9 @@ test("private résumé controls upload, replace and remove a file on tablet", as
     }),
   );
   let uploaded = false;
-  await page.setContent("<h1>Sample résumé</h1><p>Experience and education</p>");
+  await page.setContent(
+    "<h1>Sample résumé</h1><p>Experience and education</p>",
+  );
   const pdf = await page.pdf();
   await page.route("**/mock-file", (route) => {
     uploaded = route.request().method() === "PUT";
@@ -54,8 +56,10 @@ test("private résumé controls upload, replace and remove a file on tablet", as
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Open page menu" }).click();
-  await page.getByRole("menuitem", { name: "Candidates" }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Recruits" })
+    .click();
   const open = page.getByRole("button", { name: /résumé for/ });
   await open.click();
   const dialog = page.getByRole("dialog");

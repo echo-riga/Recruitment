@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-test("Inbox, profiles and contact directory are connected", async ({
+test("Five-page navigation keeps profiles accessible from Inbox on desktop and mobile", async ({
   page,
 }) => {
   const person = {
@@ -97,7 +97,19 @@ test("Inbox, profiles and contact directory are connected", async ({
   await page.setViewportSize({ width: 1366, height: 840 });
   await page.goto("/");
   await expect(page.getByText("Contacts by original source")).toBeVisible();
-  await page.getByRole("navigation").getByText("Inbox").click();
+  const nav = page.getByRole("navigation");
+  const pages = ["Dashboard", "Inbox", "Recruits", "Clients", "Settings"];
+  await expect(nav.getByRole("button")).toHaveCount(pages.length);
+  for (const name of pages)
+    await expect(nav.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open page menu" }),
+  ).toHaveCount(0);
+  await page.getByText("Potential clients", { exact: true }).click();
+  await expect(
+    page.getByRole("tab", { name: /Potential clients/ }),
+  ).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: /All/ }).click();
   await expect(page.getByRole("tab")).toHaveCount(4);
   await page.getByRole("combobox", { name: "Source" }).click();
   await page.getByRole("option", { name: "Gmail" }).click();
@@ -119,10 +131,19 @@ test("Inbox, profiles and contact directory are connected", async ({
   await drawer.getByText("Save client").click();
   await expect(drawer.getByText("Added to Clients.")).toBeVisible();
   await drawer.getByLabel("Close contact").click();
-  await page.getByRole("navigation").getByText("Contacts").click();
-  await expect(page.getByText("Alex Cruz")).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
+  for (const name of pages)
+    await expect(
+      nav.getByRole("button", { name, exact: true }),
+    ).toBeInViewport();
+  await nav.getByRole("button", { name: "Dashboard" }).click();
+  await page.getByText("Converted clients").click();
+  await expect(
+    page.getByRole("heading", { name: "Clients", exact: true }),
+  ).toBeVisible();
+  await nav.getByRole("button", { name: "Inbox" }).click();
   await page.getByText("Alex Cruz").click();
+  await page.getByText("View contact").click();
   await expect(drawer.getByText("Follow up tomorrow")).toBeVisible();
   expect(await drawer.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
     true,

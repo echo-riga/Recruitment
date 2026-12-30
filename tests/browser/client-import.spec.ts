@@ -12,19 +12,19 @@ test("client spreadsheet import reviews records and exports filtered results", a
       : route.continue(),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Open page menu" }).click();
-  await page.getByRole("menuitem", { name: "Clients", exact: true }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Clients", exact: true })
+    .click();
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Import spreadsheet" }).click();
-  await page
-    .getByLabel("Upload client spreadsheet")
-    .setInputFiles({
-      name: "clients.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(
-        "Name,Email,Phone,Address,Notes\nAna Cruz,ana@example.com,09123456789,Pasig,=test\nBen Santos,ben@example.com,09999999999,Makati,Hello",
-      ),
-    });
+  await page.getByLabel("Upload client spreadsheet").setInputFiles({
+    name: "clients.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Name,Email,Phone,Address,Notes\nAna Cruz,ana@example.com,09123456789,Pasig,=test\nBen Santos,ben@example.com,09999999999,Makati,Hello",
+    ),
+  });
   await page.getByRole("button", { name: "Review records" }).click();
   await expect(page.getByRole("dialog").getByText("New client")).toHaveCount(2);
   await page.getByRole("button", { name: "Confirm import" }).click();

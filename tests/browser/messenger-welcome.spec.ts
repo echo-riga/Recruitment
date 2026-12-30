@@ -57,8 +57,10 @@ test("only signed-in admins can publish a Page welcome from Settings", async ({
         });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Open page menu" }).click();
-  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Settings" })
+    .click();
   const publish = page
     .getByRole("button", { name: "Publish welcome screen" })
     .first();

@@ -48,7 +48,6 @@ type Inquiry = {
 type Data = {
   counts?: Record<Category, number>;
   count?: number;
-  unseen?: boolean;
   items?: Inquiry[];
   drafts?: Draft[];
   more?: boolean;
@@ -65,7 +64,7 @@ type Category = keyof typeof tabs;
 export default function CandidateReviews({
   live,
   visible,
-  onUnseen,
+  initialTab,
   onCount,
   inline = false,
   onProfile,
@@ -74,7 +73,7 @@ export default function CandidateReviews({
 }: {
   live: boolean;
   visible: boolean;
-  onUnseen: (unseen: boolean) => void;
+  initialTab: "all" | "client";
   onCount: (n: number) => void;
   inline?: boolean;
   onProfile: (id: string) => void;
@@ -86,7 +85,7 @@ export default function CandidateReviews({
   const [count, setCount] = useState<number>();
   const [counts, setCounts] = useState<Data["counts"]>();
   const [chosen, setTab] = useState<Category>("candidate");
-  const [inboxTab, setInboxTab] = useState<Category | "all">("all");
+  const [inboxTab, setInboxTab] = useState<Category | "all">(initialTab);
   const tab = inline ? inboxTab : chosen;
   const [filters, setFilters] = useState({ source: "", status: "", date: "" });
   const filterString = inline
@@ -143,7 +142,6 @@ export default function CandidateReviews({
           onCount(result.count);
         }
         if (result.counts) setCounts(result.counts);
-        if (result.unseen !== undefined) onUnseen(result.unseen);
         setData(result);
       },
       (reason: Error) => {
@@ -153,7 +151,7 @@ export default function CandidateReviews({
     return () => {
       current = false;
     };
-  }, [live, page, view, tab, refresh, onUnseen, onCount, filterString, inline]);
+  }, [live, page, view, tab, refresh, onCount, filterString, inline]);
 
   // A cold Apps Script deployment can take several seconds. Load it separately
   // from the queue and share the result across all visible Gmail entries.
@@ -215,7 +213,6 @@ export default function CandidateReviews({
         setCounts({ ...counts, [category]: counts[category] - 1 });
         setCount(count - 1);
         onCount(count - 1);
-        onUnseen(count > 1);
       }
       if (action === "delete") {
         closeButton.current?.focus({ preventScroll: true });
@@ -239,7 +236,7 @@ export default function CandidateReviews({
       setPending(false);
     }
   }
-  // Keep polling the shared menu notification on every workspace page.
+  // Keep polling the Inbox count on every workspace page.
   if (!visible) return null;
   const label =
     view === "drafts" ? "Applications in progress" : "Waiting for review";

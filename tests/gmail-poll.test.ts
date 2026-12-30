@@ -24,6 +24,49 @@ Object.assign(process.env, {
   ADMIN_PASSWORD: crypto.randomUUID(),
 });
 
+test("install replaces the old poll schedule without resetting the mailbox", () => {
+  const trigger = (handler: string, minutes: number) => ({
+    getHandlerFunction: () => handler,
+    getTriggerSource: () => "CLOCK",
+    minutes,
+  });
+  const other = trigger("other", 5);
+  const triggers = new Set([other, trigger("poll", 5)]);
+  const install = runInNewContext(
+    readFileSync("gmail/Code.gs", "utf8") + "\ncallServer=server;install",
+    {
+      server: () => ({ enabled: true }),
+      PropertiesService: {
+        getScriptProperties: () => ({ getProperty: () => "existing" }),
+      },
+      GmailApp: { getUserLabelByName: () => true },
+      ScriptApp: {
+        TriggerSource: { CLOCK: "CLOCK" },
+        getProjectTriggers: () => [...triggers],
+        newTrigger: (handler: string) => ({
+          timeBased: () => ({
+            everyMinutes: (minutes: number) => ({
+              create: () => triggers.add(trigger(handler, minutes)),
+            }),
+          }),
+        }),
+        deleteTrigger: (old: ReturnType<typeof trigger>) =>
+          triggers.delete(old),
+      },
+    },
+  );
+  install();
+  install();
+  assert.ok(triggers.has(other));
+  assert.deepEqual(
+    [...triggers].map((t) => [t.getHandlerFunction(), t.minutes]),
+    [
+      ["other", 5],
+      ["poll", 1],
+    ],
+  );
+});
+
 test("tester links are time-limited, address-bound, and separate from administrator login", async () => {
   const token = await issueTesterLink("  INTERN@example.org ");
   assert.equal(await testerIdentity(token), tester);

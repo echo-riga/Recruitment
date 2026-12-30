@@ -224,7 +224,9 @@ test("Gmail explains the FA role before requesting personal details", async () =
   ]) {
     const result = await mail(undefined, text);
     const facebook = await handleIntake(undefined, { text, messenger: true });
-    assert.equal(result.reply?.text, facebook.reply?.text);
+    const paragraphs = result.reply!.text.split("\n\n");
+    assert.equal(paragraphs.length, 3);
+    assert.equal(paragraphs.join(" "), facebook.reply?.text);
     assert.doesNotMatch(result.reply!.text, /Full name/);
     assert.equal(result.inquiry, undefined);
     assert.match(
@@ -245,7 +247,7 @@ test("Gmail answers plan questions after handoff and only forwards the confirmed
   assert.match(prompt.reply!.text, /Which plan/);
   const question = "Do u have a plan for PRULifetime Income?";
   const details = await mail(prompt.state, question);
-  assert.match(details.reply!.text, /PRULifetime Income.*5%/);
+  assert.match(details.reply!.text, /PRULifetime Income\.\n\n[^\n]*5%/);
   assert.equal(details.inquiry, undefined);
   assert.equal((await mail(details.state, "Yes?")).inquiry, undefined);
   const sent = await mail(details.state, "Yes, send it");

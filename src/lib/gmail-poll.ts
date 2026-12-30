@@ -78,13 +78,21 @@ async function scriptRequest(scope: string): Promise<unknown> {
     .update(prefix + "\n" + time + "\n" + scope)
     .digest("base64");
   const signal = AbortSignal.timeout(profile ? 10000 : 50000);
+  return postAppsScript(url, { scope, time, signature }, signal);
+}
+
+export async function postAppsScript(
+  url: string,
+  body: object,
+  signal: AbortSignal,
+) {
   let response = await fetch(url, {
     method: "POST",
     redirect: "manual",
     cache: "no-store",
     signal,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ scope, time, signature }),
+    body: JSON.stringify(body),
   });
   // Apps Script ContentService serves the result via a one-time Google URL.
   if ([302, 303].includes(response.status)) {

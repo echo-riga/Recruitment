@@ -90,7 +90,7 @@ export async function GET(req: Request) {
       });
     }
     const pending = isNull(inquiries.reviewedAt);
-    const scope = sql`case when ${inquiries.channel}='facebook' then ${inquiries.threadId} else ${inquiries.sender} end`;
+    const scope = sql`case when ${inquiries.channel}='facebook' then ${inquiries.threadId} when ${inquiries.channel}='website' then ${inquiries.id}::text else ${inquiries.sender} end`;
     const [counts] = await db
       .select({
         candidate: sql<number>`count(*) filter (where ${inquiries.category}='candidate')::int`,
@@ -108,7 +108,7 @@ export async function GET(req: Request) {
     if (!tab.success)
       return Response.json({ error: "Invalid category." }, { status: 400 });
     const category = tab.data;
-    // Group Facebook by Page thread and Gmail by sender. Keep distinct applications and quote requests.
+    // Group Facebook by Page thread and Gmail by sender. Each website form stands alone.
     const group =
       category === "general" ? [inquiries.channel, scope] : [inquiries.id];
     const latest = db
@@ -171,19 +171,34 @@ export async function GET(req: Request) {
           .filter(Boolean)
           .join(" ");
         const contact = row.contact ?? {};
+        const website = row.channel === "website";
         const name =
-          (category === "client" ? contact.name : applicant) ||
+          (category === "client" || website ? contact.name : applicant) ||
           profile?.name ||
           row.sender ||
           "Name pending";
-        const missing =
-          category === "candidate"
+        const missing = website
+          ? undefined
+          : category === "candidate"
             ? missingFields(person).map((key) => applicationFields[key])
             : category === "client"
               ? missingContact(contact).map((key) => contactFields[key])
               : undefined;
-        const fields =
-          category === "candidate"
+        const fields = website
+          ? [
+              ["Full name", contact.name],
+              ["Email", contact.email],
+              ["Phone number", contact.phone],
+              [
+                "Email notification",
+                contact.notification === "sent"
+                  ? "Sent"
+                  : contact.notification === "pending"
+                    ? "Pending"
+                    : "Unconfirmed – follow up manually",
+              ],
+            ]
+          : category === "candidate"
             ? Object.entries(applicationFields).map(([key, label]) => [
                 label,
                 key === "firstName" ? applicant : person[key as keyof Details],
@@ -209,8 +224,9 @@ export async function GET(req: Request) {
           reviewed: row.reviewed,
           missing,
           fields: fields.filter(([, value]) => !!value),
-          message:
-            category === "candidate"
+          message: website
+            ? row.message
+            : category === "candidate"
               ? row.candidate
                 ? "Application submitted"
                 : missing?.length
@@ -257,7 +273,7 @@ export async function PATCH(req: Request) {
     const scope = sql`
       where shown.id=${id} and shown.message_id=${version}
         and entry.category=shown.category
-        and (shown.category='general' or entry.id=shown.id)
+        and ((shown.category='general' and shown.channel<>'website') or entry.id=shown.id)
         and (shown.channel<>'facebook' or entry.thread_id=shown.thread_id)
         and entry.channel=shown.channel and entry.sender=shown.sender
         and (entry.received_at,entry.id) <= (shown.received_at,shown.id)

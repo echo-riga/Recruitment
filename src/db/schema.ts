@@ -87,11 +87,17 @@ export const recruitInquiries = pgTable(
     category: text("category", { enum: ["candidate", "client", "general"] })
       .notNull()
       .default("general"),
-    contact: jsonb("contact").$type<Contact>(),
+    contact: jsonb("contact").$type<
+      Contact & {
+        notification?: "pending" | "sent" | "unconfirmed";
+      }
+    >(),
     candidateId: uuid("candidate_id").references(() => candidates.id, {
       onDelete: "cascade",
     }),
-    channel: text("channel", { enum: ["gmail", "facebook"] }).notNull(),
+    channel: text("channel", {
+      enum: ["gmail", "facebook", "website"],
+    }).notNull(),
     sender: text("sender").notNull(),
     subject: text("subject").notNull().default(""),
     message: text("message").notNull(),

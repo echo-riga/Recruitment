@@ -3,7 +3,7 @@
 - **Résumé ranking.** Candidates → Filters → Résumé ranking uses the draft filters and attached PDF and DOCX files. Ask for skills, roles, industries or qualifications such as “programming skills”, “Python and SQL”, “sales or banking” or “2+ years in customer service”. The app interprets simple programming and duration prompts locally and can use Cloudflare Workers AI to interpret other search prompts. For skills and roles it sends up to 12 filtered professional excerpts of up to 220 characters per résumé to Workers AI in batches of four. Excerpts omit common contact lines and redact known candidate names, but free text may contain personal data. Files and database IDs stay on the server. Total employment duration alone requires no model call.
 - **Skill results.** Hover over, tap or focus a bar for relevant excerpts and Open résumé. The model assesses meaning for each criterion, from listed skill to demonstrated project impact, and must cite an excerpt from the same résumé. The server checks the references. Missing AI or invalid output falls back to local term matching, identified in the popover. All required criteria need evidence unless the prompt specifies alternatives. Verify the original documents before acting. For role-specific duration, only count employment dates with the role on the date line or immediately above a standalone date range. Documents without verifiable required dates are excluded.
 - **Reviewing results.** For total duration searches, rank by months of work, longest first. Merge overlapping periods, include a stated final month and count only completed months for ongoing jobs in Manila. Year-only dates use January boundaries and are estimates. A stated experience total is a fallback when no dated jobs are detected. Inspect the evidence and original files before making decisions. Missing files, unreadable text, PDFs over 20 pages and unclear histories do not receive a zero score. No OCR is performed. Compatible readings stay in memory while editing the prompt and clear on leaving the ranker. Ranking does not change candidate records.
-Updated 2026-12-29. This file describes the recruitment app in the repository root. The separate `monster-roam/` folder is unrelated.
+Updated 2026-12-30. This file describes the recruitment app in the repository root. The separate `monster-roam/` folder is unrelated.
 
 ## Working style and web performance
 
@@ -25,7 +25,7 @@ The owner prioritizes a fast website and short development cycles. Build for pro
 | Local site | http://localhost:3000 |
 | App calendar | Asia/Manila |
 
-The owner reached Apps Script property setup. The Gmail handler and Apps Script exist locally. Deployment, Google authorization, trigger installation and live database settings are unverified. Check those separately before describing an integration as active. The Settings badges check server configuration only.
+On 2026-12-30, the RDFS Gmail Automation project had one live time-driven poll trigger. Its interval was changed from five minutes to one minute and verified in Google Apps Script. The live editor source was not replaced. This schedule check did not verify end-to-end replies or live database settings. The Settings badges check server configuration only.
 
 ## What the app does
 
@@ -84,6 +84,24 @@ The table describes code requirements. Check Vercel for actual values and deploy
 
 **Settings actions.** Open **Welcome screen** for a Facebook Page to preview, check or publish its greeting and options. Publishing is only needed after welcome changes. Gmail’s **Run Gmail poll** checks eligible inbox mail. Administrators can create an eight-hour tester link scoped to a single sender. The link grants polling access only. These are live runs, including replies, records and advisor notifications. The scheduled poll remains independent. See [manual polling setup](gmail/README.md#manual-polling). The web app deployment and live manual polling require separate verification.
 
+## Agnes portfolio contact form
+
+The portfolio sends a JSON POST to `/api/website-contact`. This path is independent of the Gmail chatbot. It does not send a chatbot response, enroll an applicant or create a client. The database already stores channel as text and contact details as JSON. No new migration is required after `0005_review_categories`.
+
+Configure the following server variables only in the recruitment app and redeploy it before publishing the portfolio.
+
+| Variable | Use |
+| --- | --- |
+| `CONTACT_MAIL_URL` | The Agnes Website Email Sender Apps Script web app URL ending in `/exec`. Use the separate contact sender deployment. |
+| `CONTACT_MAIL_SECRET` | Match the sender project's Script Property exactly, at least 32 characters. Keep private and separate from the Gmail polling secret. |
+| `CONTACT_WEBSITE_ORIGINS` | Comma-separated public website origins including scheme, without paths or trailing slashes. Only allow the active portfolio domains in production. |
+
+For local testing serve the portfolio on port 3000 and run recruitment on port 3001. Use an isolated test database and test sender. The Apps Script deployment determines the recipient. Testing a configured production sender delivers real mail.
+
+The server accepts five new forms per hashed source address in ten minutes. Retrying the same form ID and content reuses its review. Each accepted submission appears separately under Waiting for review. Careers go to Candidates, plan and quote messages to Potential clients, and unclear or mixed messages to General inquiries. Classification uses the existing router on redacted message text when configured, otherwise local rules.
+
+The portfolio owner receives the notification with the visitor's Reply-To. Staff see the original message in the review and can open an unsent draft in the recruitment mailbox. Only incoming recruitment Gmail threads have original conversation links there. A notification marked unconfirmed needs manual follow-up. Check the recipient inbox before resending. The visitor's success message confirms the saved inquiry, not inbox delivery.
+
 ## Gmail handoff
 
 See the [Gmail cases and expected responses](gmail/CASES.md). Gmail uses the [shared conversation router](src/lib/messenger-routing.ts) and plan catalog. Broad plan availability questions list the full catalog by category, even if AI suggests only a few individual plans. It removes quoted history, standalone links and common signature blocks before classification and contact extraction. It considers the subject and latest body on first contact, ignores standalone greetings and thanks, explains FA careers before collecting data, and waits for explicit confirmation before forwarding a quote question. New topics remain available during advisor review. Apply resumes a draft after interruptions. An explicit restart resets it. Reviewing a completed submission requires the same thread, linked candidate and matching sender email. The Workers AI migration needs a server redeployment. Live Cloudflare credentials and responses remain unverified. For dynamic Gmail profiles, [update the Apps Script and manifest](gmail/README.md#update-an-existing-deployment), authorize the owner and publish a new version of the existing web app. The owner reported updating the Google deployment. Live photo retrieval remains unverified. A signed profile request reads the effective user’s basic profile only and never runs a poll.
@@ -95,7 +113,7 @@ Follow the [Gmail setup guide](gmail/README.md). Deploy the app after changing s
 | `WEBHOOK_URL` | `https://rc-jade.vercel.app/api/webhooks/gmail` |
 | `GMAIL_WEBHOOK_SECRET` | Same private value as Vercel |
 
-Gmail sends replies automatically when both website switches are enabled. Use those switches as the only delivery controls. No separate mode property is needed. Run `install` once and authorize Google access. It records the start time and schedules `poll` every five minutes. Test with a new message from another account. Check Gmail Sent, the `RDFS-Review` label and Apps Script Executions. The script checks the latest message per thread. Staff should check for multiple replies between polls.
+Gmail sends replies automatically when both website switches are enabled. Use those switches as the only delivery controls. No separate mode property is needed. Run `install` once and authorize Google access. It records the initial start time and schedules `poll` every minute. For an existing installation, update Code.gs and rerun `install` as the original trigger owner to replace the previous schedule without resetting the inbox cursor. Test with a new message from another account. Check Gmail Sent, the `RDFS-Review` label and Apps Script Executions. The script checks the latest message per thread. Staff should check for multiple replies between polls.
 
 Eligible email text goes to the server. With Cloudflare Workers AI configured, routing can send up to 800 characters of redacted message text, the selected plan, conversation stage and up to three earlier routing exchanges to Cloudflare Workers AI. After consent, free-form answers may also go to Cloudflare Workers AI. Review data sharing before using real mail. Gmail accepts one PDF or DOCX up to 3 MB with the completed form or while the application is still in progress. Messenger and dashboard uploads allow up to 5 MB.
 

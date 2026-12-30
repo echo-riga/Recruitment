@@ -26,12 +26,14 @@ function install() {
     props.setProperty("start", String(Date.now()));
   if (!GmailApp.getUserLabelByName("RDFS-Review"))
     GmailApp.createLabel("RDFS-Review");
-  if (
-    !ScriptApp.getProjectTriggers().some(
-      (t) => t.getHandlerFunction() === "poll",
-    )
-  )
-    ScriptApp.newTrigger("poll").timeBased().everyMinutes(5).create();
+  // Create first so a failed upgrade leaves the existing schedule in place.
+  const previous = ScriptApp.getProjectTriggers().filter(
+    (t) =>
+      t.getHandlerFunction() === "poll" &&
+      t.getTriggerSource() === ScriptApp.TriggerSource.CLOCK,
+  );
+  ScriptApp.newTrigger("poll").timeBased().everyMinutes(1).create();
+  for (const trigger of previous) ScriptApp.deleteTrigger(trigger);
 }
 
 function address(value) {

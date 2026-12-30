@@ -34,13 +34,13 @@ Log in and enable **Settings → Allow automations** and **Gmail**. Check the Fa
 | GMAIL_WEBHOOK_SECRET | Exactly the same value as on the server |
 
 4. Return to the editor. Select **install** and click **Run** once. Review the requested Gmail, trigger and external request permissions. Authorize only your own reviewed script in the intended account. If blocked by Workspace policy, ask the administrator.
-5. Check **Triggers** for one five-minute poll trigger. The first install records the start time. Older messages are skipped. For a 401, check that GMAIL_WEBHOOK_SECRET matches exactly. For a 503, check DATABASE_URL, migrations and the server webhook secret length (32 characters minimum). Website login credentials are separate. See **Executions** for errors.
+5. Check **Triggers** for one time-driven **poll** trigger scheduled every minute. To upgrade an existing schedule, sign in as the original trigger owner, update Code.gs, save and run **install** once. This replaces the owner's scheduled poll triggers and preserves the start time and message history. The first install records the start time. Older messages are skipped. For a 401, check that GMAIL_WEBHOOK_SECRET matches exactly. For a 503, check DATABASE_URL, migrations and the server webhook secret length (32 characters minimum). Website login credentials are separate. See **Executions** for errors.
 
 ## 3. Verify automatic sending
 
 Use the [Gmail case guide](CASES.md) for expected replies, saved records, manual review and delivery errors.
 
-With both switches on, the installed script sends replies automatically. From a different account, send a new email saying “How do I apply to become a financial advisor?” Wait five minutes or run **poll** manually. Check Gmail Sent and the test inbox. Reply from the test address in the same thread, above any quoted text.
+With both switches on, the installed script sends replies automatically. From a different account, send a new email saying “How do I apply to become a financial advisor?” Wait for the next one-minute check or run **poll** manually. Check Gmail Sent and the test inbox. Reply from the test address in the same thread, above any quoted text.
 
 1. Check that the first reply contains the full questionnaire and the consent notice.
 2. Reply directly with these sample details, leaving out the last two lines to test grouped follow-ups if desired. Sending application details gives consent.
@@ -83,7 +83,7 @@ The profile uses Google's [effective-user identity](https://developers.google.co
 
 ## Manual polling
 
-The five-minute trigger continues to work without this feature. Keep the existing Script Properties, trigger and Gmail account. Do not share the script project with testers.
+The one-minute trigger continues to work without this feature. Keep the existing Script Properties, trigger and Gmail account. Do not share the script project with testers.
 
 1. As the mailbox owner, replace the existing script with [Code.gs](Code.gs) and save. If the script already polls successfully, skip installation.
 2. Choose **Deploy → New deployment → Web app**. Set **Execute as** to **Me** and **Who has access** to **Anyone** so the backend can POST without an interactive Google login. Authorize only the intended script. Use the deployed URL ending in `/exec`, never `/dev`. For updates, edit the existing deployment and select a new version. See [Google’s web app guide](https://developers.google.com/apps-script/guides/web).

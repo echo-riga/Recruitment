@@ -30,7 +30,7 @@ type Inquiry = {
   receivedAt: string;
   missing?: string[];
   fields?: [string, string][];
-  channel: "facebook" | "gmail";
+  channel: "facebook" | "gmail" | "website";
   pageLabel?: string;
   destination?: { name: string; photo?: string; href: string };
   name: string;
@@ -126,7 +126,7 @@ export default function CandidateReviews({
     live &&
     visible &&
     view === "waiting" &&
-    data?.items?.some((item) => item.channel === "gmail");
+    data?.items?.some((item) => item.channel !== "facebook");
   useEffect(() => {
     if (!showMailbox) return;
     let current = true;
@@ -503,50 +503,51 @@ export default function CandidateReviews({
                             </Typography>
                           </Box>
                         </ListItemButton>
-                        {expanded && item.missing && (
-                          <Box
-                            sx={{
-                              px: { xs: 2, sm: 3 },
-                              pb: 2,
-                              overflowWrap: "anywhere",
-                            }}
-                          >
+                        {expanded &&
+                          (item.missing || item.channel === "website") && (
                             <Box
-                              component="dl"
                               sx={{
-                                m: 0,
-                                display: "grid",
-                                gridTemplateColumns:
-                                  "minmax(80px, 1fr) minmax(0,2fr)",
-                                gap: 1,
-                                "& dd": { m: 0 },
+                                px: { xs: 2, sm: 3 },
+                                pb: 2,
+                                overflowWrap: "anywhere",
                               }}
                             >
-                              {item.fields?.map(([key, value]) => (
-                                <Box key={key} sx={{ display: "contents" }}>
-                                  <Typography
-                                    component="dt"
-                                    variant="body2"
-                                    color="text.secondary"
-                                  >
-                                    {key}
-                                  </Typography>
-                                  <Typography component="dd" variant="body2">
-                                    {value}
-                                  </Typography>
-                                </Box>
-                              ))}
-                            </Box>
-                            {!!item.missing.length && (
-                              <Typography
-                                variant="body2"
-                                sx={{ mt: 1, color: "#924700" }}
+                              <Box
+                                component="dl"
+                                sx={{
+                                  m: 0,
+                                  display: "grid",
+                                  gridTemplateColumns:
+                                    "minmax(80px, 1fr) minmax(0,2fr)",
+                                  gap: 1,
+                                  "& dd": { m: 0 },
+                                }}
                               >
-                                Still needed: {item.missing.join(", ")}
-                              </Typography>
-                            )}
-                          </Box>
-                        )}
+                                {item.fields?.map(([key, value]) => (
+                                  <Box key={key} sx={{ display: "contents" }}>
+                                    <Typography
+                                      component="dt"
+                                      variant="body2"
+                                      color="text.secondary"
+                                    >
+                                      {key}
+                                    </Typography>
+                                    <Typography component="dd" variant="body2">
+                                      {value}
+                                    </Typography>
+                                  </Box>
+                                ))}
+                              </Box>
+                              {!!item.missing?.length && (
+                                <Typography
+                                  variant="body2"
+                                  sx={{ mt: 1, color: "#924700" }}
+                                >
+                                  Still needed: {item.missing.join(", ")}
+                                </Typography>
+                              )}
+                            </Box>
+                          )}
                         {item.destination && (
                           <DestinationLink
                             item={item}
@@ -762,7 +763,11 @@ function DestinationLink({
             minWidth: 0,
           }}
         >
-          {facebook ? "Open in Messenger" : "Open in Gmail"}
+          {facebook
+            ? "Open in Messenger"
+            : item.channel === "website"
+              ? "Compose in Gmail"
+              : "Open in Gmail"}
         </Box>
       </Button>
     </Box>
@@ -778,7 +783,11 @@ type Draft = {
   hasCv: boolean;
   updatedAt: string;
 };
-const channelNames = { gmail: "Gmail", facebook: "Facebook" };
+const channelNames = {
+  gmail: "Gmail",
+  facebook: "Facebook",
+  website: "Website",
+};
 const dateFormat = new Intl.DateTimeFormat("en-PH", {
   dateStyle: "medium",
   timeStyle: "short",

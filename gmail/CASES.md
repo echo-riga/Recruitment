@@ -96,7 +96,7 @@ Look in **Candidates → Waiting for review** for the message, subject, sender, 
 | Case | Expected outcome or staff action |
 | --- | --- |
 | Master or Gmail switch off | No automated sending. Installation also checks both switches. |
-| Normal polling | Every five minutes, including read inbox mail. Only the latest message per thread is evaluated. Check earlier replies manually if several arrive between polls. |
+| Normal polling | Every minute, including read inbox mail. Only the latest message per thread is evaluated. Check earlier replies manually if several arrive between polls. |
 | Old, archived, draft, own address, alias, already processed or labeled for review | Skip. The search starts at installation, overlaps the last successful poll by ten minutes and looks back at most 48 hours. |
 | Invalid sender, recognized no-reply address, mailing list, bulk or auto-response headers | Skip before sending message contents to the server. |
 | Different Reply-To, CC, multiple To recipients, or other participants | Label RDFS-Review without replying. |

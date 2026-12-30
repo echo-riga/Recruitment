@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-test("Five-page navigation keeps profiles accessible from Inbox on desktop and mobile", async ({
+test("Six-page navigation separates portfolio Mails from Inbox on desktop and mobile", async ({
   page,
 }) => {
   const person = {
@@ -82,6 +82,7 @@ test("Five-page navigation keeps profiles accessible from Inbox on desktop and m
     const p = new URL(r.request().url()).searchParams;
     const items = rows.filter(
       (item) =>
+        (p.get("folder") === "mails") === (item.channel === "website") &&
         (p.get("tab") === "all" || p.get("tab") === item.category) &&
         (!p.has("source") || p.get("source") === item.channel) &&
         (!p.has("q") || item.name.includes(p.get("q")!)),
@@ -95,7 +96,8 @@ test("Five-page navigation keeps profiles accessible from Inbox on desktop and m
               photo: "/brand/rdfs.png?gmail",
             }
           : {
-              count: 1,
+              count: 3,
+              mailCount: row.reviewed ? 0 : 1,
               unseen: true,
               counts: { candidate: 0, general: 0, client: 1 },
               items,
@@ -145,17 +147,26 @@ test("Five-page navigation keeps profiles accessible from Inbox on desktop and m
   await page.goto("/");
   await expect(page.getByText("Contacts by original source")).toBeVisible();
   const nav = page.getByRole("navigation");
-  const pages = ["Dashboard", "Inbox", "Recruits", "Clients", "Settings"];
+  const pages = [
+    "Dashboard",
+    "Inbox",
+    "Recruits",
+    "Clients",
+    "Mails",
+    "Settings",
+  ];
   await expect(nav.getByRole("button")).toHaveCount(pages.length);
   for (const name of pages)
     await expect(nav.getByRole("button", { name, exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Open page menu" }),
   ).toHaveCount(0);
-  await page.getByText("Potential clients", { exact: true }).click();
+  await nav.getByRole("button", { name: "Inbox" }).click();
   await expect(page.getByRole("tab")).toHaveCount(0);
-  await expect(page.getByText("Category: Potential client")).toBeVisible();
+
   await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByRole("combobox", { name: "Category" }).click();
+  await page.getByRole("option", { name: "Clients" }).click();
   await page.getByRole("combobox", { name: "Source" }).click();
   await page.getByRole("option", { name: "Gmail" }).click();
   await page.getByRole("button", { name: "Apply filters" }).click();
@@ -165,9 +176,7 @@ test("Five-page navigation keeps profiles accessible from Inbox on desktop and m
   await expect(
     inbox.getByRole("columnheader", { name: "Source" }),
   ).toBeVisible();
-  await expect(
-    inbox.getByRole("cell", { name: "Website" }).locator("svg"),
-  ).toBeVisible();
+  await expect(inbox.getByText("Website")).toHaveCount(0);
   for (const [label, photo] of [
     ["Gmail", "gmail"],
     ["Facebook Hire Page", "facebook"],
@@ -178,12 +187,21 @@ test("Five-page navigation keeps profiles accessible from Inbox on desktop and m
     ).toHaveAttribute("src", "/brand/rdfs.png?" + photo);
   }
   const search = page.getByRole("textbox", { name: "Search inbox" });
+  await expect(
+    inbox.getByText(/General inquiry|Potential client|Candidate/),
+  ).toHaveCount(0);
   await search.fill("Mia");
   await expect(inbox.getByRole("row")).toHaveCount(2);
   await expect(
     inbox.getByRole("cell", { name: /Meeting times/ }),
   ).toBeVisible();
   await search.clear();
+  await nav.getByRole("button", { name: "Mails" }).click();
+  const mails = page.getByRole("table", { name: "Mails" });
+  await expect(
+    mails.getByRole("cell", { name: "Website" }).locator("svg"),
+  ).toBeVisible();
+  await expect(mails.getByRole("row")).toHaveCount(2);
   await page.getByText("Alex Cruz").click();
   await page.getByText("View contact").click();
   const drawer = page.getByRole("dialog", { name: "Contact profile" });
@@ -200,9 +218,15 @@ test("Five-page navigation keeps profiles accessible from Inbox on desktop and m
   await expect(drawer.getByText("Added to Clients.")).toBeVisible();
   await drawer.getByLabel("Close contact").click();
   await page.getByRole("button", { name: "Close inquiry" }).click();
-  await inbox.getByText("Alex Cruz").press("Enter");
+  await mails.getByText("Alex Cruz").press("Enter");
   await page.getByRole("button", { name: "Mark as reviewed" }).click();
-  await expect(inbox.getByRole("cell", { name: "Reviewed" })).toBeVisible();
+  await expect(mails.getByRole("cell", { name: "Reviewed" })).toBeVisible();
+  await expect(
+    nav.getByRole("button", { name: "Mails" }).getByRole("status"),
+  ).toHaveCount(0);
+  await expect(
+    nav.getByRole("button", { name: "Inbox" }).getByRole("status"),
+  ).toHaveText("3");
   await page.setViewportSize({ width: 375, height: 812 });
   for (const name of pages)
     await expect(
@@ -215,6 +239,7 @@ test("Five-page navigation keeps profiles accessible from Inbox on desktop and m
   ).toBeVisible();
   await nav.getByRole("button", { name: "Inbox" }).click();
   await expect(inbox.getByText("Facebook Inquire Page")).toBeVisible();
+  await nav.getByRole("button", { name: "Mails" }).click();
   await page.getByText("Alex Cruz").click();
   await page.getByText("View contact").click();
   await expect(drawer.getByText("Follow up tomorrow")).toBeVisible();

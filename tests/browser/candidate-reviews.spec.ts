@@ -103,7 +103,11 @@ test("Recruits keeps the review shortcut and updates the Inbox badge", async ({
               items:
                 view === "waiting"
                   ? items
-                      .filter((x) => x.category === params.get("tab"))
+                      .filter(
+                        (x) =>
+                          params.get("tab") === "all" ||
+                          x.category === params.get("tab"),
+                      )
                       .map((x) => ({ ...x, version: x.id }))
                   : undefined,
             },
@@ -141,13 +145,9 @@ test("Recruits keeps the review shortcut and updates the Inbox badge", async ({
   await expect(dialog.getByText("Mark as seen")).toHaveCount(0);
   await dialog.getByText("Mark as reviewed").click();
   await expect(dialog.getByText("Reviewed", { exact: true })).toBeVisible();
-  await expect(
-    dialog.getByRole("tab", { name: /0 Candidates/i }),
-  ).toBeVisible();
-  await expect(
-    dialog.getByRole("tab", { name: /1 Potential clients/i }),
-  ).toBeVisible();
-  await dialog.getByRole("tab", { name: /potential clients/i }).click();
+  await expect(dialog.getByRole("tab", { name: /0 Recruits/i })).toBeVisible();
+  await expect(dialog.getByRole("tab", { name: /1 Clients/i })).toBeVisible();
+  await dialog.getByRole("tab", { name: /clients/i }).click();
   await expect(dialog.getByText("Complete")).toBeVisible();
   await expect(
     dialog.getByRole("link", {
@@ -158,18 +158,19 @@ test("Recruits keeps the review shortcut and updates the Inbox badge", async ({
   await dialog.getByText("PRUShield", { exact: true }).click();
   await expect(dialog.getByText("123 Main St, Pasig")).toBeVisible();
   await dialog.getByText("Mark as reviewed").click();
-  await expect(
-    dialog.getByRole("tab", { name: /0 Potential clients/i }),
-  ).toBeVisible();
+  await expect(dialog.getByRole("tab", { name: /0 Clients/i })).toBeVisible();
   await expect(dialog.getByText("Ana Cruz")).toBeVisible();
-  await dialog.getByRole("tab", { name: /general inquiries/i }).click();
+  await dialog.getByRole("tab", { name: /All/i }).click();
   await expect(dialog.getByText("Could I ask about the exam?")).toBeVisible();
   await expect(dialog.getByText("How much is PRUShield?")).toBeVisible();
   await expect(dialog.getByText("Mark as reviewed")).toHaveCount(0);
-  const messenger = dialog.getByRole("link", {
-    name: "Open in Messenger",
-    exact: true,
-  });
+  const messenger = dialog
+    .getByRole("listitem")
+    .filter({ hasText: "Could I ask" })
+    .getByRole("link", {
+      name: "Open in Messenger",
+      exact: true,
+    });
   await expect(messenger.locator("img")).toHaveAttribute(
     "src",
     "/brand/rdfs.png",
@@ -194,11 +195,9 @@ test("Recruits keeps the review shortcut and updates the Inbox badge", async ({
   );
   await expect(messenger).toHaveAttribute("target", "_blank");
   await expect(messenger.locator("svg")).toBeVisible();
-  await dialog.getByText("Ana Cruz").click();
+  await dialog.getByText("Could I ask about the exam?").click();
   await dialog.getByText("Mark as reviewed").click();
-  await expect(
-    dialog.getByRole("tab", { name: /1 General inquiries/i }),
-  ).toBeVisible();
+  await expect(dialog.getByRole("tab", { name: /1 All/i })).toBeVisible();
   await expect(messenger).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(badge).toHaveText("1");
@@ -206,7 +205,7 @@ test("Recruits keeps the review shortcut and updates the Inbox badge", async ({
   await waiting.click();
   await dialog.getByText("Paolo Reyes").click();
   await dialog.getByText("Mark as reviewed").click();
-  await expect(dialog.getByText("Reviewed", { exact: true })).toHaveCount(2);
+  await expect(dialog.getByText("Reviewed", { exact: true })).toHaveCount(4);
   await expect(badge).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close" }).click();
   const zero = page.getByRole("button", { name: "0 waiting for review" });
@@ -229,8 +228,8 @@ test("Recruits keeps the review shortcut and updates the Inbox badge", async ({
   await trash.click();
   await confirmation.getByRole("button", { name: "Delete entry" }).click();
   await expect(dialog.getByText("No entries in this category.")).toBeVisible();
-  await dialog.getByRole("tab", { name: /general inquiries/i }).click();
-  await expect(dialog.getByText("Ana Cruz")).toBeVisible();
+  await dialog.getByRole("tab", { name: /All/i }).click();
+  await expect(dialog.getByText("Could I ask about the exam?")).toBeVisible();
   await expect(messenger).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(

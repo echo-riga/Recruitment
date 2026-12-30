@@ -24,7 +24,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  roles,
   sources,
   type Person,
   type Detail,
@@ -127,22 +126,28 @@ function Identity({ person: p }: { person: Person }) {
 function Tags({ person }: { person: Person }) {
   return (
     <Box sx={{ display: "flex", gap: 0.6, flexWrap: "wrap" }}>
-      {person.roles.map((r) => (
-        <Chip
-          key={r}
-          label={roles[r]}
-          size="small"
-          sx={{
-            fontSize: 13,
-            bgcolor:
-              r === "client"
-                ? "#e2f5ef"
-                : r === "candidate"
-                  ? "#efe9fa"
-                  : "#edf1f7",
-          }}
-        />
-      ))}
+      {(["candidate", "client"] as const)
+        .filter(
+          (r) =>
+            person.roles.includes(r) ||
+            person.roles.includes(r === "candidate" ? "applicant" : "lead"),
+        )
+        .map((r) => (
+          <Chip
+            key={r}
+            label={r === "candidate" ? "Recruit" : "Client"}
+            size="small"
+            sx={{
+              fontSize: 13,
+              bgcolor:
+                r === "client"
+                  ? "#e2f5ef"
+                  : r === "candidate"
+                    ? "#efe9fa"
+                    : "#edf1f7",
+            }}
+          />
+        ))}
       {person.matches > 0 && (
         <Chip
           label={
@@ -553,11 +558,13 @@ export function Profile({
 }
 
 export function ContactDashboard({
+  mailCount,
   waiting,
   open,
 }: {
+  mailCount?: number;
   waiting?: number;
-  open: (name: "Inbox" | "Clients", tab?: "client") => void;
+  open: (name: "Inbox" | "Clients" | "Mails") => void;
 }) {
   const { data, feedback } = useContacts<Metrics>("view=metrics");
   if (!data) return feedback;
@@ -585,10 +592,9 @@ export function ContactDashboard({
               target: "Inbox",
             },
             {
-              label: "Potential clients",
-              value: data.potential,
-              target: "Inbox",
-              tab: "client",
+              label: "Mails awaiting review",
+              value: mailCount ?? "...",
+              target: "Mails",
             },
             {
               label: "Converted clients",
@@ -601,9 +607,7 @@ export function ContactDashboard({
           return (
             <Paper key={label} variant="outlined" sx={{ overflow: "hidden" }}>
               <ListItemButton
-                onClick={() =>
-                  open(target, "tab" in stat ? stat.tab : undefined)
-                }
+                onClick={() => open(target)}
                 sx={{ p: 2.5, height: "100%", display: "block" }}
               >
                 <Typography sx={{ fontSize: 16, color: "text.secondary" }}>

@@ -27,6 +27,7 @@ import {
 } from "@mui/material";
 import {
   Inbox,
+  Mail,
   LayoutDashboard,
   Users,
   Filter,
@@ -65,6 +66,7 @@ const navItems = [
   { label: "Inbox", Icon: Inbox },
   { label: "Recruits", Icon: Users },
   { label: "Clients", Icon: ContactRound },
+  { label: "Mails", Icon: Mail },
   { label: "Settings", Icon: Settings },
 ] as const;
 type Page = (typeof navItems)[number]["label"];
@@ -73,7 +75,7 @@ export default function Workspace() {
   const data = useRecruitment();
   const agency = useAgency(data.mode, data.signedIn);
   const [page, setPage] = useState<Page>("Dashboard"),
-    [initialTab, setInitialTab] = useState<"all" | "client">("all"),
+    [mailCount, setMailCount] = useState<number>(),
     [waiting, setWaiting] = useState<number>(),
     [record, setRecord] = useState(""),
     [reviewView, setReviewView] = useState<"waiting" | "drafts" | null>(null),
@@ -125,8 +127,7 @@ export default function Workspace() {
       Add candidate
     </Button>
   );
-  const changePage = (next: Page, tab: "all" | "client" = "all") => {
-    setInitialTab(tab);
+  const changePage = (next: Page) => {
     setPage(next);
     setReviewView(null);
     setRecord("");
@@ -257,6 +258,7 @@ export default function Workspace() {
         </Paper>
       </Box>
     );
+  const isList = page === "Inbox" || page === "Mails";
   const live = data.mode === "live";
 
   return (
@@ -296,55 +298,59 @@ export default function Workspace() {
         >
           RDFS
         </Typography>
-        {navItems.map(({ label, Icon }) => (
-          <Button
-            key={label}
-            aria-label={label}
-            aria-current={page === label ? "page" : undefined}
-            disabled={data.busy || agency.busy}
-            onClick={() => changePage(label)}
-            sx={{
-              flex: { xs: "1 1 0", lg: "0 0 auto" },
-              minWidth: 0,
-              flexDirection: { xs: "column", lg: "row" },
-              justifyContent: { lg: "flex-start" },
-              minHeight: 56,
-              gap: { xs: 0.45, lg: 1.5 },
-              fontSize: { xs: "clamp(10px, 2.9vw, 13px)", sm: 14, lg: 16 },
-              lineHeight: 1.2,
-              mb: { lg: 0.6 },
-              p: { xs: 0, lg: 2 },
-              borderRadius: { xs: 0, lg: 1 },
-              color: page === label ? "primary.main" : "text.secondary",
-              bgcolor: page === label ? "#fcecef" : "transparent",
-            }}
-          >
-            <Icon size={20} aria-hidden />
-            {label}
-            {label === "Inbox" && !!waiting && (
-              <Box
-                component="span"
-                role="status"
-                aria-label={waiting + " waiting in Inbox"}
-                sx={{
-                  position: { xs: "absolute", lg: "static" },
-                  top: 2,
-                  left: "calc(50% + 6px)",
-                  ml: { lg: "auto" },
-                  px: 0.6,
-                  minWidth: 18,
-                  borderRadius: 6,
-                  fontSize: { xs: 11, lg: 14 },
-                  lineHeight: { xs: "18px", lg: "24px" },
-                  bgcolor: "primary.main",
-                  color: "white",
-                }}
-              >
-                {waiting}
-              </Box>
-            )}
-          </Button>
-        ))}
+        {navItems.map(({ label, Icon }) => {
+          const badge =
+            label === "Inbox" ? waiting : label === "Mails" ? mailCount : 0;
+          return (
+            <Button
+              key={label}
+              aria-label={label}
+              aria-current={page === label ? "page" : undefined}
+              disabled={data.busy || agency.busy}
+              onClick={() => changePage(label)}
+              sx={{
+                flex: { xs: "1 1 0", lg: "0 0 auto" },
+                minWidth: 0,
+                flexDirection: { xs: "column", lg: "row" },
+                justifyContent: { lg: "flex-start" },
+                minHeight: 56,
+                gap: { xs: 0.45, lg: 1.5 },
+                fontSize: { xs: "clamp(10px, 2.65vw, 13px)", sm: 14, lg: 16 },
+                lineHeight: 1.2,
+                mb: { lg: 0.6 },
+                p: { xs: 0, lg: 2 },
+                borderRadius: { xs: 0, lg: 1 },
+                color: page === label ? "primary.main" : "text.secondary",
+                bgcolor: page === label ? "#fcecef" : "transparent",
+              }}
+            >
+              <Icon size={20} aria-hidden />
+              {label}
+              {!!badge && (
+                <Box
+                  component="span"
+                  role="status"
+                  aria-label={badge + " waiting in " + label}
+                  sx={{
+                    position: { xs: "absolute", lg: "static" },
+                    top: 2,
+                    left: "calc(50% + 6px)",
+                    ml: { lg: "auto" },
+                    px: 0.6,
+                    minWidth: 18,
+                    borderRadius: 6,
+                    fontSize: { xs: 11, lg: 14 },
+                    lineHeight: { xs: "18px", lg: "24px" },
+                    bgcolor: "primary.main",
+                    color: "white",
+                  }}
+                >
+                  {badge}
+                </Box>
+              )}
+            </Button>
+          );
+        })}
       </Box>
       <Box
         component="main"
@@ -374,7 +380,7 @@ export default function Workspace() {
             gap: 1.5,
 
             mb: 3,
-            ...(page === "Inbox" ? { display: "contents" } : {}),
+            ...(isList ? { display: "contents" } : {}),
           }}
         >
           <Typography
@@ -382,7 +388,7 @@ export default function Workspace() {
             variant="h1"
             sx={{
               fontSize: { xs: "clamp(1.35rem,7vw,2.25rem)", sm: "2.25rem" },
-              ...(page === "Inbox"
+              ...(isList
                 ? {
                     minHeight: 56,
                     display: "flex",
@@ -403,6 +409,7 @@ export default function Workspace() {
                 if (await data.logout()) {
                   changePage("Dashboard");
                   setWaiting(undefined);
+                  setMailCount(undefined);
                 }
               }}
               sx={{
@@ -431,10 +438,11 @@ export default function Workspace() {
             </Button>
           )}
           <CandidateReviews
-            key={page === "Inbox" ? "inbox" : "shortcut"}
-            initialTab={initialTab}
-            visible={page === "Recruits" || page === "Inbox"}
-            inline={page === "Inbox"}
+            key={isList ? page : "shortcut"}
+            mails={page === "Mails"}
+            onMailCount={setMailCount}
+            visible={page === "Recruits" || isList}
+            inline={isList}
             onProfile={setRecord}
             onCount={setWaiting}
             live={data.mode === "live"}
@@ -463,13 +471,19 @@ export default function Workspace() {
             }}
           />
         )}
-        {page === "Inbox" ? null : page === "Clients" ? (
+        {isList ? null : page === "Clients" ? (
           <ClientsPage data={agency} onProfile={live ? setRecord : undefined} />
         ) : page === "Settings" ? (
           <SettingsPage data={agency} />
         ) : page === "Dashboard" ? (
           <Box sx={{ overflowY: "auto", minHeight: 0, flex: 1 }}>
-            {live && <ContactDashboard waiting={waiting} open={changePage} />}
+            {live && (
+              <ContactDashboard
+                mailCount={mailCount}
+                waiting={waiting}
+                open={changePage}
+              />
+            )}
             <Box
               sx={{
                 display: "grid",

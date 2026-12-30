@@ -37,9 +37,8 @@ const sources = {
   inquire: "Facebook Inquire Page",
 };
 const types = {
-  candidate: "Candidate",
-  client: "Potential client",
-  general: "General inquiry",
+  candidate: "Recruits",
+  client: "Clients",
 };
 const statuses = {
   waiting: "Waiting",
@@ -129,10 +128,12 @@ function Source({ item, mailbox }: { item: Inquiry; mailbox: Mailbox | null }) {
 }
 
 function FilterDialog({
+  mails,
   filters,
   apply,
   close,
 }: {
+  mails: boolean;
   filters: Filters;
   apply: (filters: Filters) => void;
   close: () => void;
@@ -151,7 +152,7 @@ function FilterDialog({
       aria-labelledby="inbox-filter-title"
     >
       <DialogTitle id="inbox-filter-title">
-        Filter inbox
+        Filter {mails ? "mails" : "inbox"}
         <IconButton
           aria-label="Close filters"
           onClick={close}
@@ -169,29 +170,33 @@ function FilterDialog({
             pt: 1,
           }}
         >
-          {(Object.keys(filterFields) as FilterKey[]).map((key) => (
-            <TextField
-              key={key}
-              select
-              label={filterFields[key].label}
-              value={draft[key] || "all"}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  [key]: e.target.value === "all" ? "" : e.target.value,
-                })
-              }
-            >
-              <MenuItem value="all">All</MenuItem>
-              {Object.entries(filterFields[key].options).map(
-                ([value, label]) => (
-                  <MenuItem value={value} key={value}>
-                    {label}
-                  </MenuItem>
-                ),
-              )}
-            </TextField>
-          ))}
+          {(Object.keys(filterFields) as FilterKey[])
+            .filter((key) => !mails || key === "status")
+            .map((key) => (
+              <TextField
+                key={key}
+                select
+                label={filterFields[key].label}
+                value={draft[key] || "all"}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    [key]: e.target.value === "all" ? "" : e.target.value,
+                  })
+                }
+              >
+                <MenuItem value="all">All</MenuItem>
+                {Object.entries(filterFields[key].options).map(
+                  ([value, label]) =>
+                    value === "website" ||
+                    (mails && value === "progress") ? null : (
+                      <MenuItem value={value} key={value}>
+                        {label}
+                      </MenuItem>
+                    ),
+                )}
+              </TextField>
+            ))}
           <TextField
             label="Received in Manila"
             type="date"
@@ -223,6 +228,7 @@ const clamp = {
   overflow: "hidden",
 };
 export default function InboxTable({
+  mails,
   query,
   change,
   items,
@@ -234,6 +240,7 @@ export default function InboxTable({
   error,
   retry,
 }: {
+  mails: boolean;
   query: InboxQuery;
   change: (next: InboxQuery) => void;
   items?: Inquiry[];
@@ -245,6 +252,7 @@ export default function InboxTable({
   error: string;
   retry: () => void;
 }) {
+  const title = mails ? "Mails" : "Inbox";
   const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState(query.q);
   useEffect(() => {
@@ -264,7 +272,7 @@ export default function InboxTable({
     <>
       <Paper
         component="section"
-        aria-label="Inbox messages"
+        aria-label={title + " messages"}
         variant="outlined"
         sx={{
           display: "flex",
@@ -293,7 +301,7 @@ export default function InboxTable({
             }}
           >
             <TextField
-              label="Search inbox"
+              label={mails ? "Search mails" : "Search inbox"}
               placeholder="Name, email, or message"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -328,10 +336,20 @@ export default function InboxTable({
           >
             <Typography color="text.secondary" sx={{ mr: 1 }}>
               {items
-                ? count + " " + (count === 1 ? "inquiry" : "inquiries")
+                ? count +
+                  " " +
+                  (mails
+                    ? count === 1
+                      ? "message"
+                      : "messages"
+                    : count === 1
+                      ? "inquiry"
+                      : "inquiries")
                 : error
-                  ? "Inbox unavailable"
-                  : "Loading inquiries…"}
+                  ? title + " unavailable"
+                  : mails
+                    ? "Loading messages..."
+                    : "Loading inquiries..."}
             </Typography>
             {active.map((k) => {
               const label = k === "date" ? "Received" : filterFields[k].label;
@@ -366,12 +384,14 @@ export default function InboxTable({
             </Alert>
           )}
         </Box>
-        {!items && !error && <LoadingState label="Loading inbox…" />}
+        {!items && !error && (
+          <LoadingState label={"Loading " + title + "..."} />
+        )}
         {items && (
           <TableContainer sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
             <Table
               stickyHeader
-              aria-label="Inbox"
+              aria-label={title}
               sx={{
                 tableLayout: "fixed",
                 width: "100%",
@@ -447,7 +467,11 @@ export default function InboxTable({
                           color="text.secondary"
                           sx={{ fontSize: 14, mt: 0.5 }}
                         >
-                          {types[item.category]}
+                          {mails
+                            ? item.sender
+                            : item.category === "general"
+                              ? null
+                              : types[item.category]}
                         </Typography>
                         <Box sx={{ ...narrow, mt: 0.75, fontSize: 15 }}>
                           {preview}
@@ -496,8 +520,12 @@ export default function InboxTable({
                     columns={5}
                     message={
                       filtered
-                        ? "No inquiries match your search or filters."
-                        : "No inquiries yet"
+                        ? mails
+                          ? "No messages match your search or filters."
+                          : "No inquiries match your search or filters."
+                        : mails
+                          ? "No portfolio messages yet"
+                          : "No inquiries yet"
                     }
                     action={null}
                   />
@@ -529,6 +557,7 @@ export default function InboxTable({
       </Paper>
       {showFilters && (
         <FilterDialog
+          mails={mails}
           filters={query}
           close={() => setShowFilters(false)}
           apply={(draft) => {

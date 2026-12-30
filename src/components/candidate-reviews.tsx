@@ -48,6 +48,7 @@ export type Inquiry = {
 type Data = {
   counts?: Record<Category, number>;
   count?: number;
+  mailCount?: number;
   total?: number;
   items?: Inquiry[];
   drafts?: Draft[];
@@ -55,17 +56,15 @@ type Data = {
 };
 type View = "waiting" | "drafts" | null;
 export type Mailbox = { email: string; name?: string; photo?: string };
-const tabs = {
-  candidate: "Candidates",
-  client: "Potential clients",
-  general: "General inquiries",
-} as const;
-type Category = keyof typeof tabs;
+const tabs = { candidate: "Recruits", client: "Clients", all: "All" } as const;
+type TabKey = keyof typeof tabs;
+type Category = "candidate" | "client" | "general";
 
 export default function CandidateReviews({
   live,
   visible,
-  initialTab,
+  mails,
+  onMailCount,
   onCount,
   inline = false,
   onProfile,
@@ -74,7 +73,8 @@ export default function CandidateReviews({
 }: {
   live: boolean;
   visible: boolean;
-  initialTab: "all" | "client";
+  mails: boolean;
+  onMailCount: (n: number) => void;
   onCount: (n: number) => void;
   inline?: boolean;
   onProfile: (id: string) => void;
@@ -85,11 +85,8 @@ export default function CandidateReviews({
   const closeButton = useRef<HTMLButtonElement>(null);
   const [count, setCount] = useState<number>();
   const [counts, setCounts] = useState<Data["counts"]>();
-  const [chosen, setTab] = useState<Category>("candidate");
-  const [query, setQuery] = useState<InboxQuery>({
-    ...defaultInboxQuery,
-    category: initialTab === "all" ? "" : initialTab,
-  });
+  const [chosen, setTab] = useState<TabKey>("candidate");
+  const [query, setQuery] = useState<InboxQuery>(defaultInboxQuery);
   const tab = inline ? query.category || "all" : chosen;
   const filterString = inline
     ? new URLSearchParams(
@@ -128,6 +125,7 @@ export default function CandidateReviews({
       (view ?? "count") +
       "&page=" +
       page +
+      (mails ? "&folder=mails" : "") +
       (view === "waiting" ? "&tab=" + tab + "&" + filterString : "");
     void requestJson<Data>(url).then(
       (result) => {
@@ -142,6 +140,7 @@ export default function CandidateReviews({
           setCount(result.count);
           onCount(result.count);
         }
+        if (result.mailCount !== undefined) onMailCount(result.mailCount);
         if (result.counts) setCounts(result.counts);
         setData(result);
       },
@@ -152,7 +151,18 @@ export default function CandidateReviews({
     return () => {
       current = false;
     };
-  }, [live, page, view, tab, refresh, onCount, filterString, inline]);
+  }, [
+    live,
+    page,
+    view,
+    tab,
+    refresh,
+    onCount,
+    onMailCount,
+    mails,
+    filterString,
+    inline,
+  ]);
 
   // A cold Apps Script deployment can take several seconds. Load it separately
   // from the queue and share the result across all visible Gmail entries.
@@ -210,7 +220,7 @@ export default function CandidateReviews({
         body: JSON.stringify({ id, version, action }),
       });
       // Reflect the successful change while the refreshed list loads profiles.
-      if (!reviewed && counts?.[category] && count) {
+      if (!mails && !reviewed && counts?.[category] && count) {
         setCounts({ ...counts, [category]: counts[category] - 1 });
         setCount(count - 1);
         onCount(count - 1);
@@ -251,7 +261,7 @@ export default function CandidateReviews({
           value={tab}
           aria-label="Review categories"
           variant="fullWidth"
-          onChange={(_, next: Category) => {
+          onChange={(_, next: TabKey) => {
             setTab(next);
             reset("waiting");
           }}
@@ -268,7 +278,7 @@ export default function CandidateReviews({
             },
           }}
         >
-          {(Object.keys(tabs) as Category[]).map((key) => (
+          {(Object.keys(tabs) as TabKey[]).map((key) => (
             <Tab
               key={key}
               value={key}
@@ -290,7 +300,8 @@ export default function CandidateReviews({
                         tab === key ? "primary.contrastText" : "text.secondary",
                     }}
                   >
-                    {counts?.[key] ?? (live ? "…" : 0)}
+                    {(key === "all" ? count : counts?.[key]) ??
+                      (live ? "…" : 0)}
                   </Box>
                   <Box
                     sx={{
@@ -414,17 +425,13 @@ export default function CandidateReviews({
                             </Typography>
                             {inline && (
                               <>
-                                <Chip
-                                  label={
-                                    item.category === "candidate"
-                                      ? "Candidate"
-                                      : item.category === "client"
-                                        ? "Potential client"
-                                        : "General inquiry"
-                                  }
-                                  size="small"
-                                  variant="outlined"
-                                />
+                                {!mails && item.category !== "general" && (
+                                  <Chip
+                                    label={tabs[item.category]}
+                                    size="small"
+                                    variant="outlined"
+                                  />
+                                )}
                                 {!item.reviewed && (
                                   <Chip
                                     size="small"
@@ -653,6 +660,7 @@ export default function CandidateReviews({
       {inline ? (
         <>
           <InboxTable
+            mails={mails}
             query={query}
             change={(next) => {
               setQuery(next);
@@ -703,7 +711,7 @@ export default function CandidateReviews({
                     : counts?.client
                       ? "client"
                       : counts?.general
-                        ? "general"
+                        ? "all"
                         : "candidate",
                 );
                 reset("waiting");
@@ -773,10 +781,9 @@ export default function CandidateReviews({
           {deleting?.category === "general" && deleting.channel !== "website"
             ? "grouped inquiries"
             : "entry"}{" "}
-          for <strong>{deleting?.name}</strong> from{" "}
-          {deleting && tabs[deleting.category]}? This cannot be undone.
-          Candidate and client records and the original conversation will stay
-          intact.
+          for <strong>{deleting?.name}</strong> from {mails ? "Mails" : "Inbox"}
+          ? This cannot be undone. Candidate and client records and the original
+          conversation will stay intact.
         </DialogContent>
         <DialogActions>
           <Button

@@ -260,7 +260,7 @@ test("simple navigation, four stats, paginated table, candidate view and edit", 
   ).toBeVisible();
   await expect(page.locator("main section")).toHaveCount(4);
   await expect(page.getByRole("table")).toHaveCount(0);
-  await expect(page.getByRole("navigation").getByRole("button")).toHaveCount(5);
+  await expect(page.getByRole("navigation").getByRole("button")).toHaveCount(6);
   await page
     .getByRole("navigation")
     .getByRole("button", { name: "Recruits", exact: true })

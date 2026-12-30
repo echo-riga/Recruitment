@@ -90,18 +90,25 @@ export async function GET(req: Request) {
         more: drafts.length > pageSize,
       });
     }
+    const mails = params.get("folder") === "mails";
     const pending = isNull(inquiries.reviewedAt);
     const scope = sql`case when ${inquiries.channel}='facebook' then ${inquiries.threadId} when ${inquiries.channel}='website' then ${inquiries.id}::text else ${inquiries.sender} end`;
     const [counts] = await db
       .select({
-        candidate: sql<number>`count(*) filter (where ${inquiries.category}='candidate')::int`,
-        client: sql<number>`count(*) filter (where ${inquiries.category}='client')::int`,
-        general: sql<number>`count(distinct (${inquiries.channel}, ${scope})) filter (where ${inquiries.category}='general')::int`,
+        candidate: sql<number>`count(*) filter (where ${inquiries.channel}<>'website' and ${inquiries.category}='candidate')::int`,
+        client: sql<number>`count(*) filter (where ${inquiries.channel}<>'website' and ${inquiries.category}='client')::int`,
+        mailCount: sql<number>`count(*) filter (where ${inquiries.channel}='website')::int`,
+        general: sql<number>`count(distinct (${inquiries.channel}, ${scope})) filter (where ${inquiries.channel}<>'website' and ${inquiries.category}='general')::int`,
       })
       .from(inquiries)
       .where(pending);
     const count = counts.candidate + counts.client + counts.general;
-    const summary = { counts, count, unseen: count > 0 };
+    const summary = {
+      counts,
+      count,
+      mailCount: counts.mailCount,
+      unseen: count > 0,
+    };
     if (view === "count") return json(summary);
     const tab = z
       .enum(["all", "candidate", "client", "general"])
@@ -154,6 +161,9 @@ export async function GET(req: Request) {
       .from(inquiries)
       .where(
         and(
+          mails
+            ? eq(inquiries.channel, "website")
+            : sql`${inquiries.channel}<>'website'`,
           category === "all" ? undefined : eq(inquiries.category, category),
           channel ? eq(inquiries.channel, channel) : undefined,
           pageKind

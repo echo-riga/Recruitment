@@ -71,7 +71,7 @@ export function useAgency(
             pollConfigured?: boolean;
           }>("/api/agency", { cache: "no-store" });
           if (!cancelled) {
-            setClients(data.clients);
+            setClients(clientSchema.array().parse(data.clients));
             setFacebookConfigured(data.facebookConfigured === true);
             setInquiryConfigured(data.inquiryConfigured === true);
             setGmailConfigured(data.gmailConfigured === true);

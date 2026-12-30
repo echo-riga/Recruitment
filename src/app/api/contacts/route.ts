@@ -1,3 +1,5 @@
+import { origins, periods, startOfPeriod } from "@/lib/dashboard";
+import { facebookPageProfile } from "@/lib/facebook-profile";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -13,6 +15,7 @@ import {
 import {
   contactList,
   contactMetrics,
+  originalContacts,
   timelineQuery,
 } from "@/lib/contact-queries";
 import { facebookProfile } from "@/lib/facebook-profile";
@@ -26,6 +29,22 @@ const respond = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (error: string, status = 400) => respond({ error }, status);
 const options = z.object({
+  origin: z
+    .enum(
+      Object.keys(origins) as [
+        keyof typeof origins,
+        ...(keyof typeof origins)[],
+      ],
+    )
+    .optional(),
+  period: z
+    .enum(
+      Object.keys(periods) as [
+        keyof typeof periods,
+        ...(keyof typeof periods)[],
+      ],
+    )
+    .default("all"),
   record: z.uuid().optional(),
   page: z.coerce.number().int().min(0).max(100000).default(0),
   q: z.string().max(200).default(""),
@@ -51,12 +70,30 @@ export async function GET(req: Request) {
   const { record, q, source, role, exclude, page } = parsed.data;
   try {
     const db = getDb();
-    if (params.get("view") === "metrics") {
-      const { monthly, potential, converted, ...sources } = (
-        await db.execute(contactMetrics)
-      ).rows[0];
-      return respond({ monthly, potential, converted, sources });
+    const start = startOfPeriod(parsed.data.period);
+    if (params.get("view") === "avatars") {
+      const [hire, inquire] = await Promise.all([
+        facebookPageProfile("facebook"),
+        facebookPageProfile("inquiry"),
+      ]);
+      return respond({ hire, inquire });
     }
+    if (params.get("view") === "metrics") {
+      const { sources, ...mail } = (
+        await db.execute(contactMetrics(start, startOfPeriod("month")!))
+      ).rows[0];
+      return respond({ sources: sources ?? {}, mail });
+    }
+    const origin = parsed.data.origin;
+    const allowed = origin
+      ? new Set(
+          (
+            await db.execute(
+              sql`select profile_id from (${originalContacts(start)}) profiles where origin=${origin}`,
+            )
+          ).rows.map((row) => row.profile_id),
+        )
+      : null;
     const entries = (await db.execute(contactList)).rows.map((row) => ({
       ...row,
       first: new Date(String(row.first)).toISOString(),
@@ -94,6 +131,7 @@ export async function GET(req: Request) {
     }
     const filtered = findPeople(list, q).filter(
       (p) =>
+        (!allowed || allowed.has(p.id)) &&
         (!source || p.source === source) &&
         (!role || p.roles.includes(role)) &&
         p.id !== exclude,
@@ -103,12 +141,10 @@ export async function GET(req: Request) {
     const anchors = new Map(entries.map((e) => [e.profile, e.id]));
     return respond({
       items: await Promise.all(
-        filtered
-          .slice(page * size, (page + 1) * size)
-          .map(async (p) => ({
-            ...(await display(p)),
-            record: anchors.get(p.id),
-          })),
+        filtered.slice(page * size, (page + 1) * size).map(async (p) => ({
+          ...(await display(p)),
+          record: anchors.get(p.id),
+        })),
       ),
       total: filtered.length,
     });

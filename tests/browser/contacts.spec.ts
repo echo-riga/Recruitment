@@ -133,19 +133,52 @@ test("Six-page navigation separates portfolio Mails from Inbox on desktop and mo
     return r.fulfill({
       json: p.has("record")
         ? { person, timeline, suggestions: person.matches ? [other] : [] }
-        : p.has("view")
+        : p.get("view") === "avatars"
           ? {
-              monthly: 3,
-              potential: 1,
-              converted: 1,
-              sources: { website: 2, gmail: 1, facebook: 2, directory: 0 },
+              hire: { name: "Hire", photo: "/brand/rdfs.png?hire" },
+              inquire: { name: "Inquire", photo: "/brand/rdfs.png?inquire" },
             }
-          : { items: [person], total: 1 },
+          : p.has("view")
+            ? {
+                mail: {
+                  total: 1,
+                  monthly: 1,
+                  waiting: row.reviewed ? 0 : 1,
+                  reviewed: row.reviewed ? 1 : 0,
+                },
+                sources: {
+                  website: 1,
+                  gmail: 1,
+                  hire: 1,
+                  inquire: 1,
+                  directory: 0,
+                },
+              }
+            : { items: [person], total: 1 },
     });
   });
   await page.setViewportSize({ width: 1366, height: 840 });
   await page.goto("/");
   await expect(page.getByText("Contacts by original source")).toBeVisible();
+  const chart = page
+    .locator("section")
+    .filter({ hasText: "Contacts by original source" });
+  for (const key of ["hire", "inquire", "gmail"])
+    await expect(
+      chart.locator('img[src="/brand/rdfs.png?' + key + '"]'),
+    ).toBeVisible();
+  await chart.scrollIntoViewIfNeeded();
+  await expect(
+    chart.getByText("Website").locator("..").locator("svg"),
+  ).toBeVisible();
+  await page.getByRole("combobox", { name: "Date range" }).click();
+  await page.getByRole("option", { name: "Today", exact: true }).click();
+  await chart.getByText("Website").click();
+  await page.getByText("Alex Cruz").click();
+  await page.getByLabel("Close contact").click();
+  await page.getByText("Waiting for review", { exact: true }).click();
+  await expect(page.getByText("Status: Waiting")).toBeVisible();
+  await expect(page.getByText("Received: Today")).toBeVisible();
   const nav = page.getByRole("navigation");
   const pages = [
     "Dashboard",
@@ -233,7 +266,7 @@ test("Six-page navigation separates portfolio Mails from Inbox on desktop and mo
       nav.getByRole("button", { name, exact: true }),
     ).toBeInViewport();
   await nav.getByRole("button", { name: "Dashboard" }).click();
-  await page.getByText("Converted clients").click();
+  await page.getByText("Total clients").click();
   await expect(
     page.getByRole("heading", { name: "Clients", exact: true }),
   ).toBeVisible();

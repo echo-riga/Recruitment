@@ -57,7 +57,9 @@ import ImportDialog from "./import-dialog";
 import ClientsPage from "./clients-page";
 import SettingsPage from "./settings-page";
 import CandidateReviews from "./candidate-reviews";
-import { ContactDashboard, Profile } from "./contacts";
+import Dashboard from "./dashboard";
+import { periods, updatedSince, type Period } from "@/lib/dashboard";
+import { Profile } from "./contacts";
 import { useAgency } from "./use-agency";
 import { paintLoadingState } from "@/lib/request";
 
@@ -74,6 +76,9 @@ type Page = (typeof navItems)[number]["label"];
 export default function Workspace() {
   const data = useRecruitment();
   const agency = useAgency(data.mode, data.signedIn);
+  const [period, setPeriod] = useState<Period>("all"),
+    [range, setRange] = useState<Period>("all"),
+    [status, setStatus] = useState("");
   const [page, setPage] = useState<Page>("Dashboard"),
     [mailCount, setMailCount] = useState<number>(),
     [waiting, setWaiting] = useState<number>(),
@@ -96,7 +101,7 @@ export default function Workspace() {
   );
   const visible = useMemo(
     () =>
-      filterCandidates(data.candidates, filters)
+      filterCandidates(updatedSince(data.candidates, range), filters)
         .filter((c) =>
           `${c.firstName} ${c.lastName} ${c.email} ${c.residence}`
             .toLowerCase()
@@ -107,7 +112,7 @@ export default function Workspace() {
             `${b.firstName} ${b.lastName}`,
           ),
         ),
-    [data.candidates, filters, search],
+    [data.candidates, filters, search, range],
   );
   const currentPage = Math.min(
     pageIndex,
@@ -127,7 +132,14 @@ export default function Workspace() {
       Add candidate
     </Button>
   );
-  const changePage = (next: Page) => {
+  const changePage = (next: Page, status = "", date: Period = "all") => {
+    setRange(date);
+    setStatus(status);
+    if (next === "Recruits") {
+      setSearch("");
+      setFilters({ ...emptyFilters, status });
+      setPageIndex(0);
+    }
     setPage(next);
     setReviewView(null);
     setRecord("");
@@ -439,6 +451,8 @@ export default function Workspace() {
           )}
           <CandidateReviews
             key={isList ? page : "shortcut"}
+            initialStatus={status}
+            initialRange={range}
             mails={page === "Mails"}
             onMailCount={setMailCount}
             visible={page === "Recruits" || isList}
@@ -472,70 +486,30 @@ export default function Workspace() {
           />
         )}
         {isList ? null : page === "Clients" ? (
-          <ClientsPage data={agency} onProfile={live ? setRecord : undefined} />
+          <ClientsPage
+            initialStatus={status}
+            range={range}
+            clearRange={() => setRange("all")}
+            data={agency}
+            onProfile={live ? setRecord : undefined}
+          />
         ) : page === "Settings" ? (
           <SettingsPage data={agency} />
         ) : page === "Dashboard" ? (
-          <Box sx={{ overflowY: "auto", minHeight: 0, flex: 1 }}>
-            {live && (
-              <ContactDashboard
-                mailCount={mailCount}
-                waiting={waiting}
-                open={changePage}
-              />
-            )}
-            <Box
-              sx={{
-                display: "grid",
-                gridTemplateColumns: {
-                  xs: "1fr",
-                  sm: "1fr 1fr",
-                  lg: "repeat(4,1fr)",
-                },
-                gap: 3,
-              }}
-            >
-              {[
-                { label: "Total candidates", value: data.candidates.length },
-                {
-                  label: "Licensed advisors",
-                  value: data.candidates.filter((c) => c.status === "Licensed")
-                    .length,
-                },
-                {
-                  label: "In progress",
-                  value: data.candidates.filter(
-                    (c) => c.status === "In Progress",
-                  ).length,
-                },
-                {
-                  label: "Passed examination",
-                  value: data.candidates.filter((c) => c.exam === "Passed")
-                    .length,
-                },
-              ].map((stat) => (
-                <Paper
-                  key={stat.label}
-                  variant="outlined"
-                  component="section"
-                  aria-label={stat.label}
-                  sx={{ p: 3 }}
-                >
-                  <Typography
-                    component="h2"
-                    sx={{ fontSize: 21, color: "text.secondary", mb: 2 }}
-                  >
-                    {stat.label}
-                  </Typography>
-                  <Typography
-                    sx={{ fontSize: 52, fontWeight: 600, lineHeight: 1.2 }}
-                  >
-                    {stat.value}
-                  </Typography>
-                </Paper>
-              ))}
-            </Box>
-          </Box>
+          <Dashboard
+            clientState={
+              agency.loading ? "loading" : agency.loadFailed ? "error" : "ready"
+            }
+            retry={agency.retry}
+            live={live}
+            clients={agency.clients}
+            candidates={data.candidates}
+            period={period}
+            setPeriod={setPeriod}
+            open={changePage}
+            profile={setRecord}
+            revision={mailCount}
+          />
         ) : (
           <Paper
             variant="outlined"
@@ -620,6 +594,15 @@ export default function Workspace() {
                   {visible.length}{" "}
                   {visible.length === 1 ? "candidate" : "candidates"}
                 </Typography>
+                {range !== "all" && (
+                  <Chip
+                    label={"Updated: " + periods[range]}
+                    onDelete={() => {
+                      setRange("all");
+                      setPageIndex(0);
+                    }}
+                  />
+                )}
                 {activeFilters.length > 0 && (
                   <>
                     <Typography color="text.secondary" sx={{ mr: 1 }}>
@@ -641,6 +624,7 @@ export default function Workspace() {
                     <Button
                       onClick={() => {
                         setFilters({ ...emptyFilters });
+                        setRange("all");
                         setPageIndex(0);
                       }}
                     >
@@ -853,7 +837,7 @@ export default function Workspace() {
         <FilterDialog
           resumes={data.resumes}
           filters={filters}
-          candidates={data.candidates}
+          candidates={updatedSince(data.candidates, range)}
           busy={data.busy}
           error={data.error}
           onClose={() => {
@@ -863,7 +847,8 @@ export default function Workspace() {
             if (
               await data.logFilter(
                 next,
-                filterCandidates(data.candidates, next).length,
+                filterCandidates(updatedSince(data.candidates, range), next)
+                  .length,
               )
             ) {
               setFilters({ ...next });

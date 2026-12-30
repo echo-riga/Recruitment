@@ -50,6 +50,13 @@
       "when": 1798604425909,
       "tag": "0006_contact_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798643351158,
+      "tag": "0007_client_status",
+      "breakpoints": true
     }
   ]
 }

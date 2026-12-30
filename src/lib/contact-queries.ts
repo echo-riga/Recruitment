@@ -1,3 +1,4 @@
+import { pageCredentials } from "./facebook-pages";
 import { sql } from "drizzle-orm";
 
 // Omit note bodies, messages, résumés and application details from list queries.
@@ -23,23 +24,26 @@ r.first_at as first,greatest(m.changed,n.latest,r.recorded_at) as last
 from members m join contact_records r on r.id=m.id
 left join (select profile_id,max(created_at) latest from contact_notes group by profile_id) n using(profile_id)`;
 
-export const contactMetrics = sql`
-with profiles as (
- select r.profile_id,r.source,bool_or(c.id is not null) as client,
- bool_or(i.category='client') as quote,
- bool_or(c.id is not null and r.source<>'directory' and r.recorded_at>=r.first_at) as converted
- from contact_records r left join clients c on c.id=r.id left join recruit_inquiries i on i.id=r.id
- group by r.profile_id,r.source
-)
-select count(*) filter(where quote and not client)::int as potential,
-count(*) filter(where converted)::int as converted,
-count(*) filter(where source='website')::int as website,
-count(*) filter(where source='facebook')::int as facebook,
-count(*) filter(where source='gmail')::int as gmail,
-count(*) filter(where source='directory')::int as directory,
-(select count(*)::int from recruit_inquiries where received_at>=
-(date_trunc('month',now() at time zone 'Asia/Manila') at time zone 'Asia/Manila')) as monthly
-from profiles`;
+export function originalContacts(start: string | null) {
+  const hire = pageCredentials("facebook")?.id ?? null;
+  const inquire = pageCredentials("inquiry")?.id ?? null;
+  return sql`select distinct on (r.profile_id) r.profile_id,
+ case when r.source<>'facebook' then r.source
+ when split_part(i.thread_id,':',1)=${hire} then 'hire'
+ when split_part(i.thread_id,':',1)=${inquire} then 'inquire'
+ else 'facebook' end as origin
+ from contact_records r left join recruit_inquiries i on i.id=r.id and i.channel='facebook'
+ where ${start ? sql`r.first_at>=${start}::timestamptz` : sql`true`}
+ order by r.profile_id, i.received_at nulls last,r.id`;
+}
+export function contactMetrics(start: string | null, month: string) {
+  return sql`with grouped as (select origin,count(*)::int as n from (${originalContacts(start)}) original group by origin)
+ select (select json_object_agg(origin,n) from grouped) as sources,
+ count(*)::int as total,count(*) filter(where reviewed_at is null)::int as waiting,
+ count(*) filter(where reviewed_at is not null)::int as reviewed,
+ count(*) filter(where received_at>=${month}::timestamptz)::int as monthly
+ from recruit_inquiries where channel='website' and ${start ? sql`received_at>=${start}::timestamptz` : sql`true`}`;
+}
 
 export const timelineQuery = (id: string) => sql`
 with records as (select * from contact_records where profile_id=${id})

@@ -26,6 +26,7 @@ import {
   Typography,
 } from "@mui/material";
 import { Filter, Globe, Search, X } from "lucide-react";
+import { periods, type Period } from "@/lib/dashboard";
 import { EmptyTableRow } from "./empty-table-row";
 import { LoadingState } from "./loading-feedback";
 import type { Inquiry, Mailbox } from "./candidate-reviews";
@@ -53,7 +54,12 @@ const filterFields = {
 type FilterKey = keyof typeof filterFields;
 const emptyFilters = { source: "", category: "", status: "", date: "" };
 type Filters = typeof emptyFilters;
-export const defaultInboxQuery = { ...emptyFilters, q: "", size: "10" };
+export const defaultInboxQuery = {
+  ...emptyFilters,
+  period: "all" as Period,
+  q: "",
+  size: "10",
+};
 export type InboxQuery = typeof defaultInboxQuery;
 const date = new Intl.DateTimeFormat("en-PH", {
   dateStyle: "medium",
@@ -266,7 +272,7 @@ export default function InboxTable({
   const active = (Object.keys(emptyFilters) as (keyof Filters)[]).filter(
     (k) => query[k],
   );
-  const filtered = !!(active.length || query.q);
+  const filtered = !!(active.length || query.period !== "all" || query.q);
   const count = total ?? items?.length ?? 0;
   return (
     <>
@@ -351,6 +357,12 @@ export default function InboxTable({
                     ? "Loading messages..."
                     : "Loading inquiries..."}
             </Typography>
+            {query.period !== "all" && (
+              <Chip
+                label={"Received: " + periods[query.period]}
+                onDelete={() => change({ ...query, period: "all" })}
+              />
+            )}{" "}
             {active.map((k) => {
               const label = k === "date" ? "Received" : filterFields[k].label;
               const value =
@@ -369,7 +381,11 @@ export default function InboxTable({
               );
             })}
             {active.length > 0 && (
-              <Button onClick={() => change({ ...query, ...emptyFilters })}>
+              <Button
+                onClick={() =>
+                  change({ ...query, ...emptyFilters, period: "all" })
+                }
+              >
                 Clear filters
               </Button>
             )}

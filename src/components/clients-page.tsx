@@ -1,4 +1,5 @@
 "use client";
+import { periods, updatedSince, type Period } from "@/lib/dashboard";
 import { EmptyTableRow } from "./empty-table-row";
 import { useMemo, useState, type FormEvent, type MouseEvent } from "react";
 import {
@@ -35,7 +36,12 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { clientFields, clientSchema, type Client } from "@/lib/agency";
+import {
+  clientStatuses,
+  clientFields,
+  clientSchema,
+  type Client,
+} from "@/lib/agency";
 import { exportClients } from "@/lib/spreadsheets";
 import { paintLoadingState } from "@/lib/request";
 import { useAgency } from "./use-agency";
@@ -49,6 +55,7 @@ const emptyClientFilters: ClientFilters = {
   email: "",
   phone: "",
   address: "",
+  status: "",
   notes: "",
   mode: "AND",
 };
@@ -57,7 +64,11 @@ function filterClients(clients: Client[], filters: ClientFilters) {
   const active = fields.filter((field) => filters[field].trim());
   return clients.filter((client) => {
     const matches = active.map((field) =>
-      client[field].toLowerCase().includes(filters[field].trim().toLowerCase()),
+      field === "status"
+        ? client.status === filters.status
+        : client[field]
+            .toLowerCase()
+            .includes(filters[field].trim().toLowerCase()),
     );
     return (
       !matches.length ||
@@ -66,14 +77,23 @@ function filterClients(clients: Client[], filters: ClientFilters) {
   });
 }
 export default function ClientsPage({
+  range,
+  clearRange,
+  initialStatus = "",
   data,
   onProfile,
 }: {
+  range: Period;
+  clearRange: () => void;
+  initialStatus?: string;
   data: Agency;
   onProfile?: (id: string) => void;
 }) {
   const [search, setSearch] = useState(""),
-    [filters, setFilters] = useState<ClientFilters>({ ...emptyClientFilters }),
+    [filters, setFilters] = useState<ClientFilters>({
+      ...emptyClientFilters,
+      status: initialStatus,
+    }),
     [filterOpen, setFilterOpen] = useState(false),
     [importOpen, setImportOpen] = useState(false),
     [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null),
@@ -85,14 +105,14 @@ export default function ClientsPage({
     } | null>(null);
   const rows = useMemo(
     () =>
-      filterClients(data.clients, filters)
+      filterClients(updatedSince(data.clients, range), filters)
         .filter((c) =>
           `${c.name} ${c.email} ${c.phone} ${c.address}`
             .toLowerCase()
             .includes(search.trim().toLowerCase()),
         )
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [data.clients, filters, search],
+    [data.clients, filters, search, range],
   );
   const activeFilters = fields.filter((field) => filters[field].trim());
   const addButton = (
@@ -107,6 +127,7 @@ export default function ClientsPage({
             email: "",
             phone: "",
             address: "",
+            status: "New",
             notes: "",
             updatedAt: new Date().toISOString(),
           },
@@ -214,6 +235,15 @@ export default function ClientsPage({
             <Typography color="text.secondary" sx={{ mr: 1 }}>
               {rows.length} {rows.length === 1 ? "client" : "clients"}
             </Typography>
+            {range !== "all" && (
+              <Chip
+                label={"Updated: " + periods[range]}
+                onDelete={() => {
+                  clearRange();
+                  setPage(0);
+                }}
+              />
+            )}
             {activeFilters.length > 0 && (
               <>
                 <Typography color="text.secondary" sx={{ mr: 1 }}>
@@ -235,6 +265,7 @@ export default function ClientsPage({
                 <Button
                   onClick={() => {
                     setFilters({ ...emptyClientFilters });
+                    clearRange();
                     setPage(0);
                   }}
                 >
@@ -268,6 +299,7 @@ export default function ClientsPage({
                 <TableCell>Name</TableCell>
                 <TableCell>Email</TableCell>
                 <TableCell>Phone</TableCell>
+                <TableCell>Status</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -316,11 +348,12 @@ export default function ClientsPage({
                   </TableCell>
                   <TableCell>{c.email || "--"}</TableCell>
                   <TableCell>{c.phone || "--"}</TableCell>
+                  <TableCell>{c.status}</TableCell>
                 </TableRow>
               ))}
               {!rows.length && (
                 <EmptyTableRow
-                  columns={3}
+                  columns={4}
                   message={
                     data.clients.length
                       ? activeFilters.length
@@ -407,7 +440,7 @@ export default function ClientsPage({
       {filterOpen && (
         <ClientFilterDialog
           filters={filters}
-          clients={data.clients}
+          clients={updatedSince(data.clients, range)}
           onClose={() => setFilterOpen(false)}
           onApply={(next) => {
             setFilters(next);
@@ -492,16 +525,38 @@ function ClientFilterDialog({
               gap: 3,
             }}
           >
-            {fields.map((field) => (
-              <TextField
-                key={field}
-                label={clientFields[field]}
-                value={draft[field]}
-                onChange={(e) =>
-                  setDraft({ ...draft, [field]: e.target.value })
-                }
-              />
-            ))}
+            {fields.map((field) =>
+              field === "status" ? (
+                <TextField
+                  key={field}
+                  select
+                  label="Status"
+                  value={draft.status || "all"}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      status: e.target.value === "all" ? "" : e.target.value,
+                    })
+                  }
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {clientStatuses.map((v) => (
+                    <MenuItem key={v} value={v}>
+                      {v}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              ) : (
+                <TextField
+                  key={field}
+                  label={clientFields[field]}
+                  value={draft[field]}
+                  onChange={(e) =>
+                    setDraft({ ...draft, [field]: e.target.value })
+                  }
+                />
+              ),
+            )}
           </Box>
           <Typography sx={{ mt: 3, fontWeight: 600 }} role="status">
             {filterClients(clients, draft).length} matching clients
@@ -581,6 +636,28 @@ function ClientDialog({
             >
               {Object.entries(clientFields).map(([key, label]) => {
                 const field = key as keyof typeof clientFields;
+                if (editing && field === "status")
+                  return (
+                    <TextField
+                      key={field}
+                      select
+                      disabled={data.busy}
+                      label="Status"
+                      value={draft.status}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          status: e.target.value as Client["status"],
+                        })
+                      }
+                    >
+                      {clientStatuses.map((v) => (
+                        <MenuItem key={v} value={v}>
+                          {v}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  );
                 return editing ? (
                   <TextField
                     disabled={data.busy}

@@ -15,7 +15,6 @@ import {
   Typography,
 } from "@mui/material";
 import {
-  ArrowRight,
   Globe,
   Mail,
   MessageCircle,
@@ -23,13 +22,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import {
-  sources,
-  type Person,
-  type Detail,
-  type Metrics,
-  type Source,
-} from "@/lib/contacts";
+import { sources, type Person, type Detail, type Source } from "@/lib/contacts";
 import { requestJson } from "@/lib/request";
 import { LoadingState } from "./loading-feedback";
 
@@ -70,7 +63,7 @@ function SourceLabel({ source }: { source: Source }) {
     </Box>
   );
 }
-function useContacts<T>(query: string | null, revision = 0, wait = 0) {
+export function useContacts<T>(query: string | null, revision = 0, wait = 0) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
@@ -111,7 +104,7 @@ function useContacts<T>(query: string | null, revision = 0, wait = 0) {
 const compact = {
   "& .MuiButton-root": { minHeight: 40, px: 1.5, fontSize: 15 },
 };
-function Identity({ person: p }: { person: Person }) {
+export function Identity({ person: p }: { person: Person }) {
   return (
     <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
       <Typography sx={{ fontWeight: 650, fontSize: 17 }}>{p.name}</Typography>
@@ -554,130 +547,5 @@ export function Profile({
         )}
       </Stack>
     </Drawer>
-  );
-}
-
-export function ContactDashboard({
-  mailCount,
-  waiting,
-  open,
-}: {
-  mailCount?: number;
-  waiting?: number;
-  open: (name: "Inbox" | "Clients" | "Mails") => void;
-}) {
-  const { data, feedback } = useContacts<Metrics>("view=metrics");
-  if (!data) return feedback;
-  const total = Object.values(data.sources).reduce((a, b) => a + b, 0);
-  return (
-    <>
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: { xs: "1fr 1fr", lg: "repeat(4,1fr)" },
-          gap: 2,
-          mb: 2,
-        }}
-      >
-        {(
-          [
-            {
-              label: "Waiting for review",
-              value: waiting ?? "…",
-              target: "Inbox",
-            },
-            {
-              label: "Inquiries this month",
-              value: data.monthly,
-              target: "Inbox",
-            },
-            {
-              label: "Mails awaiting review",
-              value: mailCount ?? "...",
-              target: "Mails",
-            },
-            {
-              label: "Converted clients",
-              value: data.converted,
-              target: "Clients",
-            },
-          ] as const
-        ).map((stat) => {
-          const { label, value, target } = stat;
-          return (
-            <Paper key={label} variant="outlined" sx={{ overflow: "hidden" }}>
-              <ListItemButton
-                onClick={() => open(target)}
-                sx={{ p: 2.5, height: "100%", display: "block" }}
-              >
-                <Typography sx={{ fontSize: 16, color: "text.secondary" }}>
-                  {label}
-                </Typography>
-                <Stack
-                  direction="row"
-                  sx={{
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    mt: 1,
-                  }}
-                >
-                  <Typography
-                    sx={{ fontSize: 34, fontWeight: 650, lineHeight: 1.2 }}
-                  >
-                    {value}
-                  </Typography>
-                  <ArrowRight size={20} color="#b52236" />
-                </Stack>
-              </ListItemButton>
-            </Paper>
-          );
-        })}
-      </Box>
-      <Paper variant="outlined" sx={{ p: 2.5, mb: 3 }}>
-        <Stack
-          direction="row"
-          sx={{ justifyContent: "space-between", alignItems: "center", mb: 2 }}
-        >
-          <Typography variant="h2" sx={{ fontSize: 21 }}>
-            Contacts by original source
-          </Typography>
-          <Typography color="text.secondary" sx={{ fontSize: 15 }}>
-            {total} contacts
-          </Typography>
-        </Stack>
-        {(Object.keys(sources) as Source[]).map((key) => (
-          <Box
-            key={key}
-            sx={{
-              display: "grid",
-              gridTemplateColumns: "120px 1fr 45px",
-              alignItems: "center",
-              gap: 1,
-              my: 1,
-            }}
-          >
-            <SourceLabel source={key} />
-            <Box sx={{ height: 11, borderRadius: 4, bgcolor: "#eef1f5" }}>
-              <Box
-                sx={{
-                  bgcolor: colors[key],
-                  width: (100 * data.sources[key]) / (total || 1) + "%",
-                  height: "100%",
-                  borderRadius: 4,
-                }}
-              />
-            </Box>
-            <Typography
-              sx={{ fontSize: 16, textAlign: "right", fontWeight: 600 }}
-            >
-              {data.sources[key]}
-            </Typography>
-          </Box>
-        ))}
-      </Paper>
-      <Typography variant="h2" sx={{ fontSize: 21, mb: 2 }}>
-        Recruitment
-      </Typography>
-    </>
   );
 }

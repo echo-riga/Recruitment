@@ -1,0 +1,1 @@
+ALTER TABLE "clients" ADD COLUMN "status" text DEFAULT 'New' NOT NULL;

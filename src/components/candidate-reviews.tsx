@@ -25,6 +25,7 @@ import type { Details } from "@/lib/messenger-extract";
 import { requestJson } from "@/lib/request";
 import { LoadingState } from "./loading-feedback";
 
+import type { Period } from "@/lib/dashboard";
 import InboxTable, { defaultInboxQuery, type InboxQuery } from "./inbox-table";
 export type Inquiry = {
   pageKind?: "facebook" | "inquiry";
@@ -64,6 +65,8 @@ export default function CandidateReviews({
   live,
   visible,
   mails,
+  initialStatus,
+  initialRange,
   onMailCount,
   onCount,
   inline = false,
@@ -74,6 +77,8 @@ export default function CandidateReviews({
   live: boolean;
   visible: boolean;
   mails: boolean;
+  initialStatus: string;
+  initialRange: Period;
   onMailCount: (n: number) => void;
   onCount: (n: number) => void;
   inline?: boolean;
@@ -86,7 +91,11 @@ export default function CandidateReviews({
   const [count, setCount] = useState<number>();
   const [counts, setCounts] = useState<Data["counts"]>();
   const [chosen, setTab] = useState<TabKey>("candidate");
-  const [query, setQuery] = useState<InboxQuery>(defaultInboxQuery);
+  const [query, setQuery] = useState<InboxQuery>({
+    ...defaultInboxQuery,
+    status: initialStatus,
+    period: initialRange,
+  });
   const tab = inline ? query.category || "all" : chosen;
   const filterString = inline
     ? new URLSearchParams(

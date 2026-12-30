@@ -1,3 +1,4 @@
+import type { Client } from "@/lib/agency";
 import {
   pgTable,
   uuid,
@@ -56,6 +57,7 @@ export const clients = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull().default(""),
     phone: text("phone").notNull().default(""),
+    status: text("status").$type<Client["status"]>().notNull().default("New"),
     address: text("address").notNull().default(""),
     notes: text("notes").notNull().default(""),
     updatedAt: text("updated_at").notNull(),

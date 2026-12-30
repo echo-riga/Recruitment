@@ -64,8 +64,14 @@ test("clients can be added, viewed, edited, searched, and deleted with persisten
       .getByText("Pasig", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Active", exact: true }).click();
   await page.getByLabel("Phone", { exact: true }).fill("09999999999");
   await page.getByRole("button", { name: "Save client", exact: true }).click();
+  await open(page, "Dashboard");
+  await page.getByText("Active", { exact: true }).click();
+  await expect(page.getByText("Status: Active")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.locator("tbody")).toContainText("09999999999");
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   const filters = page.getByRole("dialog", { name: "Filter clients" });

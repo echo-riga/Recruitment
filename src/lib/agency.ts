@@ -1,10 +1,18 @@
 import { z } from "zod";
+export const clientStatuses = [
+  "New",
+  "For Follow-up",
+  "Active",
+  "Inactive",
+  "Did Not Proceed",
+] as const;
 export const clientSchema = z.object({
   id: z.string().uuid(),
   name: z.string().trim().min(1, "Name is required").max(200),
   email: z.union([z.string().trim().email(), z.literal("")]),
   phone: z.string().trim().max(40),
   address: z.string().trim().max(500),
+  status: z.enum(clientStatuses).default("New"),
   notes: z.string().max(5000),
   updatedAt: z.string().datetime(),
 });
@@ -15,6 +23,7 @@ export const clientFields = {
   phone: "Phone",
   address: "Address",
   notes: "Notes",
+  status: "Status",
 } as const;
 export const clientFieldKeys = Object.keys(
   clientFields,
@@ -32,6 +41,7 @@ export function reviewClientImport(
       email: row.email ?? "",
       phone: row.phone ?? "",
       address: row.address ?? "",
+      status: row.status?.trim() || undefined,
       notes: row.notes ?? "",
       updatedAt: new Date().toISOString(),
     });
@@ -78,7 +88,10 @@ export function reviewClientImport(
         ...match,
         ...Object.fromEntries(
           clientFieldKeys
-            .filter((key) => client[key] !== "")
+            .filter(
+              (key) =>
+                client[key] !== "" && (key !== "status" || row.status?.trim()),
+            )
             .map((key) => [key, client[key]]),
         ),
         updatedAt: client.updatedAt,

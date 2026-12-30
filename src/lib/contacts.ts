@@ -54,12 +54,6 @@ export type Detail = {
   suggestions: Person[];
   timeline: EventRow[];
 };
-export type Metrics = {
-  monthly: number;
-  potential: number;
-  converted: number;
-  sources: Record<Source, number>;
-};
 
 function digits(s: string) {
   return s.replace(/\D/g, "").replace(/^63(?=9\d{9}$)/, "0");

@@ -1,3 +1,4 @@
+import { periods, startOfPeriod } from "@/lib/dashboard";
 import { pageCredentials, threadPage } from "@/lib/facebook-pages";
 import { pageLabels } from "@/lib/messenger-welcome";
 import { applicationFields, missingFields } from "@/lib/recruitment-intake";
@@ -125,6 +126,14 @@ export async function GET(req: Request) {
         size: z.enum(["10", "25", "50"]).optional(),
         q: z.string().trim().max(200).optional(),
         status: z.enum(["waiting", "reviewed", "progress"]).optional(),
+        period: z
+          .enum(
+            Object.keys(periods) as [
+              keyof typeof periods,
+              ...(keyof typeof periods)[],
+            ],
+          )
+          .default("all"),
         date: z.iso.date().optional(),
       })
       .safeParse(Object.fromEntries(params));
@@ -133,6 +142,7 @@ export async function GET(req: Request) {
         { error: "Invalid inbox filters." },
         { status: 400 },
       );
+    const start = startOfPeriod(filters.data.period);
     const { source, status, date, q, size } = filters.data;
     const pageSize = size ? Number(size) : defaultSize;
     const pageKind =
@@ -207,6 +217,7 @@ export async function GET(req: Request) {
       .leftJoin(candidates, eq(candidates.id, candidateKey))
       .where(
         and(
+          start ? sql`${latest.receivedAt}>=${start}::timestamptz` : undefined,
           q
             ? sql`strpos(lower(concat_ws(' ',${latest.sender},${latest.subject},${latest.message},
           ${latest.contact}->>'name',${latest.contact}->>'email',${latest.contact}->>'phone',

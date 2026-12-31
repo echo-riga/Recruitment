@@ -8,7 +8,6 @@ import {
   recruitInquiries as reviews,
   contactRecords,
   resumes,
-  messengerThreads,
 } from "@/db/schema";
 import { candidateSchema } from "./model";
 import { clientSchema } from "./agency";
@@ -23,12 +22,14 @@ export const reviewAction = z.discriminatedUnion("action", [
     previous: z.string().max(5000),
   }),
   base.extend({
-    action: z.enum(["candidate", "client"]),
-    name: z.string().trim().min(1).max(200),
-    email: clientSchema.shape.email,
-    phone: clientSchema.shape.phone,
-    address: clientSchema.shape.address,
+    action: z.literal("candidate"),
     previous: z.string().max(5000),
+    record: candidateSchema.omit({ id: true, source: true, updatedAt: true }),
+  }),
+  base.extend({
+    action: z.literal("client"),
+    previous: z.string().max(5000),
+    record: clientSchema.omit({ id: true, source: true, updatedAt: true }),
   }),
 ]);
 type Transfer = Extract<
@@ -37,7 +38,8 @@ type Transfer = Extract<
 >;
 type Tx = Parameters<Parameters<NeonDatabase["transaction"]>[0]>[0];
 export async function transfer(tx: Tx, input: Transfer, scope: SQL) {
-  const { id, version, action, name, email, phone, address } = input;
+  const { id, version, action } = input;
+  const { email } = input.record;
   const [row] = await tx
     .select()
     .from(reviews)
@@ -71,40 +73,12 @@ export async function transfer(tx: Tx, input: Transfer, scope: SQL) {
   if (existing) return false;
   const record = crypto.randomUUID(),
     updatedAt = new Date().toISOString();
-  const common = { id: record, email, phone, updatedAt, notes: input.previous };
-  if (action === "client") {
-    await tx
-      .insert(clients)
-      .values(clientSchema.parse({ ...common, name, address, status: "New" }));
+  if (input.action === "client") {
+    await tx.insert(clients).values({ ...input.record, id: record, updatedAt });
   } else {
-    const submitted = row.contact?.application;
-    const [thread] =
-      row.category === "candidate" && !submitted
-        ? await tx
-            .select()
-            .from(messengerThreads)
-            .where(eq(messengerThreads.id, row.threadId))
-        : [];
-    const d = submitted ?? thread?.state.draft;
-    const parts = name.split(/\s+/);
-    const unchanged =
-      [d?.firstName, d?.lastName].filter(Boolean).join(" ") === name;
-    const candidate = candidateSchema.parse({
-      ...common,
-      firstName:
-        unchanged && d?.firstName ? d.firstName : parts.slice(0, -1).join(" "),
-      lastName: unchanged && d?.lastName ? d.lastName : parts.at(-1),
-      birthDate: d?.birthDate ?? "",
-      age: d?.age ?? null,
-      degree: d?.degree ?? "",
-      employment: d?.employment ?? "",
-      residence: address,
-      exam: "Unknown",
-      debriefing: "Unknown",
-      status: "In Progress",
-      notes: [d?.notes, input.previous].filter(Boolean).join("\n"),
-    });
-    await tx.insert(candidates).values(candidate);
+    await tx
+      .insert(candidates)
+      .values({ ...input.record, id: record, updatedAt });
     if (row.contact?.cvPath)
       await tx
         .insert(resumes)

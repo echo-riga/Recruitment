@@ -306,6 +306,17 @@ export async function GET(req: Request) {
             contact.addedTo ?? (row.linkedCandidate ? "candidate" : undefined),
           hasCv: !!contact.cvPath,
           prefill: {
+            ...(category === "candidate"
+              ? {
+                  firstName: person.firstName,
+                  lastName: person.lastName,
+                  birthDate: person.birthDate,
+                  degree: person.degree,
+                  age: person.age,
+                  employment: person.employment,
+                  notes: person.notes,
+                }
+              : {}),
             name: contact.name || applicant || profile?.name || "",
             email:
               contact.email ||

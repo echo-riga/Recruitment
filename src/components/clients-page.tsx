@@ -594,7 +594,8 @@ function ClientFilterDialog({
     </Dialog>
   );
 }
-function ClientDialog({
+export function ClientDialog({
+  transfer = false,
   onProfile,
   client,
   isNew,
@@ -604,7 +605,9 @@ function ClientDialog({
   onProfile?: () => void;
   client: Client;
   isNew: boolean;
-  data: Agency;
+  transfer?: boolean;
+  data: Pick<Agency, "busy" | "error" | "save"> &
+    Partial<Pick<Agency, "remove">>;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState(client),
@@ -633,7 +636,13 @@ function ClientDialog({
           sx={{ display: "flex", flexDirection: "column", minHeight: 0 }}
         >
           <DialogTitle id="client-title" sx={{ pr: 8 }}>
-            {isNew ? "Add client" : editing ? "Edit client" : "Client details"}
+            {transfer
+              ? "Add to Clients"
+              : isNew
+                ? "Add client"
+                : editing
+                  ? "Edit client"
+                  : "Client details"}
             <IconButton
               aria-label="Close client details"
               onClick={onClose}
@@ -723,10 +732,17 @@ function ClientDialog({
                 value={draft.source}
                 disabled={data.busy}
                 onChange={
-                  isNew ? (source) => setDraft({ ...draft, source }) : undefined
+                  isNew && !transfer
+                    ? (source) => setDraft({ ...draft, source })
+                    : undefined
                 }
               />
             </Box>
+            {transfer && (
+              <Typography sx={{ mt: 2 }} variant="body2">
+                Saving also marks this message as reviewed.
+              </Typography>
+            )}
             {(validation || data.error) && (
               <Alert severity="error" sx={{ mt: 2 }}>
                 {validation || data.error}
@@ -750,7 +766,7 @@ function ClientDialog({
                   Cancel
                 </Button>
                 <Button variant="contained" type="submit" loading={data.busy}>
-                  Save client
+                  {transfer ? "Add to Clients" : "Save client"}
                 </Button>
               </>
             ) : (
@@ -809,7 +825,7 @@ function ClientDialog({
             loading={data.busy}
             disabled={data.busy}
             onClick={async () => {
-              if (await data.remove(client)) {
+              if (await data.remove?.(client)) {
                 setDeleting(false);
                 onClose();
               }

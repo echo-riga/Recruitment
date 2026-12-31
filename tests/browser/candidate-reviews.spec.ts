@@ -165,8 +165,14 @@ test("For Review handles reviews, links and deletions without a Recruits bell", 
   await expect(dialog.getByText("ana@example.org")).toBeVisible();
   await dialog.getByRole("button", { name: "Add to Recruits" }).click();
   const form = page.getByRole("dialog", { name: "Add to Recruits" });
-  await expect(form.getByLabel("Residence")).toHaveValue("Pasig");
-  await expect(form.getByLabel("Full name")).toHaveValue("Ana Cruz");
+  await expect(form.getByLabel("Area of residence")).toHaveValue("Pasig");
+  await expect(form.getByLabel("First name")).toHaveValue("Ana");
+  await expect(form.getByLabel("Last name")).toHaveValue("Cruz");
+  await expect(
+    form.getByRole("combobox", { name: "Exam result" }),
+  ).toBeVisible();
+  await expect(form.getByLabel("Degree")).toBeVisible();
+  await expect(form.getByLabel("Notes")).toBeVisible();
   await form.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog.getByText("Mark as reviewed")).toBeVisible();
   await mark(3);

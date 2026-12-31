@@ -14,7 +14,6 @@ import {
   Paper,
   Stack,
   Tooltip,
-  TextField,
   Chip,
   Typography,
 } from "@mui/material";
@@ -24,6 +23,10 @@ import { requestJson } from "@/lib/request";
 import { LoadingState } from "./loading-feedback";
 
 import type { Period } from "@/lib/dashboard";
+import { ClientDialog } from "./clients-page";
+import CandidateDialog, { createCandidate } from "./candidate-dialog";
+import type { Candidate } from "@/lib/model";
+import type { Client } from "@/lib/agency";
 import RecordNotes from "./record-notes";
 import InboxTable, { defaultInboxQuery, type InboxQuery } from "./inbox-table";
 type Target = "candidate" | "client";
@@ -31,7 +34,12 @@ export type Inquiry = {
   addedTo?: Target;
   notes?: string;
   hasCv?: boolean;
-  prefill?: { name: string; email: string; phone: string; address: string };
+  prefill?: Details & {
+    name: string;
+    email: string;
+    phone: string;
+    address: string;
+  };
   pageKind?: "facebook" | "inquiry";
   category: Category;
   subject?: string;
@@ -704,7 +712,7 @@ export default function CandidateReviews({
                       id: item.id,
                       version: item.version,
                       previous: item.notes ?? "",
-                      ...fields,
+                      record: fields,
                     }),
                   });
                   onAdded(target);
@@ -716,8 +724,10 @@ export default function CandidateReviews({
                   setTarget(undefined);
                   setSelected("");
                   setRefresh((n) => n + 1);
+                  return true;
                 } catch (e) {
                   setError((e as Error).message);
+                  return false;
                 } finally {
                   setPending(false);
                 }
@@ -1106,77 +1116,66 @@ function TransferDialog({
   busy: boolean;
   error: string;
   cancel: () => void;
-  save: (fields: Record<string, string>) => void;
+  save: (record: Candidate | Client) => Promise<boolean>;
 }) {
-  const recruit = target === "candidate";
-  const title = recruit ? "Add to Recruits" : "Add to Clients";
-  return (
-    <Dialog
-      open
-      fullWidth
-      maxWidth="xs"
-      onClose={busy ? undefined : cancel}
-      aria-labelledby="add-title"
-    >
-      <Box
-        component="form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save(
-            Object.fromEntries(new FormData(e.currentTarget)) as Record<
-              string,
-              string
-            >,
-          );
-        }}
-      >
-        <DialogTitle id="add-title">{title}</DialogTitle>
-        <DialogContent dividers>
-          <Stack sx={{ gap: 2, pt: 1 }}>
-            {error && <Alert severity="error">{error}</Alert>}
-            <TextField
-              required
-              label="Full name"
-              name="name"
-              defaultValue={item.prefill?.name ?? item.name}
-              helperText={
-                recruit ? "Enter both first and last name." : undefined
-              }
-              slotProps={{
-                htmlInput: { pattern: recruit ? ".*\\S\\s+\\S.*" : undefined },
-              }}
-            />
-            <TextField
-              label="Email"
-              name="email"
-              type="email"
-              defaultValue={item.prefill?.email ?? ""}
-            />
-            <TextField
-              label="Phone"
-              name="phone"
-              defaultValue={item.prefill?.phone ?? ""}
-            />
-            <TextField
-              label={recruit ? "Residence" : "Address"}
-              name="address"
-              defaultValue={item.prefill?.address ?? ""}
-            />
-            <Typography variant="body2">
-              Saving copies the details and notes, keeps the original source and
-              marks this message as reviewed.
-            </Typography>
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button disabled={busy} onClick={cancel}>
-            Cancel
-          </Button>
-          <Button type="submit" loading={busy} variant="contained">
-            {title}
-          </Button>
-        </DialogActions>
-      </Box>
-    </Dialog>
+  const [defaults] = useState(() => {
+    const p = item.prefill;
+    const name = p?.name?.trim() ?? "";
+    const parts = name.split(/\s+/);
+    const source =
+      item.pageKind === "facebook"
+        ? "hire"
+        : item.pageKind === "inquiry"
+          ? "inquire"
+          : item.channel;
+    const common = {
+      source,
+      email: p?.email ?? "",
+      phone: p?.phone ?? "",
+      notes: item.notes ?? "",
+    } as const;
+    const client: Client = {
+      ...common,
+      id: crypto.randomUUID(),
+      updatedAt: new Date().toISOString(),
+      status: "New",
+      name,
+      address: p?.address ?? "",
+    };
+    const candidate: Candidate = {
+      ...createCandidate(),
+      ...common,
+      firstName:
+        p?.firstName ??
+        (parts.length > 1 ? parts.slice(0, -1).join(" ") : name),
+      lastName: p?.lastName ?? (parts.length > 1 ? parts.at(-1)! : ""),
+      birthDate: p?.birthDate ?? "",
+      age: p?.age ?? null,
+      degree: p?.degree ?? "",
+      employment: p?.employment ?? "",
+      residence: p?.address ?? "",
+      notes: [p?.notes, item.notes].filter(Boolean).join("\n"),
+    };
+    return { client, candidate };
+  });
+  return target === "client" ? (
+    <ClientDialog
+      transfer
+      isNew
+      client={defaults.client}
+      data={{ busy, error, save }}
+      onClose={cancel}
+    />
+  ) : (
+    <CandidateDialog
+      transfer
+      isNew
+      candidate={defaults.candidate}
+      busy={busy}
+      error={error}
+      hasResume={!!item.hasCv}
+      onClose={cancel}
+      onSave={save}
+    />
   );
 }

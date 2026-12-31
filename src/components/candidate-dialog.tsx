@@ -43,6 +43,7 @@ export const createCandidate = (): Candidate => ({
   updatedAt: new Date().toISOString(),
 });
 export default function CandidateDialog({
+  transfer = false,
   onProfile,
   candidate,
   isNew,
@@ -54,15 +55,16 @@ export default function CandidateDialog({
   onResume,
   hasResume,
 }: {
+  transfer?: boolean;
   candidate: Candidate;
   isNew: boolean;
   busy: boolean;
   error: string;
   onClose: () => void;
   onSave: (c: Candidate) => Promise<boolean>;
-  onDelete: (c: Candidate) => Promise<boolean>;
+  onDelete?: (c: Candidate) => Promise<boolean>;
   onProfile?: () => void;
-  onResume: () => void;
+  onResume?: () => void;
   hasResume: boolean;
 }) {
   const [draft, setDraft] = useState(candidate),
@@ -73,11 +75,13 @@ export default function CandidateDialog({
     candidate.birthDate ? dayjs(candidate.birthDate) : null,
   );
   const [dateError, setDateError] = useState<DateValidationError>(null);
-  const title = isNew
-    ? "Add candidate"
-    : editing
-      ? "Edit candidate"
-      : "Candidate details";
+  const title = transfer
+    ? "Add to Recruits"
+    : isNew
+      ? "Add candidate"
+      : editing
+        ? "Edit candidate"
+        : "Candidate details";
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setValidation("");
@@ -291,10 +295,20 @@ export default function CandidateDialog({
                 value={draft.source}
                 disabled={busy}
                 onChange={
-                  isNew ? (source) => setDraft({ ...draft, source }) : undefined
+                  isNew && !transfer
+                    ? (source) => setDraft({ ...draft, source })
+                    : undefined
                 }
               />
             </Box>
+            {transfer && (
+              <Typography sx={{ mt: 2 }} variant="body2">
+                Saving also marks this message as reviewed.
+                {hasResume
+                  ? " The attached resume will transfer with this application."
+                  : ""}
+              </Typography>
+            )}
             {(validation || error) && (
               <Alert severity="error" sx={{ mt: 3 }} role="alert">
                 {validation || error}
@@ -322,7 +336,7 @@ export default function CandidateDialog({
                   Cancel
                 </Button>
                 <Button type="submit" variant="contained" loading={busy}>
-                  Save candidate
+                  {transfer ? "Add to Recruits" : "Save candidate"}
                 </Button>
               </>
             ) : (
@@ -393,7 +407,7 @@ export default function CandidateDialog({
             <Button
               onClick={() => {
                 setConfirming(false);
-                onResume();
+                onResume?.();
               }}
             >
               View résumé
@@ -405,7 +419,7 @@ export default function CandidateDialog({
               loading={busy}
               disabled={busy}
               onClick={async () => {
-                if (await onDelete(candidate)) {
+                if (await onDelete?.(candidate)) {
                   setConfirming(false);
                   onClose();
                 }

@@ -81,8 +81,10 @@ test("Five-page navigation combines all sources in For Review on desktop and mob
       return r.fulfill({ json: { ok: true } });
     }
     if (payload.action === "client") {
-      expect(payload.name).toBe(person.name);
+      expect(payload.record.name).toBe(person.name);
       expect(payload.previous).toBe("Check next week");
+      expect(payload.record.notes).toBe("Updated reminder");
+      expect(payload.record.status).toBe("For Follow-up");
       row.reviewed = true;
       return r.fulfill({ json: { ok: true } });
     }
@@ -259,6 +261,14 @@ test("Five-page navigation combines all sources in For Review on desktop and mob
   await mailDetails.getByRole("button", { name: "Add to Clients" }).click();
   const transfer = page.getByRole("dialog", { name: "Add to Clients" });
   await expect(transfer.getByLabel("Email")).toHaveValue(person.emails[0]);
+  await expect(transfer.getByLabel("Notes")).toHaveValue("Check next week");
+  await transfer.getByLabel("Notes").fill("Updated reminder");
+  await transfer.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "For Follow-up" }).click();
+  await expect(transfer).toContainText("Website");
+  await expect(transfer.getByRole("combobox", { name: "Source" })).toHaveCount(
+    0,
+  );
   await transfer.getByRole("button", { name: "Add to Clients" }).click();
   await expect(mails.getByRole("cell", { name: "Reviewed" })).toBeVisible();
   await expect(

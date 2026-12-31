@@ -167,12 +167,10 @@ function Tags({ person }: { person: Person }) {
 }
 type Results = { items: (Person & { record: string })[]; total: number };
 export function Profile({
-  fromReview = false,
   record,
   close,
   changed,
 }: {
-  fromReview?: boolean;
   record: string;
   close: () => void;
   changed: (action: string) => void;
@@ -336,12 +334,12 @@ export function Profile({
             </Box>
             {!mode && (
               <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                {!fromReview && !person.roles.includes("client") && (
+                {!person.roles.includes("client") && (
                   <Button variant="outlined" onClick={() => setMode("client")}>
                     Add as client
                   </Button>
                 )}
-                {!fromReview && !person.roles.includes("candidate") && (
+                {!person.roles.includes("candidate") && (
                   <Button
                     variant="outlined"
                     onClick={() => setMode("candidate")}

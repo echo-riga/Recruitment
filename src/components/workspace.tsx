@@ -478,7 +478,6 @@ export default function Workspace() {
             onMailCount={setMailCount}
             visible={reviewView === "drafts" || isList}
             inline={isList}
-            onProfile={setRecord}
             onCount={setWaiting}
             live={data.mode === "live"}
             view={reviewView}
@@ -496,7 +495,6 @@ export default function Workspace() {
         )}
         {record && live && (
           <Profile
-            fromReview={isList}
             key={record}
             record={record}
             close={() => setRecord("")}

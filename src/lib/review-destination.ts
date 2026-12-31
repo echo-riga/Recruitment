@@ -24,19 +24,11 @@ export async function reviewDestination(entry: Entry) {
   const mailbox = z.email().safeParse(process.env.GMAIL_MAILBOX?.trim()).data;
   const url = new URL("https://mail.google.com/mail/");
   if (entry.channel === "website") {
-    // The original notification belongs to the portfolio owner, not recruitment.
-    const recipient = z.email().safeParse(entry.sender);
-    if (!recipient.success) return;
-    const account = mailbox ?? "rigaecho@gmail.com";
-    url.searchParams.set("authuser", account);
-    url.searchParams.set("view", "cm");
-    url.searchParams.set("fs", "1");
-    url.searchParams.set("to", recipient.data);
-    url.searchParams.set(
-      "su",
-      "Re: Website inquiry [" + entry.id.slice(0, 8) + "]",
-    );
-    return { name: account, href: url.href };
+    // Apps Script puts the review UUID in the recipient's message body.
+    // Use the signed-in Gmail account, independent of the recruitment mailbox.
+    url.hash =
+      "search/" + encodeURIComponent('"Website reference: ' + entry.id + '"');
+    return { name: "Gmail", href: url.href };
   }
   if (mailbox) url.searchParams.set("authuser", mailbox);
   // The stored Gmail thread key is hashed. Normal entries retain msg.getId()

@@ -79,7 +79,7 @@ test("only signed, fixed-shape notifications go to Apps Script, and redirects us
   assert.equal(mock.mock.callCount(), 3);
 });
 
-test("Rigaecho opens original recruitment threads, and only composes for website visitors", async () => {
+test("Gmail opens recruitment threads and searches the receiving inbox for website notifications", async () => {
   process.env.GMAIL_MAILBOX = "rigaecho@gmail.com";
   const item = {
     id: input.id,
@@ -95,11 +95,13 @@ test("Rigaecho opens original recruitment threads, and only composes for website
     original.searchParams.get("authuser"),
     process.env.GMAIL_MAILBOX,
   );
-  const compose = new URL(
+  const search = new URL(
     (await reviewDestination({ ...item, channel: "website" }))!.href,
   );
-  assert.equal(compose.searchParams.get("authuser"), process.env.GMAIL_MAILBOX);
-  assert.equal(compose.searchParams.get("to"), input.email);
-  assert.equal(compose.searchParams.get("view"), "cm");
-  assert.ok(!compose.href.includes("plukagnesperalta"));
+  assert.equal(search.search, "");
+  assert.equal(
+    decodeURIComponent(search.hash),
+    '#search/"Website reference: ' + input.id + '"',
+  );
+  assert.ok(!search.href.includes(input.email));
 });

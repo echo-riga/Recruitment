@@ -192,7 +192,16 @@ test("Five-page navigation combines all sources in For Review on desktop and mob
   await page.getByRole("option", { name: "Today", exact: true }).click();
   await chart.getByText("Website").click();
   await page.getByText("Alex Cruz").click();
-  await page.getByLabel("Close contact").click();
+  const drawer = page.getByRole("dialog", { name: "Contact profile" });
+  await expect(drawer.getByText(row.message)).toBeVisible();
+  await drawer.getByLabel("Staff note").fill("Follow up tomorrow");
+  await drawer.getByText("Save note").click();
+  await expect(drawer.getByText("Follow up tomorrow")).toBeVisible();
+  await drawer.getByText("Review matches").click();
+  await drawer.getByText("Gmail").click();
+  await drawer.getByText("Confirm merge").click();
+  await expect(drawer.getByText("Profiles merged.")).toBeVisible();
+  await drawer.getByLabel("Close contact").click();
   await page.getByText("Waiting for review", { exact: true }).click();
   await expect(page.getByText("Status: Waiting")).toBeVisible();
   await expect(page.getByText("Received: Today")).toBeVisible();
@@ -247,17 +256,13 @@ test("Five-page navigation combines all sources in For Review on desktop and mob
   await expect(
     mailDetails.getByText(/Full name|Email notification|Website/),
   ).toHaveCount(0);
-  await mailDetails.getByText("View contact").click();
-  const drawer = page.getByRole("dialog", { name: "Contact profile" });
-  await expect(drawer.getByText(row.message)).toBeVisible();
-  await drawer.getByLabel("Staff note").fill("Follow up tomorrow");
-  await drawer.getByText("Save note").click();
-  await expect(drawer.getByText("Follow up tomorrow")).toBeVisible();
-  await drawer.getByText("Review matches").click();
-  await drawer.getByText("Gmail").click();
-  await drawer.getByText("Confirm merge").click();
-  await expect(drawer.getByText("Profiles merged.")).toBeVisible();
-  await drawer.getByLabel("Close contact").click();
+  await expect(mailDetails.getByText("View contact")).toHaveCount(0);
+  await expect(
+    mailDetails.getByRole("link", { name: "Open in Gmail" }),
+  ).toHaveAttribute("href", "https://mail.google.com/mail/#inbox");
+  await expect(
+    mailDetails.getByText(/No conversation is linked/),
+  ).toBeVisible();
   await mailDetails.getByRole("button", { name: "Add to Clients" }).click();
   const transfer = page.getByRole("dialog", { name: "Add to Clients" });
   await expect(transfer.getByLabel("Email")).toHaveValue(person.emails[0]);
@@ -293,9 +298,12 @@ test("Five-page navigation combines all sources in For Review on desktop and mob
   await expect(
     mailDetails.getByText(/Full name|Email notification|Website/),
   ).toHaveCount(0);
-  await mailDetails.getByText("View contact").click();
-  await expect(drawer.getByText("Follow up tomorrow")).toBeVisible();
-  expect(await drawer.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
-    true,
-  );
+  await expect(
+    mailDetails.getByRole("link", { name: "Open in Gmail" }),
+  ).toBeVisible();
+  await mailDetails.getByLabel("Close mail").click();
+  await inbox.getByText("John Tan").click();
+  await expect(
+    page.getByRole("link", { name: "Open in Messenger" }),
+  ).toHaveAttribute("href", "https://www.messenger.com/");
 });

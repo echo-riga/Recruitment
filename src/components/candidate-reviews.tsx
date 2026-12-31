@@ -82,7 +82,6 @@ export default function CandidateReviews({
   onMailCount,
   onCount,
   inline = false,
-  onProfile,
   view: modalView,
   onChange,
 }: {
@@ -95,7 +94,6 @@ export default function CandidateReviews({
   onMailCount: (n: number) => void;
   onCount: (n: number) => void;
   inline?: boolean;
-  onProfile: (id: string) => void;
   view: View;
   onChange: (view: View) => void;
 }) {
@@ -457,13 +455,18 @@ export default function CandidateReviews({
                                       new Date(item.receivedAt),
                                     )}
                               </Typography>
-                              {item.subject && (
-                                <Typography
-                                  sx={{ fontSize: 15, fontWeight: 600 }}
-                                >
-                                  {item.subject}
-                                </Typography>
-                              )}
+                              {item.subject &&
+                                item.subject
+                                  .replace(/^\[Demo\]\s*/i, "")
+                                  .trim()
+                                  .toLowerCase() !==
+                                  item.message.trim().toLowerCase() && (
+                                  <Typography
+                                    sx={{ fontSize: 15, fontWeight: 600 }}
+                                  >
+                                    {item.subject}
+                                  </Typography>
+                                )}
                               {item.channel === "gmail" &&
                                 item.sender !== item.name && (
                                   <Typography variant="body2">
@@ -569,13 +572,7 @@ export default function CandidateReviews({
                           </Button>
                         )}
                       </Box>
-                      {item.destination && (
-                        <DestinationLink
-                          item={item}
-                          destination={item.destination}
-                          mailbox={mailbox}
-                        />
-                      )}
+                      <DestinationLink item={item} mailbox={mailbox} />
                       <Box
                         sx={{
                           display: "flex",
@@ -623,12 +620,7 @@ export default function CandidateReviews({
                               </Button>
                             ))
                         )}
-                        <Button
-                          variant="outlined"
-                          onClick={() => onProfile(item.id)}
-                        >
-                          View contact
-                        </Button>
+
                         {!item.reviewed && (
                           <Button
                             disabled={pending}
@@ -901,15 +893,19 @@ function MailDetails({ item }: { item: Inquiry }) {
 }
 function DestinationLink({
   item,
-  destination,
   mailbox,
 }: {
   item: Inquiry;
-  destination: NonNullable<Inquiry["destination"]>;
   mailbox: Mailbox | null;
 }) {
   const facebook = item.channel === "facebook";
-  if (!facebook && mailbox?.email) {
+  const inboxOnly = !item.destination;
+  let destination =
+    item.destination ??
+    (facebook
+      ? { name: "Messenger", href: "https://www.messenger.com/" }
+      : { name: "Gmail", href: "https://mail.google.com/mail/#inbox" });
+  if (item.channel === "gmail" && mailbox?.email && !inboxOnly) {
     const url = new URL(destination.href);
     url.searchParams.set("authuser", mailbox.email);
     destination = {
@@ -919,7 +915,7 @@ function DestinationLink({
     };
   }
   return (
-    <Box sx={{ ml: { xs: 8.25, sm: 9.25 }, mr: 2, mt: -1, mb: 1 }}>
+    <Box sx={{ px: { xs: 2, sm: 3 }, pb: 1 }}>
       <Button
         component="a"
         href={destination.href}
@@ -1005,13 +1001,18 @@ function DestinationLink({
             minWidth: 0,
           }}
         >
-          {facebook
-            ? "Open in Messenger"
-            : item.channel === "website"
-              ? "Compose in Gmail"
-              : "Open in Gmail"}
+          {facebook ? "Open in Messenger" : "Open in Gmail"}
         </Box>
       </Button>
+      {inboxOnly ? (
+        <Typography variant="body2" color="text.secondary">
+          Opens the inbox. No conversation is linked.
+        </Typography>
+      ) : item.channel === "website" ? (
+        <Typography variant="body2" color="text.secondary">
+          Searches for the notification in the signed-in Gmail account.
+        </Typography>
+      ) : null}
     </Box>
   );
 }

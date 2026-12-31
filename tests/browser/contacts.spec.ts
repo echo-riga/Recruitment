@@ -260,9 +260,12 @@ test("Five-page navigation combines all sources in For Review on desktop and mob
   await expect(
     mailDetails.getByRole("link", { name: "Open in Gmail" }),
   ).toHaveAttribute("href", "https://mail.google.com/mail/#inbox");
+  await expect(mailDetails.getByText(/No conversation is linked/)).toHaveCount(
+    0,
+  );
   await expect(
-    mailDetails.getByText(/No conversation is linked/),
-  ).toBeVisible();
+    mailDetails.getByRole("link", { name: "Open in Gmail" }).locator("img"),
+  ).toHaveAttribute("src", "/brand/rdfs.png?gmail");
   await mailDetails.getByRole("button", { name: "Add to Clients" }).click();
   const transfer = page.getByRole("dialog", { name: "Add to Clients" });
   await expect(transfer.getByLabel("Email")).toHaveValue(person.emails[0]);
@@ -302,8 +305,24 @@ test("Five-page navigation combines all sources in For Review on desktop and mob
     mailDetails.getByRole("link", { name: "Open in Gmail" }),
   ).toBeVisible();
   await mailDetails.getByLabel("Close mail").click();
+  await inbox.getByText("Mia Santos").click();
+  await expect(
+    page.getByRole("link", { name: "Open in Gmail" }).locator("img"),
+  ).toHaveAttribute("src", "/brand/rdfs.png?gmail");
+  await page.getByLabel("Close review").click();
   await inbox.getByText("John Tan").click();
   await expect(
     page.getByRole("link", { name: "Open in Messenger" }),
   ).toHaveAttribute("href", "https://www.messenger.com/");
+  const sourceLink = page.getByRole("link", { name: "Open in Messenger" });
+  await expect(sourceLink.locator("img")).toHaveAttribute(
+    "src",
+    "/brand/rdfs.png?hire",
+  );
+  await page.getByLabel("Close review").click();
+  await inbox.getByText("Evan Ramos").click();
+  await expect(sourceLink.locator("img")).toHaveAttribute(
+    "src",
+    "/brand/rdfs.png?inquire",
+  );
 });

@@ -1,4 +1,5 @@
 "use client";
+import type { Account } from "@/lib/dashboard";
 import { useState, useEffect } from "react";
 import {
   Alert,
@@ -28,7 +29,12 @@ import CandidateDialog, { createCandidate } from "./candidate-dialog";
 import type { Candidate } from "@/lib/model";
 import type { Client } from "@/lib/agency";
 import RecordNotes from "./record-notes";
-import InboxTable, { defaultInboxQuery, type InboxQuery } from "./inbox-table";
+import InboxTable, {
+  sourceAccount,
+  useReviewPages,
+  defaultInboxQuery,
+  type InboxQuery,
+} from "./inbox-table";
 type Target = "candidate" | "client";
 export type Inquiry = {
   addedTo?: Target;
@@ -185,6 +191,7 @@ export default function CandidateReviews({
 
   // A cold Apps Script deployment can take several seconds. Load it separately
   // from the queue and share the result across all visible Gmail entries.
+  const pages = useReviewPages(visible && live ? data?.items : undefined);
   const showMailbox =
     live &&
     visible &&
@@ -572,7 +579,11 @@ export default function CandidateReviews({
                           </Button>
                         )}
                       </Box>
-                      <DestinationLink item={item} mailbox={mailbox} />
+                      <DestinationLink
+                        item={item}
+                        mailbox={mailbox}
+                        account={sourceAccount(item, mailbox, pages)}
+                      />
                       <Box
                         sx={{
                           display: "flex",
@@ -727,6 +738,7 @@ export default function CandidateReviews({
             />
           )}
           <InboxTable
+            pages={pages}
             noteProps={noteProps}
             query={query}
             change={(next) => {
@@ -893,9 +905,11 @@ function MailDetails({ item }: { item: Inquiry }) {
 }
 function DestinationLink({
   item,
+  account,
   mailbox,
 }: {
   item: Inquiry;
+  account?: Account;
   mailbox: Mailbox | null;
 }) {
   const facebook = item.channel === "facebook";
@@ -937,7 +951,7 @@ function DestinationLink({
           aria-hidden="true"
         >
           <Avatar
-            src={destination.photo}
+            src={account?.photo}
             alt=""
             slotProps={{ img: { referrerPolicy: "no-referrer" } }}
             sx={{
@@ -949,7 +963,7 @@ function DestinationLink({
               color: "inherit",
             }}
           >
-            {destination.name
+            {(account?.name || destination.name)
               .split(/[\s.@_-]+/)
               .filter(Boolean)
               .slice(0, 2)
@@ -1004,11 +1018,7 @@ function DestinationLink({
           {facebook ? "Open in Messenger" : "Open in Gmail"}
         </Box>
       </Button>
-      {inboxOnly ? (
-        <Typography variant="body2" color="text.secondary">
-          Opens the inbox. No conversation is linked.
-        </Typography>
-      ) : item.channel === "website" ? (
+      {!inboxOnly && item.channel === "website" ? (
         <Typography variant="body2" color="text.secondary">
           Searches for the notification in the signed-in Gmail account.
         </Typography>

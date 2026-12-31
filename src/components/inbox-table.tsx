@@ -74,6 +74,39 @@ const date = new Intl.DateTimeFormat("en-PH", {
 });
 
 type PageAvatars = { hire?: Account; inquire?: Account };
+export function useReviewPages(items?: Inquiry[]) {
+  // Demo rows have no reply destination. Share one read-only Page lookup.
+  const needsPages = items?.some(
+    (item) =>
+      item.channel === "facebook" && item.pageKind && !item.destination?.photo,
+  );
+  const { data: pages } = useContacts<PageAvatars>(
+    needsPages ? "view=avatars" : null,
+  );
+
+  return pages;
+}
+export function sourceAccount(
+  item: Inquiry,
+  mailbox: Mailbox | null,
+  pages?: PageAvatars,
+): Account | undefined {
+  if (item.channel !== "facebook")
+    return mailbox?.photo
+      ? mailbox
+      : item.destination?.photo
+        ? item.destination
+        : (mailbox ?? item.destination);
+  const page =
+    item.pageKind === "facebook"
+      ? pages?.hire
+      : item.pageKind === "inquiry"
+        ? pages?.inquire
+        : undefined;
+  return item.destination?.photo
+    ? item.destination
+    : (page ?? item.destination);
+}
 function Source({
   item,
   mailbox,
@@ -115,17 +148,7 @@ function Source({
       : item.pageKind === "inquiry"
         ? "FB Inquire"
         : "Facebook";
-  const page =
-    item.pageKind === "facebook"
-      ? pages?.hire
-      : item.pageKind === "inquiry"
-        ? pages?.inquire
-        : undefined;
-  const account = gmail
-    ? (mailbox ?? item.destination)
-    : item.destination?.photo
-      ? item.destination
-      : (page ?? item.destination);
+  const account = sourceAccount(item, mailbox, pages);
   return (
     <Stack
       direction="row"
@@ -264,6 +287,7 @@ export default function InboxTable({
   setPage,
   open,
   mailbox,
+  pages,
   error,
   retry,
   noteProps,
@@ -276,6 +300,7 @@ export default function InboxTable({
   setPage: (p: number) => void;
   open: (id: string) => void;
   mailbox: Mailbox | null;
+  pages?: PageAvatars;
   error: string;
   retry: () => void;
   noteProps: (item: Inquiry) => React.ComponentProps<typeof RecordNotes>;
@@ -295,14 +320,6 @@ export default function InboxTable({
     (k) => query[k],
   );
   const filtered = !!(active.length || query.period !== "all" || query.q);
-  // Demo rows have no reply destination. Share one read-only Page lookup.
-  const needsPages = items?.some(
-    (item) =>
-      item.channel === "facebook" && item.pageKind && !item.destination?.photo,
-  );
-  const { data: pages } = useContacts<PageAvatars>(
-    needsPages ? "view=avatars" : null,
-  );
   const count = total ?? items?.length ?? 0;
   return (
     <>

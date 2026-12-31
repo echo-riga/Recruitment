@@ -1,10 +1,9 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod";
-import { sql, eq } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { recruitInquiries as reviews } from "@/db/schema";
 import { postAppsScript, testerEmail } from "./gmail-poll";
-import { websiteCategory } from "./messenger-routing";
 
 export const websiteInput = z
   .object({
@@ -79,7 +78,7 @@ export async function acceptWebsite(
   const source =
     "website:" + createHmac("sha256", sender.secret).update(ip).digest("hex");
   // Neon batches use one transaction. Serialize admissions across serverless
-  // instances and commit the review before contacting either external service.
+  // instances and commit the review before contacting the notification sender.
   const [, admission] = await db.batch([
     db.execute(sql`select pg_advisory_xact_lock(hashtext('website-contact'))`),
     db.execute(sql`
@@ -90,7 +89,7 @@ export async function acceptWebsite(
       ), accepted as (
         insert into ${reviews} (channel, thread_id, message_id, sender, message, contact)
         select 'website', ${source}, ${id}, ${email}, ${message},
-          ${JSON.stringify({ ...contact, notification: "pending" })}::jsonb
+          ${JSON.stringify(contact)}::jsonb
         where not exists (select 1 from prior) and
           (select count(*) from ${reviews} where channel='website'
             and thread_id=${source} and received_at > now() - interval '10 minutes') < 5
@@ -103,19 +102,11 @@ export async function acceptWebsite(
   if (row?.duplicate) return "received";
   if (!row?.id) return "limited";
   const reviewId = String(row.id);
-  const [category, sent] = await Promise.all([
-    websiteCategory(message).catch(() => "general" as const),
-    notifyWebsite({ id: reviewId, ...contact, message }, sender).catch(
-      () => false,
-    ),
-  ]);
+  const sent = await notifyWebsite(
+    { id: reviewId, ...contact, message },
+    sender,
+  ).catch(() => false);
   if (!sent) console.warn("Website notification unconfirmed", reviewId);
-  await db
-    .update(reviews)
-    .set({
-      category,
-      contact: { ...contact, notification: sent ? "sent" : "unconfirmed" },
-    })
-    .where(eq(reviews.id, reviewId));
+
   return "received";
 }

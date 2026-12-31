@@ -83,17 +83,30 @@ for (const name of ["Clients", "Recruits"] as const) {
         table.getByRole("button", { name: /View contact/ }),
       ).toHaveCount(0);
       const recordRow = table.locator("tbody tr");
-      for (const value of [
-        original.email,
-        original.phone,
-        ...("address" in original
-          ? [original.address]
-          : [original.degree, original.birthDate, original.employment]),
-      ]) {
-        if (value) await expect(recordRow).toContainText(value);
-      }
+      await expect(table.getByRole("columnheader")).toHaveText(
+        client
+          ? ["Name", "Phone", "Email", "Status", "Notes"]
+          : [
+              "Name",
+              "Phone",
+              "Exam result",
+              "Status",
+              "Notes",
+              "R\u00e9sum\u00e9",
+            ],
+      );
+      await expect(recordRow).toContainText(original.phone);
       await recordRow.locator("td").first().click();
       const details = page.getByRole("dialog");
+      if ("address" in original)
+        await expect(details).toContainText(original.address);
+      else
+        for (const value of [
+          original.degree,
+          original.email,
+          original.employment,
+        ])
+          if (value) await expect(details).toContainText(value);
       await expect(
         details.getByRole("button", { name: "View contact" }),
       ).toBeVisible();

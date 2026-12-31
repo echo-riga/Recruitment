@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { OPTIONS, POST } from "../src/app/api/website-contact/route";
-import { websiteCategory } from "../src/lib/messenger-routing";
+
 import { reviewDestination } from "../src/lib/review-destination";
 import { notifyWebsite, websiteInput } from "../src/lib/website-contact";
 
@@ -47,18 +47,6 @@ test("only the configured site can post and no form field can override the recip
     assert.equal((await POST(request({ ...input, ...change }))).status, 400);
   assert.equal((await POST(request(input))).status, 503);
   assert.equal(websiteInput.safeParse(input).success, true);
-});
-
-test("website category fallback keeps ambiguous messages in General inquiries", async () => {
-  for (const [text, category] of [
-    ["How can I apply as a financial advisor?", "candidate"],
-    ["I want to become a financial advisor", "candidate"],
-    ["I would like a quotation", "client"],
-    ["How much is life insurance monthly?", "client"],
-    ["Can we meet on Friday?", "general"],
-    ["Can I apply and get a quote?", "general"],
-  ])
-    assert.equal(await websiteCategory(text), category, text);
 });
 
 test("only signed, fixed-shape notifications go to Apps Script, and redirects use GET", async (t) => {

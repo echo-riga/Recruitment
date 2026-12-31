@@ -251,7 +251,6 @@ export default function CandidateReviews({
   const messages = data?.items?.filter((item) => item.id === selected);
   const panel = (
     <>
-      {" "}
       <DialogContent key={tab + filterString} dividers sx={{ p: 0 }}>
         {error && (
           <Alert
@@ -290,198 +289,209 @@ export default function CandidateReviews({
                         },
                       }}
                     >
-                      <Box
-                        sx={{
-                          display: "flex",
-                          px: { xs: 2, sm: 3 },
-                          py: 2,
-                          alignItems: "flex-start",
-                          gap: 1.75,
-                        }}
-                      >
-                        <Avatar
-                          src={item.photo}
-                          alt=""
-                          slotProps={{
-                            img: { referrerPolicy: "no-referrer" },
-                          }}
-                          sx={{
-                            width: 44,
-                            height: 44,
-                            bgcolor: "#e5eefa",
-                            color: "#244e83",
-                            fontSize: 17,
-                            fontWeight: 600,
-                          }}
-                        >
-                          {item.name
-                            .split(/\s+/)
-                            .slice(0, 2)
-                            .map((word) => word[0])
-                            .join("")
-                            .toUpperCase()}
-                        </Avatar>
-                        <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                          <Stack
-                            direction="row"
+                      {mails ? (
+                        <MailDetails item={item} />
+                      ) : (
+                        <>
+                          {" "}
+                          <Box
                             sx={{
-                              alignItems: "center",
-                              flexWrap: "wrap",
-                              columnGap: 1,
+                              display: "flex",
+                              px: { xs: 2, sm: 3 },
+                              py: 2,
+                              alignItems: "flex-start",
+                              gap: 1.75,
                             }}
                           >
-                            <Typography
+                            <Avatar
+                              src={item.photo}
+                              alt=""
+                              slotProps={{
+                                img: { referrerPolicy: "no-referrer" },
+                              }}
                               sx={{
+                                width: 44,
+                                height: 44,
+                                bgcolor: "#e5eefa",
+                                color: "#244e83",
                                 fontSize: 17,
-                                fontWeight: item.reviewed ? 500 : 700,
+                                fontWeight: 600,
                               }}
                             >
-                              {item.name}
-                            </Typography>
-                            {inline && (
-                              <>
-                                {!mails && item.category !== "general" && (
-                                  <Chip
-                                    label={categoryLabels[item.category]}
-                                    size="small"
-                                    variant="outlined"
-                                  />
-                                )}
-                                {!item.reviewed && (
-                                  <Chip
-                                    size="small"
-                                    sx={{
-                                      bgcolor: "#fff0d8",
-                                      color: "#924700",
-                                    }}
-                                    label={
-                                      item.inProgress
-                                        ? "In progress"
-                                        : "Waiting"
-                                    }
-                                  />
-                                )}
-                              </>
-                            )}
-                            {item.reviewed && (
-                              <Typography
-                                variant="caption"
-                                color="text.secondary"
+                              {item.name
+                                .split(/\s+/)
+                                .slice(0, 2)
+                                .map((word) => word[0])
+                                .join("")
+                                .toUpperCase()}
+                            </Avatar>
+                            <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                              <Stack
+                                direction="row"
                                 sx={{
-                                  display: "inline-flex",
                                   alignItems: "center",
-                                  gap: 0.4,
+                                  flexWrap: "wrap",
+                                  columnGap: 1,
                                 }}
                               >
-                                <Check size={15} aria-hidden /> Reviewed
+                                <Typography
+                                  sx={{
+                                    fontSize: 17,
+                                    fontWeight: item.reviewed ? 500 : 700,
+                                  }}
+                                >
+                                  {item.name}
+                                </Typography>
+                                {inline && (
+                                  <>
+                                    {!mails && item.category !== "general" && (
+                                      <Chip
+                                        label={categoryLabels[item.category]}
+                                        size="small"
+                                        variant="outlined"
+                                      />
+                                    )}
+                                    {!item.reviewed && (
+                                      <Chip
+                                        size="small"
+                                        sx={{
+                                          bgcolor: "#fff0d8",
+                                          color: "#924700",
+                                        }}
+                                        label={
+                                          item.inProgress
+                                            ? "In progress"
+                                            : "Waiting"
+                                        }
+                                      />
+                                    )}
+                                  </>
+                                )}
+                                {item.reviewed && (
+                                  <Typography
+                                    variant="caption"
+                                    color="text.secondary"
+                                    sx={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 0.4,
+                                    }}
+                                  >
+                                    <Check size={15} aria-hidden /> Reviewed
+                                  </Typography>
+                                )}
+                              </Stack>
+                              <Typography
+                                component="div"
+                                variant="caption"
+                                color="text.secondary"
+                              >
+                                {channelNames[item.channel]}
+                                {item.pageLabel && " · " + item.pageLabel}
+                                {item.receivedAt &&
+                                  " · " +
+                                    dateFormat.format(
+                                      new Date(item.receivedAt),
+                                    )}
                               </Typography>
-                            )}
-                          </Stack>
-                          <Typography
-                            component="div"
-                            variant="caption"
-                            color="text.secondary"
-                          >
-                            {channelNames[item.channel]}
-                            {item.pageLabel && " · " + item.pageLabel}
-                            {item.receivedAt &&
-                              " · " +
-                                dateFormat.format(new Date(item.receivedAt))}
-                          </Typography>
-                          {item.subject && (
-                            <Typography sx={{ fontSize: 15, fontWeight: 600 }}>
-                              {item.subject}
-                            </Typography>
-                          )}
-                          {item.channel === "gmail" &&
-                            item.sender !== item.name && (
-                              <Typography variant="body2">
-                                {item.sender}
+                              {item.subject && (
+                                <Typography
+                                  sx={{ fontSize: 15, fontWeight: 600 }}
+                                >
+                                  {item.subject}
+                                </Typography>
+                              )}
+                              {item.channel === "gmail" &&
+                                item.sender !== item.name && (
+                                  <Typography variant="body2">
+                                    {item.sender}
+                                  </Typography>
+                                )}
+                              {item.missing && (
+                                <Box
+                                  component="span"
+                                  sx={{
+                                    display: "inline-block",
+                                    mt: 0.6,
+                                    px: 1,
+                                    py: 0.25,
+                                    fontWeight: 600,
+                                    fontSize: 13,
+                                    borderRadius: 1,
+                                    bgcolor: item.missing.length
+                                      ? "#fff0d8"
+                                      : "#e0f5ea",
+                                    color: item.missing.length
+                                      ? "#924700"
+                                      : "#125c39",
+                                  }}
+                                >
+                                  {item.missing.length
+                                    ? item.missing.length +
+                                      (item.missing.length === 1
+                                        ? " field missing"
+                                        : " fields missing")
+                                    : "Complete"}
+                                </Box>
+                              )}
+                              <Typography
+                                sx={{
+                                  mt: 0.3,
+                                  fontSize: 15,
+                                  color: "text.secondary",
+                                  whiteSpace: "pre-wrap",
+                                }}
+                              >
+                                {item.message}
                               </Typography>
-                            )}
+                            </Box>
+                          </Box>
                           {item.missing && (
                             <Box
-                              component="span"
                               sx={{
-                                display: "inline-block",
-                                mt: 0.6,
-                                px: 1,
-                                py: 0.25,
-                                fontWeight: 600,
-                                fontSize: 13,
-                                borderRadius: 1,
-                                bgcolor: item.missing.length
-                                  ? "#fff0d8"
-                                  : "#e0f5ea",
-                                color: item.missing.length
-                                  ? "#924700"
-                                  : "#125c39",
+                                px: { xs: 2, sm: 3 },
+                                pb: 2,
+                                overflowWrap: "anywhere",
                               }}
                             >
-                              {item.missing.length
-                                ? item.missing.length +
-                                  (item.missing.length === 1
-                                    ? " field missing"
-                                    : " fields missing")
-                                : "Complete"}
+                              <Box
+                                component="dl"
+                                sx={{
+                                  m: 0,
+                                  display: "grid",
+                                  gridTemplateColumns:
+                                    "minmax(80px, 1fr) minmax(0,2fr)",
+                                  gap: 1,
+                                  "& dd": { m: 0 },
+                                }}
+                              >
+                                {item.fields?.map(([key, value]) => (
+                                  <Box key={key} sx={{ display: "contents" }}>
+                                    <Typography
+                                      component="dt"
+                                      variant="body2"
+                                      color="text.secondary"
+                                    >
+                                      {key}
+                                    </Typography>
+                                    <Typography component="dd" variant="body2">
+                                      {value}
+                                    </Typography>
+                                  </Box>
+                                ))}
+                              </Box>
+                              {!!item.missing?.length && (
+                                <Typography
+                                  variant="body2"
+                                  sx={{ mt: 1, color: "#924700" }}
+                                >
+                                  Still needed: {item.missing.join(", ")}
+                                </Typography>
+                              )}
                             </Box>
                           )}
-                          <Typography
-                            sx={{
-                              mt: 0.3,
-                              fontSize: 15,
-                              color: "text.secondary",
-                              whiteSpace: "pre-wrap",
-                            }}
-                          >
-                            {item.message}
-                          </Typography>
-                        </Box>
-                      </Box>
-                      {(item.missing || item.channel === "website") && (
-                        <Box
-                          sx={{
-                            px: { xs: 2, sm: 3 },
-                            pb: 2,
-                            overflowWrap: "anywhere",
-                          }}
-                        >
-                          <Box
-                            component="dl"
-                            sx={{
-                              m: 0,
-                              display: "grid",
-                              gridTemplateColumns:
-                                "minmax(80px, 1fr) minmax(0,2fr)",
-                              gap: 1,
-                              "& dd": { m: 0 },
-                            }}
-                          >
-                            {item.fields?.map(([key, value]) => (
-                              <Box key={key} sx={{ display: "contents" }}>
-                                <Typography
-                                  component="dt"
-                                  variant="body2"
-                                  color="text.secondary"
-                                >
-                                  {key}
-                                </Typography>
-                                <Typography component="dd" variant="body2">
-                                  {value}
-                                </Typography>
-                              </Box>
-                            ))}
-                          </Box>
-                          {!!item.missing?.length && (
-                            <Typography
-                              variant="body2"
-                              sx={{ mt: 1, color: "#924700" }}
-                            >
-                              Still needed: {item.missing.join(", ")}
-                            </Typography>
-                          )}
-                        </Box>
-                      )}
+                        </>
+                      )}{" "}
                       {item.destination && (
                         <DestinationLink
                           item={item}
@@ -523,7 +533,11 @@ export default function CandidateReviews({
                         <Tooltip title="Delete review entry">
                           <IconButton
                             color="error"
-                            aria-label={"Delete review entry for " + item.name}
+                            aria-label={
+                              mails
+                                ? "Delete mail " + (item.subject || item.name)
+                                : "Delete review entry for " + item.name
+                            }
                             disabled={pending}
                             onClick={() => setDeleting(item)}
                           >
@@ -588,9 +602,9 @@ export default function CandidateReviews({
             }}
           >
             <DialogTitle id="inquiry-title">
-              Inquiry details
+              {mails ? "Mail details" : "Review details"}
               <IconButton
-                aria-label="Close inquiry"
+                aria-label={mails ? "Close mail" : "Close review"}
                 disabled={pending}
                 onClick={() => setSelected("")}
                 sx={{ position: "absolute", top: 12, right: 12 }}
@@ -669,6 +683,62 @@ export default function CandidateReviews({
         </DialogActions>
       </Dialog>
     </>
+  );
+}
+function MailDetails({ item }: { item: Inquiry }) {
+  const fields = [
+    ["Subject", item.subject || item.name],
+    ["Email", item.sender],
+    ["Phone number", item.fields?.find(([key]) => key === "Phone number")?.[1]],
+    ["Received", dateFormat.format(new Date(item.receivedAt))],
+    ["Status", item.reviewed ? "Reviewed" : "Waiting"],
+  ];
+  return (
+    <Box sx={{ p: { xs: 2, sm: 3 }, overflowWrap: "anywhere" }}>
+      <Box
+        component="dl"
+        sx={{
+          m: 0,
+          display: "grid",
+          gridTemplateColumns: "auto minmax(0,1fr)",
+          gap: 1.25,
+          "& dd": { m: 0 },
+        }}
+      >
+        {fields.map(
+          ([label, value]) =>
+            value && (
+              <Box key={label} sx={{ display: "contents" }}>
+                <Typography
+                  component="dt"
+                  color="text.secondary"
+                  variant="body2"
+                >
+                  {label}
+                </Typography>
+                <Typography
+                  component="dd"
+                  variant="body2"
+                  sx={{ fontWeight: label === "Subject" ? 600 : 400 }}
+                >
+                  {value}
+                </Typography>
+              </Box>
+            ),
+        )}
+      </Box>
+      <Typography
+        sx={{
+          borderTop: 1,
+          borderColor: "divider",
+          pt: 2,
+          mt: 2,
+          whiteSpace: "pre-wrap",
+        }}
+      >
+        {item.message}
+      </Typography>
+    </Box>
   );
 }
 function DestinationLink({

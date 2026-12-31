@@ -1,4 +1,4 @@
-import { TableContainer, TablePagination, Box } from "@mui/material";
+import { TableContainer, TablePagination } from "@mui/material";
 
 import type { ReactNode } from "react";
 
@@ -21,8 +21,15 @@ export function RecordTable({ children }: { children: ReactNode }) {
         minHeight: 0,
         overflow: "auto",
         position: "relative",
+        containerType: "size",
+        "& thead th, & tbody tr[tabindex] td": {
+          overflow: "hidden",
+          whiteSpace: "nowrap",
+          textOverflow: "ellipsis",
+          px: 0.75,
+          fontSize: 14,
+        },
         [tablet]: {
-          containerType: "size",
           "& thead th": {
             height: 34,
             py: 0,
@@ -57,51 +64,13 @@ export function RecordTable({ children }: { children: ReactNode }) {
     </TableContainer>
   );
 }
-export function RecordPair({
-  primary,
-  secondary,
-  heading = false,
-  strong = false,
-}: {
-  primary: string;
-  secondary: string;
-  heading?: boolean;
-  strong?: boolean;
-}) {
-  const line = {
-    display: "block",
-    whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    lineHeight: "16px",
-  };
-  return (
-    <>
-      <Box
-        component="span"
-        title={primary}
-        sx={{
-          ...line,
-          fontWeight: heading || strong ? 600 : 400,
-          fontSize: heading ? 14 : { xs: 14, md: 15 },
-        }}
-      >
-        {primary || "--"}
-      </Box>
-      <Box
-        component="span"
-        title={secondary}
-        sx={{
-          ...line,
-          fontSize: heading ? 12 : 13,
-          color: "text.secondary",
-          fontWeight: heading ? 500 : 400,
-        }}
-      >
-        {secondary || "--"}
-      </Box>
-    </>
-  );
+// Use the same width threshold for a field's heading and cells.
+export function column(min: number, width?: number | string) {
+  return {
+    width,
+    display: "none",
+    ["@container (min-width: " + min + "px)"]: { display: "table-cell" },
+  } as const;
 }
 export function RecordPagination({
   count,

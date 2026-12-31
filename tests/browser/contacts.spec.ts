@@ -18,12 +18,14 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
   const row = {
     category: "client",
     channel: "website",
+    subject: "Call request",
+    sender: person.emails[0],
     id: "a",
     version: "v1",
     message: "I have a question about a plan.",
     name: person.name,
     receivedAt: person.first,
-    fields: [["Email", person.emails[0]]],
+    fields: [["Phone number", person.phones[0]]],
     reviewed: false,
   };
   await page.route("**/api/session", (r) =>
@@ -216,7 +218,7 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
     ["Facebook Inquire Page", "inquiry"],
   ]) {
     await expect(
-      inbox.getByRole("cell", { name: label }).locator("img"),
+      inbox.getByRole("img", { name: label }).locator("img"),
     ).toHaveAttribute("src", "/brand/rdfs.png?" + photo);
   }
   const search = page.getByRole("textbox", { name: "Search for review" });
@@ -231,12 +233,24 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
   await search.clear();
   await nav.getByRole("button", { name: "Mails" }).click();
   const mails = page.getByRole("table", { name: "Mails" });
+  await expect(mails.getByRole("columnheader")).toHaveText([
+    "Subject",
+    "Email",
+    "Message",
+    "Received",
+    "Status",
+  ]);
   await expect(
-    mails.getByRole("cell", { name: "Website" }).locator("svg"),
+    mails.getByRole("cell", { name: person.emails[0] }),
   ).toBeVisible();
+  await expect(mails.getByText("Website")).toHaveCount(0);
   await expect(mails.getByRole("row")).toHaveCount(2);
-  await page.getByText("Alex Cruz").click();
-  await page.getByText("View contact").click();
+  await mails.getByText("Call request").click();
+  const mailDetails = page.getByRole("dialog", { name: "Mail details" });
+  await expect(
+    mailDetails.getByText(/Full name|Email notification|Website/),
+  ).toHaveCount(0);
+  await mailDetails.getByText("View contact").click();
   const drawer = page.getByRole("dialog", { name: "Contact profile" });
   await expect(drawer.getByText(row.message)).toBeVisible();
   await drawer.getByLabel("Staff note").fill("Follow up tomorrow");
@@ -250,8 +264,8 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
   await drawer.getByText("Save client").click();
   await expect(drawer.getByText("Added to Clients.")).toBeVisible();
   await drawer.getByLabel("Close contact").click();
-  await page.getByRole("button", { name: "Close inquiry" }).click();
-  await mails.getByText("Alex Cruz").press("Enter");
+  await page.getByRole("button", { name: "Close mail" }).click();
+  await mails.getByText("Call request").press("Enter");
   await page.getByRole("button", { name: "Mark as reviewed" }).click();
   await expect(mails.getByRole("cell", { name: "Reviewed" })).toBeVisible();
   await expect(
@@ -271,10 +285,15 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
     page.getByRole("heading", { name: "Clients", exact: true }),
   ).toBeVisible();
   await nav.getByRole("button", { name: "For Review" }).click();
-  await expect(inbox.getByText("Facebook Inquire Page")).toBeVisible();
+  await expect(
+    inbox.getByRole("img", { name: "Facebook Inquire Page" }),
+  ).toBeVisible();
   await nav.getByRole("button", { name: "Mails" }).click();
-  await page.getByText("Alex Cruz").click();
-  await page.getByText("View contact").click();
+  await mails.getByText("Call request").click();
+  await expect(
+    mailDetails.getByText(/Full name|Email notification|Website/),
+  ).toHaveCount(0);
+  await mailDetails.getByText("View contact").click();
   await expect(drawer.getByText("Follow up tomorrow")).toBeVisible();
   expect(await drawer.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
     true,

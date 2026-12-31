@@ -13,7 +13,7 @@ with members as (
  select i.id,coalesce(i.contact->>'name',trim(concat_ws(' ',draft->>'firstName',draft->>'lastName'))),
  coalesce(nullif(i.contact->>'email',''),draft->>'email',case when i.channel in ('gmail','website') then i.sender else '' end),
  coalesce(i.contact->>'phone',draft->>'phone',''),
- case i.category when 'candidate' then 'applicant' when 'client' then 'lead' else 'general' end,
+ case when i.channel='website' then 'general' when i.category='candidate' then 'applicant' when i.category='client' then 'lead' else 'general' end,
  i.channel,i.sender,case when i.channel='facebook' then i.thread_id end,greatest(i.received_at,i.reviewed_at)
  from recruit_inquiries i
  left join lateral (select state->'draft' draft from messenger_threads where id=i.thread_id and
@@ -48,7 +48,7 @@ export function contactMetrics(start: string | null, month: string) {
 export const timelineQuery = (id: string) => sql`
 with records as (select * from contact_records where profile_id=${id})
 select i.id::text, i.received_at as at,i.channel,i.subject,i.sender,i.thread_id,
- case when i.category='candidate' then case when i.candidate_id is null then 'Application inquiry' else 'Application submitted' end
+ case when i.channel='website' then 'Portfolio mail' when i.category='candidate' then case when i.candidate_id is null then 'Application inquiry' else 'Application submitted' end
  when i.category='client' then 'Plan inquiry' else 'General inquiry' end as title,i.message as body
  from records r join recruit_inquiries i using(id)
 union all select i.id::text||'-review',i.reviewed_at,i.channel,null,null,i.thread_id,'Marked as reviewed',''

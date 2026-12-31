@@ -93,31 +93,6 @@ async function understand(
   );
 }
 
-// Website visitors request a callback, without starting a chat or an application.
-export async function websiteCategory(text: string) {
-  const thread: Thread = { stage: "menu" };
-  const meaning = await understand(thread, redact(text));
-  if (meaning) {
-    if (["apply", "fa_info"].includes(meaning.intent)) return "candidate";
-    if (["quote", "plans"].includes(meaning.intent)) return "client";
-    return "general";
-  }
-  const local = fallback(text, false)?.intent;
-  if (local === "mixed") return "general";
-  const career =
-    local === "apply" ||
-    /\b(?:become (?:an? )?financial advis[oe]r|apply (?:as|for) (?:an? )?(?:financial advis[oe]r|fa)|join (?:your|the) team|career consultation|mag-?apply|maging fa)\b/i.test(
-      text,
-    );
-  const client =
-    isPlanRequest(text.toLowerCase().replace(/[.!?]+$/, ""), thread) ||
-    /\b(?:quotation|quote|life insurance|health insurance|financial plan|retirement plan|insurance plans?|magkano (?:po )?ang insurance)\b/i.test(
-      text,
-    );
-  if (career === client) return "general";
-  return career ? "candidate" : "client";
-}
-
 // When classification fails, only explicit requests can start a workflow.
 // Never route a bare keyword in a longer sentence to the catalog or a form.
 function fallback(text: string, email: boolean): Meaning | undefined {

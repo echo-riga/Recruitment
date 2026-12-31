@@ -23,21 +23,20 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { Filter, Globe, Search, X } from "lucide-react";
+import { Filter, Search, X } from "lucide-react";
 import { periods, type Period } from "@/lib/dashboard";
 import {
   RecordTable,
   RecordPagination,
   pageSize,
   toolbarSx,
-  tablet,
+  column,
 } from "./record-table";
 import { EmptyTableRow } from "./empty-table-row";
 import { LoadingState } from "./loading-feedback";
 import type { Inquiry, Mailbox } from "./candidate-reviews";
 
 const sources = {
-  website: "Website",
   gmail: "Gmail",
   hire: "Facebook Hire Page",
   inquire: "Facebook Inquire Page",
@@ -70,69 +69,62 @@ const date = new Intl.DateTimeFormat("en-PH", {
   dateStyle: "medium",
   timeZone: "Asia/Manila",
 });
-const time = new Intl.DateTimeFormat("en-PH", {
-  timeStyle: "short",
-  timeZone: "Asia/Manila",
-});
 
 function Source({ item, mailbox }: { item: Inquiry; mailbox: Mailbox | null }) {
-  const website = item.channel === "website";
   const gmail = item.channel === "gmail";
-  const label = website
-    ? sources.website
-    : gmail
-      ? sources.gmail
-      : item.pageKind === "facebook"
-        ? sources.hire
-        : item.pageKind === "inquiry"
-          ? sources.inquire
-          : "Facebook";
+  const label = gmail
+    ? sources.gmail
+    : item.pageKind === "facebook"
+      ? sources.hire
+      : item.pageKind === "inquiry"
+        ? sources.inquire
+        : "Facebook";
+  const short = gmail
+    ? "Gmail"
+    : item.pageKind === "facebook"
+      ? "FB Hire"
+      : item.pageKind === "inquiry"
+        ? "FB Inquire"
+        : "Facebook";
   const account = gmail && mailbox ? mailbox : item.destination;
   return (
     <Stack
       direction="row"
-      sx={{ alignItems: "center", gap: { xs: 0.75, sm: 1.25 } }}
+      title={label}
+      aria-label={label}
+      role="img"
+      sx={{ alignItems: "center", gap: 0.75 }}
     >
-      {website ? (
-        <Box
-          sx={{
-            display: "grid",
-            placeItems: "center",
-            width: 27,
-            flexShrink: 0,
-            color: "#00796b",
-          }}
-        >
-          <Globe size={23} strokeWidth={1.8} aria-hidden />
-        </Box>
-      ) : (
-        <Avatar
-          src={account?.photo}
-          alt=""
-          slotProps={{ img: { referrerPolicy: "no-referrer" } }}
-          sx={{
-            width: 27,
-            height: 27,
-            fontSize: 14,
-            fontWeight: 700,
-            bgcolor: gmail ? "#fce9ec" : "#e5eefa",
-            color: gmail ? "#b51d34" : "#244e83",
-          }}
-        >
-          {(account?.name || (gmail && mailbox?.email) || label)
-            .split(/[\s.@_-]+/)
-            .filter(Boolean)
-            .slice(0, 2)
-            .map((w) => w[0])
-            .join("")
-            .toUpperCase()}
-        </Avatar>
-      )}
+      <Avatar
+        src={account?.photo}
+        alt=""
+        slotProps={{ img: { referrerPolicy: "no-referrer" } }}
+        sx={{
+          width: 27,
+          height: 27,
+          fontSize: 14,
+          fontWeight: 700,
+          bgcolor: gmail ? "#fce9ec" : "#e5eefa",
+          color: gmail ? "#b51d34" : "#244e83",
+        }}
+      >
+        {(account?.name || (gmail && mailbox?.email) || label)
+          .split(/[\s.@_-]+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0])
+          .join("")
+          .toUpperCase()}
+      </Avatar>
       <Box
         component="span"
-        sx={{ fontSize: 14, textWrap: "balance", lineHeight: "15px" }}
+        sx={{
+          fontSize: 14,
+          display: "none",
+          "@container (min-width: 570px)": { display: "inline" },
+        }}
       >
-        {label}
+        {short}
       </Box>
     </Stack>
   );
@@ -199,8 +191,7 @@ function FilterDialog({
                 <MenuItem value="all">All</MenuItem>
                 {Object.entries(filterFields[key].options).map(
                   ([value, label]) =>
-                    value === "website" ||
-                    (mails && value === "progress") ? null : (
+                    mails && value === "progress" ? null : (
                       <MenuItem value={value} key={value}>
                         {label}
                       </MenuItem>
@@ -230,21 +221,6 @@ function FilterDialog({
   );
 }
 
-const wide = { display: "none", [tablet]: { display: "table-cell" } };
-const narrow = { display: "block", [tablet]: { display: "none" } };
-const clamp = {
-  display: "-webkit-box",
-  WebkitBoxOrient: "vertical",
-  WebkitLineClamp: 2,
-  [tablet]: {
-    display: "block",
-    fontSize: 14,
-    lineHeight: "16px",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  overflow: "hidden",
-};
 export default function InboxTable({
   mails,
   query,
@@ -320,7 +296,11 @@ export default function InboxTable({
           >
             <TextField
               label={mails ? "Search mails" : "Search for review"}
-              placeholder="Name, email, or message"
+              placeholder={
+                mails
+                  ? "Subject, email, or message"
+                  : "Name, subject, or message"
+              }
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               sx={{ flex: "1 1 280px" }}
@@ -432,15 +412,32 @@ export default function InboxTable({
             >
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ width: "51%", [tablet]: { width: "21%" } }}>
-                    Name
+                  <TableCell
+                    sx={{
+                      width: mails ? "22%" : "18%",
+                      "@container (max-width: 560px)": { width: "33%" },
+                    }}
+                  >
+                    {mails ? "Subject" : "Name"}
                   </TableCell>
-                  <TableCell sx={{ [tablet]: { width: "27%" } }}>
-                    Source
-                  </TableCell>
-                  <TableCell sx={wide}>Message</TableCell>
-                  <TableCell sx={{ ...wide, width: 114 }}>Received</TableCell>
-                  <TableCell sx={{ ...wide, width: 98 }}>Status</TableCell>
+                  {mails ? (
+                    <TableCell sx={column(485, "21%")}>Email</TableCell>
+                  ) : (
+                    <TableCell
+                      sx={{
+                        width: 130,
+                        "@container (max-width: 569px)": { width: 46 },
+                      }}
+                    >
+                      Source
+                    </TableCell>
+                  )}
+                  {!mails && (
+                    <TableCell sx={column(1030, "16%")}>Subject</TableCell>
+                  )}
+                  <TableCell>Message</TableCell>
+                  <TableCell sx={column(770, 122)}>Received</TableCell>
+                  <TableCell sx={column(570, 100)}>Status</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -467,9 +464,7 @@ export default function InboxTable({
                       {statuses[status]}
                     </Typography>
                   );
-                  const preview = (
-                    <Box sx={clamp}>{item.subject || item.message}</Box>
-                  );
+                  const heading = mails ? item.subject || item.name : item.name;
                   return (
                     <TableRow
                       hover
@@ -491,74 +486,36 @@ export default function InboxTable({
                         },
                       }}
                     >
-                      <TableCell>
-                        <Box
-                          title={item.name}
-                          sx={{
-                            fontWeight: 600,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          {item.name}
-                        </Box>
-                        <Typography
-                          color="text.secondary"
-                          sx={{ fontSize: 14, mt: 0.5 }}
-                        >
-                          {mails
-                            ? item.sender
-                            : item.category === "general"
-                              ? null
-                              : types[item.category]}
-                        </Typography>
-                        <Box sx={{ ...narrow, mt: 0.75, fontSize: 15 }}>
-                          {preview}
-                        </Box>
+                      <TableCell title={heading} sx={{ fontWeight: 600 }}>
+                        {heading}
                       </TableCell>
-                      <TableCell>
-                        <Source item={item} mailbox={mailbox} />
-                        <Box sx={{ ...narrow, mt: 1 }}>
-                          {statusLabel}
-                          <Typography
-                            sx={{ fontSize: 13, color: "text.secondary" }}
-                          >
-                            {date.format(at)} {time.format(at)}
-                          </Typography>
-                        </Box>
-                      </TableCell>
-                      <TableCell sx={wide}>
-                        {preview}
-                        {item.subject && item.subject !== item.message && (
-                          <Typography
-                            sx={{
-                              ...clamp,
-                              fontSize: 14,
-                              mt: 0.5,
-                              color: "text.secondary",
-                            }}
-                          >
-                            {item.message}
-                          </Typography>
-                        )}
-                      </TableCell>
-                      <TableCell sx={wide}>
+                      {mails ? (
+                        <TableCell sx={column(485)} title={item.sender}>
+                          {item.sender}
+                        </TableCell>
+                      ) : (
+                        <TableCell>
+                          <Source item={item} mailbox={mailbox} />
+                        </TableCell>
+                      )}
+                      {!mails && (
+                        <TableCell sx={column(1030)} title={item.subject}>
+                          {item.subject || "--"}
+                        </TableCell>
+                      )}
+                      <TableCell>{item.message}</TableCell>
+                      <TableCell sx={column(770)}>
                         <Box component="span" sx={{ fontSize: 14 }}>
                           {date.format(at)}
                         </Box>
-                        <Typography
-                          sx={{ fontSize: 14, color: "text.secondary" }}
-                        >
-                          {time.format(at)}
-                        </Typography>
                       </TableCell>
-                      <TableCell sx={wide}>{statusLabel}</TableCell>
+                      <TableCell sx={column(570)}>{statusLabel}</TableCell>
                     </TableRow>
                   );
                 })}
                 {!items.length && (
                   <EmptyTableRow
-                    columns={5}
+                    columns={mails ? 5 : 6}
                     message={
                       filtered
                         ? mails

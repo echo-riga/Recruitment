@@ -5,7 +5,7 @@ import {
   RecordPagination,
   pageSize,
   toolbarSx,
-  RecordPair,
+  column,
 } from "./record-table";
 import { EmptyTableRow } from "./empty-table-row";
 import { useMemo, useState } from "react";
@@ -651,7 +651,7 @@ export default function Workspace() {
                 sx={{
                   width: "100%",
                   tableLayout: "fixed",
-                  minWidth: 718,
+
                   ...(!visible.length && {
                     height: "100%",
                     "& thead": { height: "1px" },
@@ -661,42 +661,30 @@ export default function Workspace() {
               >
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={{ width: { xs: "16.5%", md: "17%" } }}>
-                      <RecordPair primary="Name" secondary="Degree" heading />
-                    </TableCell>
                     <TableCell
-                      sx={{ width: { xs: "15%", md: "17%", xl: "19%" } }}
+                      sx={{
+                        width: "21%",
+                        "@container (max-width: 540px)": { width: "35%" },
+                      }}
                     >
-                      <RecordPair primary="Phone" secondary="Email" heading />
+                      Name
                     </TableCell>
-                    <TableCell sx={{ width: { xs: 84, md: 96 } }}>
-                      <RecordPair
-                        primary="Age"
-                        secondary="Birth date"
-                        heading
-                      />
-                    </TableCell>
-                    <TableCell sx={{ width: "12%" }}>
-                      <RecordPair
-                        primary="Residence"
-                        secondary="Work area"
-                        heading
-                      />
-                    </TableCell>
-                    <TableCell sx={{ width: { xs: 76, md: 90 } }}>
-                      <RecordPair
-                        primary="Exam"
-                        secondary="Debriefing"
-                        heading
-                      />
-                    </TableCell>
+                    <TableCell sx={column(540, 128)}>Phone</TableCell>
+                    <TableCell sx={column(905, "18%")}>Email</TableCell>
+                    <TableCell sx={column(1070, 54)}>Age</TableCell>
+                    <TableCell sx={column(1220, "12%")}>Residence</TableCell>
+                    <TableCell sx={column(695, 100)}>Exam result</TableCell>
+                    <TableCell sx={column(1430, 105)}>Debriefing</TableCell>
                     <TableCell
-                      sx={{ width: { xs: "14%", md: "14%", xl: "12%" } }}
+                      sx={{
+                        width: 168,
+                        "@container (max-width: 680px)": { width: "29%" },
+                      }}
                     >
                       Status
                     </TableCell>
                     <TableCell>Notes</TableCell>
-                    <TableCell sx={{ width: 72 }}>Résumé</TableCell>
+                    <TableCell sx={column(615, 80)}>Résumé</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -726,46 +714,32 @@ export default function Workspace() {
                           },
                         }}
                       >
-                        <TableCell aria-label={c.firstName + " " + c.lastName}>
-                          <RecordPair
-                            primary={c.firstName + " " + c.lastName}
-                            secondary={c.degree}
-                            strong
-                          />
+                        <TableCell
+                          title={c.firstName + " " + c.lastName}
+                          sx={{ fontWeight: 600 }}
+                        >
+                          {c.firstName} {c.lastName}
                         </TableCell>
-                        <TableCell>
-                          <RecordPair primary={c.phone} secondary={c.email} />
+                        <TableCell sx={column(540)} title={c.phone}>
+                          {c.phone || "--"}
                         </TableCell>
-                        <TableCell>
-                          <RecordPair
-                            primary={String(getAge(c) ?? "--")}
-                            secondary={c.birthDate}
-                          />
+                        <TableCell sx={column(905)} title={c.email}>
+                          {c.email || "--"}
                         </TableCell>
-                        <TableCell>
-                          <RecordPair
-                            primary={c.residence}
-                            secondary={c.employment}
-                          />
+                        <TableCell sx={column(1070)}>
+                          {getAge(c) ?? "--"}
                         </TableCell>
-                        <TableCell>
-                          <RecordPair
-                            primary={c.exam === "Unknown" ? "--" : c.exam}
-                            secondary={
-                              c.debriefing === "Unknown" ? "--" : c.debriefing
-                            }
-                          />
+                        <TableCell sx={column(1220)} title={c.residence}>
+                          {c.residence || "--"}
+                        </TableCell>
+                        <TableCell sx={column(695)}>
+                          {c.exam === "Unknown" ? "--" : c.exam}
+                        </TableCell>
+                        <TableCell sx={column(1430)}>
+                          {c.debriefing === "Unknown" ? "--" : c.debriefing}
                         </TableCell>
                         <TableCell title={c.status}>
-                          <Box
-                            sx={{
-                              whiteSpace: "normal",
-                              fontSize: 14,
-                              lineHeight: "16px",
-                            }}
-                          >
-                            {c.status === "Unknown" ? "--" : c.status}
-                          </Box>
+                          {c.status === "Unknown" ? "--" : c.status}
                         </TableCell>
                         <RecordNotes
                           name={c.firstName + " " + c.lastName}
@@ -775,7 +749,7 @@ export default function Workspace() {
                           clearError={() => data.setError("")}
                           save={(notes) => data.saveNotes(c, notes)}
                         />
-                        <TableCell sx={{ px: 0.5 }}>
+                        <TableCell sx={{ ...column(615), px: 0.5 }}>
                           <Button
                             disabled={data.busy}
                             sx={{ minWidth: 0, px: 0.5 }}
@@ -798,7 +772,7 @@ export default function Workspace() {
                     ))}
                   {!visible.length && (
                     <EmptyTableRow
-                      columns={8}
+                      columns={10}
                       message={
                         data.candidates.length
                           ? "No candidates match your search or filters."

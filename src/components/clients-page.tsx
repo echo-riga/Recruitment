@@ -6,7 +6,7 @@ import {
   RecordPagination,
   pageSize,
   toolbarSx,
-  RecordPair,
+  column,
 } from "./record-table";
 import { EmptyTableRow } from "./empty-table-row";
 import { useMemo, useState, type FormEvent, type MouseEvent } from "react";
@@ -292,7 +292,7 @@ export default function ClientsPage({
             aria-label="Clients"
             sx={{
               tableLayout: "fixed",
-              minWidth: 680,
+
               ...(!rows.length && {
                 height: "100%",
                 "& thead": { height: "1px" },
@@ -303,12 +303,25 @@ export default function ClientsPage({
           >
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: "19%" }}>Name</TableCell>
-                <TableCell sx={{ width: "24%" }}>
-                  <RecordPair primary="Phone" secondary="Email" heading />
+                <TableCell
+                  sx={{
+                    width: "21%",
+                    "@container (max-width: 540px)": { width: "35%" },
+                  }}
+                >
+                  Name
                 </TableCell>
-                <TableCell sx={{ width: "21%" }}>Address</TableCell>
-                <TableCell sx={{ width: "17%" }}>Status</TableCell>
+                <TableCell sx={column(540, 132)}>Phone</TableCell>
+                <TableCell sx={column(680, "22%")}>Email</TableCell>
+                <TableCell sx={column(970, "18%")}>Address</TableCell>
+                <TableCell
+                  sx={{
+                    width: 145,
+                    "@container (max-width: 540px)": { width: "29%" },
+                  }}
+                >
+                  Status
+                </TableCell>
                 <TableCell>Notes</TableCell>
               </TableRow>
             </TableHead>
@@ -342,23 +355,14 @@ export default function ClientsPage({
                     <TableCell title={c.name} sx={{ fontWeight: 600 }}>
                       {c.name}
                     </TableCell>
-                    <TableCell>
-                      <RecordPair primary={c.phone} secondary={c.email} />
+                    <TableCell sx={column(540)} title={c.phone}>
+                      {c.phone || "--"}
                     </TableCell>
-                    <TableCell title={c.address}>
-                      <Box
-                        sx={{
-                          fontSize: 14,
-                          lineHeight: "16px",
-                          whiteSpace: "normal",
-                          display: "-webkit-box",
-                          WebkitBoxOrient: "vertical",
-                          WebkitLineClamp: 2,
-                          overflow: "hidden",
-                        }}
-                      >
-                        {c.address || "--"}
-                      </Box>
+                    <TableCell sx={column(680)} title={c.email}>
+                      {c.email || "--"}
+                    </TableCell>
+                    <TableCell sx={column(970)} title={c.address}>
+                      {c.address || "--"}
                     </TableCell>
                     <TableCell title={c.status}>{c.status}</TableCell>
                     <RecordNotes
@@ -373,7 +377,7 @@ export default function ClientsPage({
                 ))}
               {!rows.length && (
                 <EmptyTableRow
-                  columns={5}
+                  columns={6}
                   message={
                     data.clients.length
                       ? activeFilters.length

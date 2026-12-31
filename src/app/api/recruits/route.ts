@@ -265,20 +265,12 @@ export async function GET(req: Request) {
             : category === "client"
               ? missingContact(contact).map((key) => contactFields[key])
               : undefined;
+        // The portfolio's legacy payload uses name for the displayed subject.
+        const subject = website
+          ? row.subject.trim() || contact.name || "(No subject)"
+          : row.subject;
         const fields = website
-          ? [
-              ["Full name", contact.name],
-              ["Email", contact.email],
-              ["Phone number", contact.phone],
-              [
-                "Email notification",
-                contact.notification === "sent"
-                  ? "Sent"
-                  : contact.notification === "pending"
-                    ? "Pending"
-                    : "Unconfirmed – follow up manually",
-              ],
-            ]
+          ? [["Phone number", contact.phone]]
           : category === "candidate"
             ? Object.entries(applicationFields).map(([key, label]) => [
                 label,
@@ -293,8 +285,8 @@ export async function GET(req: Request) {
         return {
           id: row.id,
           version: row.version,
-          category,
-          subject: row.subject,
+          category: website ? "general" : category,
+          subject,
           sender: row.sender,
           channel: row.channel,
           pageKind: kind,

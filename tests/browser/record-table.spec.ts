@@ -83,6 +83,25 @@ test("Ten compact rows fit on desktop and tablet with fixed pagination", async (
       [1280, 720],
     ]) {
       await page.setViewportSize({ width, height });
+      if (name === "Mails" || name === "For Review") {
+        const columns = await page
+          .getByRole("columnheader")
+          .evaluateAll((cells) =>
+            Object.fromEntries(
+              cells.map((cell) => [cell.textContent, cell.clientWidth]),
+            ),
+          );
+        if (name === "Mails") {
+          expect(columns).not.toHaveProperty("Source");
+          expect(columns.Email).toBeGreaterThan(0);
+          expect(columns.Subject).toBeGreaterThan(0);
+        } else {
+          expect(columns.Source).toBeGreaterThan(0);
+          expect(columns.Source).toBeLessThanOrEqual(130);
+        }
+        const { Message, ...rest } = columns;
+        expect(Message).toBeGreaterThan(Math.max(...Object.values(rest)));
+      }
       await expect(rows.last(), name + " " + width).toBeInViewport({
         ratio: 0.99,
         timeout: 1400,

@@ -141,7 +141,7 @@ test("For Review handles reviews, links and deletions without a Recruits bell", 
     page.getByRole("button", { name: /waiting for review/i }),
   ).toHaveCount(0);
   await review.click();
-  const dialog = page.getByRole("dialog", { name: "Inquiry details" });
+  const dialog = page.getByRole("dialog", { name: "Review details" });
   const open = async (text: string | RegExp) => {
     await page.getByRole("row").filter({ hasText: text }).click();
     await expect(dialog).toBeVisible();

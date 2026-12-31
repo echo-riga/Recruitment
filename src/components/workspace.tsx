@@ -663,21 +663,21 @@ export default function Workspace() {
                   <TableRow>
                     <TableCell
                       sx={{
-                        width: "21%",
+                        width: "min(21%, 220px)",
                         "@container (max-width: 540px)": { width: "35%" },
                       }}
                     >
                       Name
                     </TableCell>
                     <TableCell sx={column(540, 128)}>Phone</TableCell>
-                    <TableCell sx={column(905, "18%")}>Email</TableCell>
+                    <TableCell sx={column(905, "min(19%, 250px)")}>Email</TableCell>
                     <TableCell sx={column(1070, 54)}>Age</TableCell>
-                    <TableCell sx={column(1220, "12%")}>Residence</TableCell>
+                    <TableCell sx={column(1220, 135)}>Residence</TableCell>
                     <TableCell sx={column(695, 100)}>Exam result</TableCell>
                     <TableCell sx={column(1430, 105)}>Debriefing</TableCell>
                     <TableCell
                       sx={{
-                        width: 168,
+                        width: 184,
                         "@container (max-width: 680px)": { width: "29%" },
                       }}
                     >

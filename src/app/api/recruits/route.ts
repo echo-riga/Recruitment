@@ -1,5 +1,10 @@
 import { periods, startOfPeriod } from "@/lib/dashboard";
-import { pageCredentials, threadPage } from "@/lib/facebook-pages";
+import {
+  demoPage,
+  demoPages,
+  pageCredentials,
+  threadPage,
+} from "@/lib/facebook-pages";
 import { pageLabels } from "@/lib/messenger-welcome";
 import { applicationFields, missingFields } from "@/lib/recruitment-intake";
 import { contactFields, missingContact } from "@/lib/quote-contact";
@@ -153,7 +158,7 @@ export async function GET(req: Request) {
           : undefined;
     const channel =
       source === "hire" || source === "inquire" ? "facebook" : source;
-    const pageId = pageKind ? pageCredentials(pageKind)?.id : undefined;
+    const pageId = pageKind ? (pageCredentials(pageKind)?.id ?? null) : null;
     const group = [
       inquiries.category,
       inquiries.channel,
@@ -177,9 +182,7 @@ export async function GET(req: Request) {
           category === "all" ? undefined : eq(inquiries.category, category),
           channel ? eq(inquiries.channel, channel) : undefined,
           pageKind
-            ? pageId
-              ? sql`split_part(${inquiries.threadId},':',1)=${pageId}`
-              : sql`false`
+            ? sql`split_part(${inquiries.threadId},':',1) in (${pageId}, ${demoPages[pageKind]})`
             : undefined,
         ),
       )
@@ -241,11 +244,18 @@ export async function GET(req: Request) {
     const items = await Promise.all(
       rows.slice(0, pageSize).map(async (row) => {
         const category = row.category;
+        const demo =
+          row.version === "demo-preview-" + row.id &&
+          row.sender.endsWith("@preview.invalid");
         const kind =
-          row.channel === "facebook" ? threadPage(row.threadId) : undefined;
+          row.channel === "facebook"
+            ? demo
+              ? demoPage(row.threadId)
+              : threadPage(row.threadId)
+            : undefined;
         const [profile, destination] = await Promise.all([
-          kind ? facebookProfile(row.sender, kind) : undefined,
-          reviewDestination(row),
+          kind && !demo ? facebookProfile(row.sender, kind) : undefined,
+          demo ? undefined : reviewDestination(row),
         ]);
         const person: Details = row.candidate ?? row.draft ?? {};
         const applicant = [person.firstName, person.lastName]
@@ -254,7 +264,9 @@ export async function GET(req: Request) {
         const contact = row.contact ?? {};
         const website = row.channel === "website";
         const name =
-          (category === "client" || website ? contact.name : applicant) ||
+          (category === "client" || website || demo
+            ? contact.name
+            : applicant) ||
           profile?.name ||
           row.sender ||
           "Name pending";

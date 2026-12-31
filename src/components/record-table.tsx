@@ -39,7 +39,7 @@ export function RecordTable({ children }: { children: ReactNode }) {
           },
           // Divide the remaining height among ten rows. Keep a readable minimum on short screens.
           "& tbody tr[tabindex] td": {
-            height: "clamp(34px, calc(10cqh - 3.6px), 44px)",
+            height: "max(34px, calc(10cqh - 3.5px))",
             px: { xs: 0.5, md: 1 },
             py: 0,
             fontSize: 16,
@@ -49,8 +49,8 @@ export function RecordTable({ children }: { children: ReactNode }) {
             textOverflow: "ellipsis",
             "& .MuiButton-root": { minHeight: 32, py: 0, fontSize: 14 },
             "& .MuiTypography-root": {
-              fontSize: 13,
-              lineHeight: "15px",
+              fontSize: "clamp(13px, 2.5cqh, 16px)",
+              lineHeight: 1.15,
               mt: 0,
               whiteSpace: "nowrap",
               overflow: "hidden",

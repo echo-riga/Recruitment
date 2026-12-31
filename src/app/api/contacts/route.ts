@@ -20,7 +20,7 @@ import {
 } from "@/lib/contact-queries";
 import { facebookProfile } from "@/lib/facebook-profile";
 import type { Person } from "@/lib/contacts";
-import { threadPage } from "@/lib/facebook-pages";
+import { demoPage, threadPage } from "@/lib/facebook-pages";
 import { pageLabels } from "@/lib/messenger-welcome";
 import { candidateSchema } from "@/lib/model";
 import { clientSchema } from "@/lib/agency";
@@ -120,7 +120,8 @@ export async function GET(req: Request) {
       const events = (await db.execute(timelineQuery(id))).rows;
       const timeline = events.map(({ thread_id, ...event }) => {
         const page =
-          event.channel === "facebook" && threadPage(String(thread_id));
+          event.channel === "facebook" &&
+          (demoPage(String(thread_id)) ?? threadPage(String(thread_id)));
         return { ...event, page: page ? pageLabels[page] : undefined };
       });
       return respond({

@@ -77,6 +77,8 @@ test("Ten compact rows fit on desktop and tablet with fixed pagination", async (
       page.locator(".MuiTablePagination-root").getByRole("combobox"),
     ).toHaveCount(0);
     for (const [width, height] of [
+      [1920, 946],
+      [2560, 1440],
       [1366, 768],
       [1024, 768],
       [768, 1024],
@@ -106,6 +108,14 @@ test("Ten compact rows fit on desktop and tablet with fixed pagination", async (
         ratio: 0.99,
         timeout: 1400,
       });
+      const gap = await page
+        .locator(".MuiTableContainer-root")
+        .evaluate(
+          (container) =>
+            container.clientHeight -
+            container.querySelector("table")!.getBoundingClientRect().height,
+        );
+      expect(Math.abs(gap), name + " " + width).toBeLessThan(3);
     }
     await page.getByRole("button", { name: "Go to next page" }).click();
     await expect(page.locator(".MuiTablePagination-root")).toContainText("11–");

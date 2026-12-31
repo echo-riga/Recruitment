@@ -1,4 +1,4 @@
-import { pageCredentials } from "./facebook-pages";
+import { demoPages, pageCredentials } from "./facebook-pages";
 import { sql } from "drizzle-orm";
 
 // Omit note bodies, messages, résumés and application details from list queries.
@@ -29,8 +29,8 @@ export function originalContacts(start: string | null) {
   const inquire = pageCredentials("inquiry")?.id ?? null;
   return sql`select distinct on (r.profile_id) r.profile_id,
  case when r.source<>'facebook' then r.source
- when split_part(i.thread_id,':',1)=${hire} then 'hire'
- when split_part(i.thread_id,':',1)=${inquire} then 'inquire'
+ when split_part(i.thread_id,':',1) in (${hire}, ${demoPages.facebook}) then 'hire'
+ when split_part(i.thread_id,':',1) in (${inquire}, ${demoPages.inquiry}) then 'inquire'
  else 'facebook' end as origin
  from contact_records r left join recruit_inquiries i on i.id=r.id and i.channel='facebook'
  where ${start ? sql`r.first_at>=${start}::timestamptz` : sql`true`}

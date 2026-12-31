@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-test("Six-page navigation separates portfolio Mails from For Review on desktop and mobile", async ({
+test("Five-page navigation combines all sources in For Review on desktop and mobile", async ({
   page,
 }) => {
   const person = {
@@ -16,7 +16,14 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
   };
   const other = { ...person, id: "p2", source: "gmail", record: "b" };
   const row = {
-    category: "client",
+    category: "general",
+    notes: "",
+    prefill: {
+      name: person.name,
+      email: person.emails[0],
+      phone: person.phones[0],
+      address: "",
+    },
     channel: "website",
     subject: "Call request",
     sender: person.emails[0],
@@ -63,15 +70,22 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
       pageKind,
       name: i ? "Evan Ramos" : "John Tan",
       photo: "/brand/rdfs.png?sender",
-      destination: {
-        name: pageKind,
-        photo: "/brand/rdfs.png?" + pageKind,
-        href: "https://example.org/",
-      },
+      // Simulate demo sources without a reply destination.
     })),
   ];
   await page.route("**/api/recruits", (r) => {
     expect(r.request().method()).toBe("PATCH");
+    const payload = r.request().postDataJSON();
+    if (payload.action === "notes") {
+      row.notes = payload.notes;
+      return r.fulfill({ json: { ok: true } });
+    }
+    if (payload.action === "client") {
+      expect(payload.name).toBe(person.name);
+      expect(payload.previous).toBe("Check next week");
+      row.reviewed = true;
+      return r.fulfill({ json: { ok: true } });
+    }
     expect(r.request().postDataJSON()).toEqual({
       id: "a",
       version: "v1",
@@ -84,7 +98,6 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
     const p = new URL(r.request().url()).searchParams;
     const items = rows.filter(
       (item) =>
-        (p.get("folder") === "mails") === (item.channel === "website") &&
         (p.get("tab") === "all" || p.get("tab") === item.category) &&
         (!p.has("source") || p.get("source") === item.channel) &&
         (!p.has("q") || item.name.includes(p.get("q")!)),
@@ -98,7 +111,7 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
               photo: "/brand/rdfs.png?gmail",
             }
           : {
-              count: 3,
+              count: row.reviewed ? 3 : 4,
               mailCount: row.reviewed ? 0 : 1,
               unseen: true,
               counts: { candidate: 0, general: 0, client: 1 },
@@ -182,14 +195,7 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
   await expect(page.getByText("Status: Waiting")).toBeVisible();
   await expect(page.getByText("Received: Today")).toBeVisible();
   const nav = page.getByRole("navigation");
-  const pages = [
-    "Dashboard",
-    "For Review",
-    "Recruits",
-    "Clients",
-    "Mails",
-    "Settings",
-  ];
+  const pages = ["Dashboard", "For Review", "Recruits", "Clients", "Settings"];
   await expect(nav.getByRole("button")).toHaveCount(pages.length);
   for (const name of pages)
     await expect(nav.getByRole("button", { name, exact: true })).toBeVisible();
@@ -205,17 +211,17 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
   await page.getByRole("combobox", { name: "Source" }).click();
   await page.getByRole("option", { name: "Gmail" }).click();
   await page.getByRole("button", { name: "Apply filters" }).click();
-  await expect(page.getByText(/No inquiries match/)).toBeVisible();
+  await expect(page.getByText(/No messages match/)).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   const inbox = page.getByRole("table", { name: "For Review" });
   await expect(
     inbox.getByRole("columnheader", { name: "Source" }),
   ).toBeVisible();
-  await expect(inbox.getByText("Website")).toHaveCount(0);
+  await expect(inbox.getByText("Website")).toHaveCount(1);
   for (const [label, photo] of [
     ["Gmail", "gmail"],
-    ["Facebook Hire Page", "facebook"],
-    ["Facebook Inquire Page", "inquiry"],
+    ["Facebook Hire Page", "hire"],
+    ["Facebook Inquire Page", "inquire"],
   ]) {
     await expect(
       inbox.getByRole("img", { name: label }).locator("img"),
@@ -227,25 +233,14 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
   ).toHaveCount(0);
   await search.fill("Mia");
   await expect(inbox.getByRole("row")).toHaveCount(2);
-  await expect(
-    inbox.getByRole("cell", { name: /Meeting times/ }),
-  ).toBeVisible();
   await search.clear();
-  await nav.getByRole("button", { name: "Mails" }).click();
-  const mails = page.getByRole("table", { name: "Mails" });
-  await expect(mails.getByRole("columnheader")).toHaveText([
-    "Subject",
-    "Email",
-    "Message",
-    "Received",
-    "Status",
-  ]);
-  await expect(
-    mails.getByRole("cell", { name: person.emails[0] }),
-  ).toBeVisible();
-  await expect(mails.getByText("Website")).toHaveCount(0);
-  await expect(mails.getByRole("row")).toHaveCount(2);
-  await mails.getByText("Call request").click();
+  const mails = inbox;
+  await expect(mails.getByRole("row")).toHaveCount(5);
+  await mails.getByRole("button", { name: "Edit notes for Alex Cruz" }).click();
+  await page.getByLabel("Notes", { exact: true }).fill("Check next week");
+  await page.getByRole("button", { name: "Save notes" }).click();
+  await expect(mails.getByText("Check next week")).toBeVisible();
+  await mails.getByText("Alex Cruz", { exact: true }).click();
   const mailDetails = page.getByRole("dialog", { name: "Mail details" });
   await expect(
     mailDetails.getByText(/Full name|Email notification|Website/),
@@ -260,17 +255,12 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
   await drawer.getByText("Gmail").click();
   await drawer.getByText("Confirm merge").click();
   await expect(drawer.getByText("Profiles merged.")).toBeVisible();
-  await drawer.getByText("Add as client").click();
-  await drawer.getByText("Save client").click();
-  await expect(drawer.getByText("Added to Clients.")).toBeVisible();
   await drawer.getByLabel("Close contact").click();
-  await page.getByRole("button", { name: "Close mail" }).click();
-  await mails.getByText("Call request").press("Enter");
-  await page.getByRole("button", { name: "Mark as reviewed" }).click();
+  await mailDetails.getByRole("button", { name: "Add to Clients" }).click();
+  const transfer = page.getByRole("dialog", { name: "Add to Clients" });
+  await expect(transfer.getByLabel("Email")).toHaveValue(person.emails[0]);
+  await transfer.getByRole("button", { name: "Add to Clients" }).click();
   await expect(mails.getByRole("cell", { name: "Reviewed" })).toBeVisible();
-  await expect(
-    nav.getByRole("button", { name: "Mails" }).getByRole("status"),
-  ).toHaveCount(0);
   await expect(
     nav.getByRole("button", { name: "For Review" }).getByRole("status"),
   ).toHaveText("3");
@@ -288,8 +278,8 @@ test("Six-page navigation separates portfolio Mails from For Review on desktop a
   await expect(
     inbox.getByRole("img", { name: "Facebook Inquire Page" }),
   ).toBeVisible();
-  await nav.getByRole("button", { name: "Mails" }).click();
-  await mails.getByText("Call request").click();
+
+  await mails.getByText("Alex Cruz", { exact: true }).click();
   await expect(
     mailDetails.getByText(/Full name|Email notification|Website/),
   ).toHaveCount(0);

@@ -1,4 +1,5 @@
 "use client";
+import { RecordSource, useRecordAccounts } from "./record-source";
 import RecordNotes from "./record-notes";
 import {
   RecordTable,
@@ -33,7 +34,6 @@ import {
 } from "@mui/material";
 import {
   Inbox,
-  Mail,
   LayoutDashboard,
   Users,
   Filter,
@@ -74,7 +74,7 @@ const navItems = [
   { label: "For Review", Icon: Inbox },
   { label: "Recruits", Icon: Users },
   { label: "Clients", Icon: ContactRound },
-  { label: "Mails", Icon: Mail },
+
   { label: "Settings", Icon: Settings },
 ] as const;
 type Page = (typeof navItems)[number]["label"];
@@ -120,6 +120,7 @@ export default function Workspace() {
         ),
     [data.candidates, filters, search, range],
   );
+  const sourceAccounts = useRecordAccounts(page === "Recruits" ? visible : []);
   const currentPage = Math.min(
     pageIndex,
     Math.max(0, Math.ceil(visible.length / pageSize) - 1),
@@ -138,7 +139,12 @@ export default function Workspace() {
       Add candidate
     </Button>
   );
-  const changePage = (next: Page, status = "", date: Period = "all") => {
+  const [websiteOnly, setWebsiteOnly] = useState(false);
+  const changePage = (
+    next: Page | "Website Messages",
+    status = "",
+    date: Period = "all",
+  ) => {
     setRange(date);
     setStatus(status);
     if (next === "Recruits") {
@@ -146,7 +152,8 @@ export default function Workspace() {
       setFilters({ ...emptyFilters, status });
       setPageIndex(0);
     }
-    setPage(next);
+    setWebsiteOnly(next === "Website Messages");
+    setPage(next === "Website Messages" ? "For Review" : next);
     setReviewView(null);
     setRecord("");
   };
@@ -276,7 +283,7 @@ export default function Workspace() {
         </Paper>
       </Box>
     );
-  const isList = page === "For Review" || page === "Mails";
+  const isList = page === "For Review";
   const live = data.mode === "live";
 
   return (
@@ -317,12 +324,7 @@ export default function Workspace() {
           RDFS
         </Typography>
         {navItems.map(({ label, Icon }) => {
-          const badge =
-            label === "For Review"
-              ? waiting
-              : label === "Mails"
-                ? mailCount
-                : 0;
+          const badge = label === "For Review" ? waiting : 0;
           return (
             <Button
               key={label}
@@ -347,7 +349,12 @@ export default function Workspace() {
               }}
             >
               <Icon size={20} aria-hidden />
-              {label}
+              <Box
+                component="span"
+                sx={{ minWidth: 0, textAlign: { lg: "left" } }}
+              >
+                {label}
+              </Box>
               {!!badge && (
                 <Box
                   component="span"
@@ -460,10 +467,14 @@ export default function Workspace() {
             </Button>
           )}
           <CandidateReviews
-            key={isList ? page : "drafts"}
+            key={isList ? page + websiteOnly : "drafts"}
             initialStatus={status}
             initialRange={range}
-            mails={page === "Mails"}
+            websiteOnly={websiteOnly}
+            onAdded={(kind) => {
+              if (kind === "client") agency.retry();
+              else void data.refresh().catch((e) => data.setError(e.message));
+            }}
             onMailCount={setMailCount}
             visible={reviewView === "drafts" || isList}
             inline={isList}
@@ -485,6 +496,7 @@ export default function Workspace() {
         )}
         {record && live && (
           <Profile
+            fromReview={isList}
             key={record}
             record={record}
             close={() => setRecord("")}
@@ -670,11 +682,13 @@ export default function Workspace() {
                       Name
                     </TableCell>
                     <TableCell sx={column(540, 128)}>Phone</TableCell>
-                    <TableCell sx={column(905, "min(19%, 250px)")}>Email</TableCell>
-                    <TableCell sx={column(1070, 54)}>Age</TableCell>
-                    <TableCell sx={column(1220, 135)}>Residence</TableCell>
+                    <TableCell sx={column(1170, "min(19%, 250px)")}>
+                      Email
+                    </TableCell>
+                    <TableCell sx={column(1250, 54)}>Age</TableCell>
+                    <TableCell sx={column(1410, 135)}>Residence</TableCell>
                     <TableCell sx={column(695, 100)}>Exam result</TableCell>
-                    <TableCell sx={column(1430, 105)}>Debriefing</TableCell>
+                    <TableCell sx={column(1540, 105)}>Debriefing</TableCell>
                     <TableCell
                       sx={{
                         width: 184,
@@ -683,6 +697,7 @@ export default function Workspace() {
                     >
                       Status
                     </TableCell>
+                    <TableCell sx={column(930, 122)}>Source</TableCell>
                     <TableCell>Notes</TableCell>
                     <TableCell sx={column(615, 80)}>Résumé</TableCell>
                   </TableRow>
@@ -723,23 +738,29 @@ export default function Workspace() {
                         <TableCell sx={column(540)} title={c.phone}>
                           {c.phone || "--"}
                         </TableCell>
-                        <TableCell sx={column(905)} title={c.email}>
+                        <TableCell sx={column(1170)} title={c.email}>
                           {c.email || "--"}
                         </TableCell>
-                        <TableCell sx={column(1070)}>
+                        <TableCell sx={column(1250)}>
                           {getAge(c) ?? "--"}
                         </TableCell>
-                        <TableCell sx={column(1220)} title={c.residence}>
+                        <TableCell sx={column(1410)} title={c.residence}>
                           {c.residence || "--"}
                         </TableCell>
                         <TableCell sx={column(695)}>
                           {c.exam === "Unknown" ? "--" : c.exam}
                         </TableCell>
-                        <TableCell sx={column(1430)}>
+                        <TableCell sx={column(1540)}>
                           {c.debriefing === "Unknown" ? "--" : c.debriefing}
                         </TableCell>
                         <TableCell title={c.status}>
                           {c.status === "Unknown" ? "--" : c.status}
+                        </TableCell>
+                        <TableCell sx={column(930)}>
+                          <RecordSource
+                            value={c.source}
+                            accounts={sourceAccounts}
+                          />
                         </TableCell>
                         <RecordNotes
                           name={c.firstName + " " + c.lastName}
@@ -772,7 +793,7 @@ export default function Workspace() {
                     ))}
                   {!visible.length && (
                     <EmptyTableRow
-                      columns={10}
+                      columns={11}
                       message={
                         data.candidates.length
                           ? "No candidates match your search or filters."

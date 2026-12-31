@@ -33,12 +33,20 @@ const date = new Intl.DateTimeFormat("en-PH", {
 });
 const when = (v: string) => date.format(new Date(v));
 const colors = {
+  hire: "#225fbd",
+  inquire: "#225fbd",
+  referral: "#087969",
+  walkin: "#62667c",
   website: "#087969",
   gmail: "#b52236",
   facebook: "#225fbd",
   directory: "#62667c",
 };
 const icons = {
+  hire: MessageCircle,
+  inquire: MessageCircle,
+  referral: Users,
+  walkin: Users,
   website: Globe,
   gmail: Mail,
   facebook: MessageCircle,
@@ -159,10 +167,12 @@ function Tags({ person }: { person: Person }) {
 }
 type Results = { items: (Person & { record: string })[]; total: number };
 export function Profile({
+  fromReview = false,
   record,
   close,
   changed,
 }: {
+  fromReview?: boolean;
   record: string;
   close: () => void;
   changed: (action: string) => void;
@@ -326,12 +336,12 @@ export function Profile({
             </Box>
             {!mode && (
               <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                {!person.roles.includes("client") && (
+                {!fromReview && !person.roles.includes("client") && (
                   <Button variant="outlined" onClick={() => setMode("client")}>
                     Add as client
                   </Button>
                 )}
-                {!person.roles.includes("candidate") && (
+                {!fromReview && !person.roles.includes("candidate") && (
                   <Button
                     variant="outlined"
                     onClick={() => setMode("candidate")}

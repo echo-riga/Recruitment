@@ -174,7 +174,9 @@ export function useRecruitment() {
         await updateRecordNotes("recruit", row, notes),
       );
       setCandidates((prev) =>
-        prev.map((item) => (item.id === saved.id ? saved : item)),
+        prev.map((item) =>
+          item.id === saved.id ? { ...item, ...saved } : item,
+        ),
       );
       setNotice("Notes saved.");
     }, "Saving notes...");

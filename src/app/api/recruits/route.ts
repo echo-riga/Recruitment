@@ -1,3 +1,5 @@
+import { del } from "@vercel/blob";
+import { reviewAction, transferReview } from "@/lib/review-actions";
 import { periods, startOfPeriod } from "@/lib/dashboard";
 import {
   demoPage,
@@ -108,7 +110,8 @@ export async function GET(req: Request) {
       })
       .from(inquiries)
       .where(pending);
-    const count = counts.candidate + counts.client + counts.general;
+    const count =
+      counts.candidate + counts.client + counts.general + counts.mailCount;
     const summary = {
       counts,
       count,
@@ -118,7 +121,7 @@ export async function GET(req: Request) {
     if (view === "count") return json(summary);
     const tab = z
       .enum(["all", "candidate", "client", "general"])
-      .safeParse(params.get("tab") ?? "candidate");
+      .safeParse(params.get("tab") ?? "all");
     if (!tab.success)
       return Response.json({ error: "Invalid category." }, { status: 400 });
     const category = tab.data;
@@ -176,9 +179,7 @@ export async function GET(req: Request) {
       .from(inquiries)
       .where(
         and(
-          mails
-            ? eq(inquiries.channel, "website")
-            : sql`${inquiries.channel}<>'website'`,
+          mails ? eq(inquiries.channel, "website") : undefined,
           category === "all" ? undefined : eq(inquiries.category, category),
           channel ? eq(inquiries.channel, channel) : undefined,
           pageKind
@@ -203,6 +204,7 @@ export async function GET(req: Request) {
         reviewed: latest.reviewed,
         receivedAt: latest.receivedAt,
         contact: latest.contact,
+        linkedCandidate: latest.candidateId,
         draft: sql<Details | null>`${messengerThreads.state}->'draft'`,
         candidate: {
           firstName: candidates.firstName,
@@ -223,7 +225,7 @@ export async function GET(req: Request) {
           start ? sql`${latest.receivedAt}>=${start}::timestamptz` : undefined,
           q
             ? sql`strpos(lower(concat_ws(' ',${latest.sender},${latest.subject},${latest.message},
-          ${latest.contact}->>'name',${latest.contact}->>'email',${latest.contact}->>'phone',
+          ${latest.contact}->>'reviewNotes',${latest.contact}->>'name',${latest.contact}->>'email',${latest.contact}->>'phone',
           ${candidates.firstName},${candidates.lastName},${candidates.email},${candidates.phone},
           case when ${latest.category}='candidate' and ${latest.candidateId} is null then
           concat_ws(' ',${messengerThreads.state}->'draft'->>'firstName',${messengerThreads.state}->'draft'->>'lastName',
@@ -231,7 +233,7 @@ export async function GET(req: Request) {
             : undefined,
           status ? eq(latest.reviewed, status === "reviewed") : undefined,
           status === "progress"
-            ? sql`${latest.category}='candidate' and ${latest.channel}<>'website' and ${latest.candidateId} is null and jsonb_typeof(${messengerThreads.state}->'draft')='object'`
+            ? sql`${latest.category}='candidate' and ${latest.channel}<>'website' and ${latest.candidateId} is null and ${latest.contact}->'application' is null and jsonb_typeof(${messengerThreads.state}->'draft')='object'`
             : undefined,
           date
             ? sql`(${latest.receivedAt} at time zone 'Asia/Manila')::date = ${date}::date`
@@ -257,7 +259,11 @@ export async function GET(req: Request) {
           kind && !demo ? facebookProfile(row.sender, kind) : undefined,
           demo ? undefined : reviewDestination(row),
         ]);
-        const person: Details = row.candidate ?? row.draft ?? {};
+        const person: Details =
+          row.contact?.application ??
+          row.candidate ??
+          (category === "candidate" ? row.draft : undefined) ??
+          {};
         const applicant = [person.firstName, person.lastName]
           .filter(Boolean)
           .join(" ");
@@ -295,6 +301,19 @@ export async function GET(req: Request) {
                 ])
               : [];
         return {
+          notes: contact.reviewNotes ?? "",
+          addedTo:
+            contact.addedTo ?? (row.linkedCandidate ? "candidate" : undefined),
+          hasCv: !!contact.cvPath,
+          prefill: {
+            name: contact.name || applicant || profile?.name || "",
+            email:
+              contact.email ||
+              person.email ||
+              (row.channel === "gmail" ? row.sender : ""),
+            phone: contact.phone || person.phone || "",
+            address: contact.address || person.residence || "",
+          },
           id: row.id,
           version: row.version,
           category: website ? "general" : category,
@@ -315,13 +334,14 @@ export async function GET(req: Request) {
             category === "candidate" &&
             !website &&
             !row.candidate &&
+            !contact.application &&
             !!row.draft,
           missing,
           fields: fields.filter(([, value]) => !!value),
           message: website
             ? row.message
             : category === "candidate"
-              ? row.candidate
+              ? row.candidate || contact.application
                 ? "Application submitted"
                 : missing?.length
                   ? "Application in progress"
@@ -346,19 +366,13 @@ export async function GET(req: Request) {
   }
 }
 
-const change = z.object({
-  id: z.string().uuid(),
-  version: z.string().min(1),
-  action: z.enum(["reviewed", "delete"]),
-});
-
 export async function PATCH(req: Request) {
   if (!(await authenticated()))
     return Response.json({ error: "Sign in required." }, { status: 401 });
   if (!sameOrigin(req))
     return Response.json({ error: "Invalid origin." }, { status: 403 });
 
-  const input = change.safeParse(await req.json().catch(() => null));
+  const input = reviewAction.safeParse(await req.json().catch(() => null));
   if (!input.success)
     return Response.json({ error: "Invalid review action." }, { status: 400 });
   try {
@@ -373,20 +387,56 @@ export async function PATCH(req: Request) {
         and entry.channel=shown.channel and entry.sender=shown.sender
         and (entry.received_at,entry.id) <= (shown.received_at,shown.id)
     `;
+    const inputData = input.data;
+    if (inputData.action === "notes") {
+      const saved = await getDb().execute(
+        sql`update recruit_inquiries set contact=coalesce(contact,'{}'::jsonb)||jsonb_build_object('reviewNotes',${inputData.notes}::text) where id=${id} and message_id=${version} and coalesce(contact->>'reviewNotes','')=${inputData.previous}`,
+      );
+      return saved.rowCount
+        ? json({ ok: true })
+        : Response.json(
+            { error: "Notes changed. Refresh before saving." },
+            { status: 409 },
+          );
+    }
+    if (inputData.action === "candidate" || inputData.action === "client") {
+      return (await transferReview(inputData, scope))
+        ? json({ ok: true })
+        : Response.json(
+            {
+              error:
+                "Already added, matching email, or changed review. Check the existing record and refresh.",
+            },
+            { status: 409 },
+          );
+    }
     const result = await getDb().execute(
       action === "delete"
-        ? sql`delete from ${inquiries} as entry using ${inquiries} as shown ${scope}`
+        ? sql`delete from ${inquiries} as entry using ${inquiries} as shown ${scope} returning case when entry.category='candidate' and entry.contact->>'addedTo' is null then entry.contact->>'cvPath' end as attachment`
         : sql`update ${inquiries} as entry
           set seen_at=coalesce(entry.seen_at,now()), reviewed_at=now()
           from ${inquiries} as shown ${scope} and entry.reviewed_at is null`,
     );
+    if (action === "delete") {
+      for (const row of result.rows) {
+        if (typeof row.attachment === "string")
+          await del(row.attachment).catch(() =>
+            console.warn("Unable to remove review attachment", id),
+          );
+      }
+    }
     return result.rowCount
       ? json({ ok: true })
       : Response.json(
           { error: "The review changed. Refresh to see the latest details." },
           { status: 404 },
         );
-  } catch {
+  } catch (e) {
+    if (e instanceof z.ZodError)
+      return Response.json(
+        { error: "Check the name, contact details and notes." },
+        { status: 400 },
+      );
     return Response.json(
       { error: "Unable to update the inquiry." },
       { status: 503 },

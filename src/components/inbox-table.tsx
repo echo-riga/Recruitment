@@ -23,8 +23,10 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { Filter, Search, X } from "lucide-react";
-import { periods, type Period } from "@/lib/dashboard";
+import RecordNotes from "./record-notes";
+import { Globe, Filter, Search, X } from "lucide-react";
+import { useContacts } from "./contacts";
+import { periods, type Period, type Account } from "@/lib/dashboard";
 import {
   RecordTable,
   RecordPagination,
@@ -37,6 +39,7 @@ import { LoadingState } from "./loading-feedback";
 import type { Inquiry, Mailbox } from "./candidate-reviews";
 
 const sources = {
+  website: "Website",
   gmail: "Gmail",
   hire: "Facebook Hire Page",
   inquire: "Facebook Inquire Page",
@@ -70,7 +73,33 @@ const date = new Intl.DateTimeFormat("en-PH", {
   timeZone: "Asia/Manila",
 });
 
-function Source({ item, mailbox }: { item: Inquiry; mailbox: Mailbox | null }) {
+type PageAvatars = { hire?: Account; inquire?: Account };
+function Source({
+  item,
+  mailbox,
+  pages,
+}: {
+  item: Inquiry;
+  mailbox: Mailbox | null;
+  pages?: PageAvatars;
+}) {
+  if (item.channel === "website")
+    return (
+      <Box
+        role="img"
+        aria-label="Website"
+        title="Website"
+        sx={{ display: "flex", alignItems: "center", gap: 0.75, fontSize: 14 }}
+      >
+        <Globe color="#087969" size={24} />
+        <Box
+          component="span"
+          sx={{ "@container (max-width:569px)": { display: "none" } }}
+        >
+          Website
+        </Box>
+      </Box>
+    );
   const gmail = item.channel === "gmail";
   const label = gmail
     ? sources.gmail
@@ -86,7 +115,17 @@ function Source({ item, mailbox }: { item: Inquiry; mailbox: Mailbox | null }) {
       : item.pageKind === "inquiry"
         ? "FB Inquire"
         : "Facebook";
-  const account = gmail && mailbox ? mailbox : item.destination;
+  const page =
+    item.pageKind === "facebook"
+      ? pages?.hire
+      : item.pageKind === "inquiry"
+        ? pages?.inquire
+        : undefined;
+  const account = gmail
+    ? (mailbox ?? item.destination)
+    : item.destination?.photo
+      ? item.destination
+      : (page ?? item.destination);
   return (
     <Stack
       direction="row"
@@ -131,12 +170,10 @@ function Source({ item, mailbox }: { item: Inquiry; mailbox: Mailbox | null }) {
 }
 
 function FilterDialog({
-  mails,
   filters,
   apply,
   close,
 }: {
-  mails: boolean;
   filters: Filters;
   apply: (filters: Filters) => void;
   close: () => void;
@@ -155,7 +192,7 @@ function FilterDialog({
       aria-labelledby="inbox-filter-title"
     >
       <DialogTitle id="inbox-filter-title">
-        {mails ? "Filter mails" : "Filter items for review"}
+        Filter items for review
         <IconButton
           aria-label="Close filters"
           onClick={close}
@@ -173,32 +210,29 @@ function FilterDialog({
             pt: 1,
           }}
         >
-          {(Object.keys(filterFields) as FilterKey[])
-            .filter((key) => !mails || key === "status")
-            .map((key) => (
-              <TextField
-                key={key}
-                select
-                label={filterFields[key].label}
-                value={draft[key] || "all"}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    [key]: e.target.value === "all" ? "" : e.target.value,
-                  })
-                }
-              >
-                <MenuItem value="all">All</MenuItem>
-                {Object.entries(filterFields[key].options).map(
-                  ([value, label]) =>
-                    mails && value === "progress" ? null : (
-                      <MenuItem value={value} key={value}>
-                        {label}
-                      </MenuItem>
-                    ),
-                )}
-              </TextField>
-            ))}
+          {(Object.keys(filterFields) as FilterKey[]).map((key) => (
+            <TextField
+              key={key}
+              select
+              label={filterFields[key].label}
+              value={draft[key] || "all"}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  [key]: e.target.value === "all" ? "" : e.target.value,
+                })
+              }
+            >
+              <MenuItem value="all">All</MenuItem>
+              {Object.entries(filterFields[key].options).map(
+                ([value, label]) => (
+                  <MenuItem value={value} key={value}>
+                    {label}
+                  </MenuItem>
+                ),
+              )}
+            </TextField>
+          ))}
           <TextField
             label="Received in Manila"
             type="date"
@@ -222,7 +256,6 @@ function FilterDialog({
 }
 
 export default function InboxTable({
-  mails,
   query,
   change,
   items,
@@ -233,8 +266,8 @@ export default function InboxTable({
   mailbox,
   error,
   retry,
+  noteProps,
 }: {
-  mails: boolean;
   query: InboxQuery;
   change: (next: InboxQuery) => void;
   items?: Inquiry[];
@@ -245,8 +278,9 @@ export default function InboxTable({
   mailbox: Mailbox | null;
   error: string;
   retry: () => void;
+  noteProps: (item: Inquiry) => React.ComponentProps<typeof RecordNotes>;
 }) {
-  const title = mails ? "Mails" : "For Review";
+  const title = "For Review";
   const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState(query.q);
   useEffect(() => {
@@ -261,6 +295,14 @@ export default function InboxTable({
     (k) => query[k],
   );
   const filtered = !!(active.length || query.period !== "all" || query.q);
+  // Demo rows have no reply destination. Share one read-only Page lookup.
+  const needsPages = items?.some(
+    (item) =>
+      item.channel === "facebook" && item.pageKind && !item.destination?.photo,
+  );
+  const { data: pages } = useContacts<PageAvatars>(
+    needsPages ? "view=avatars" : null,
+  );
   const count = total ?? items?.length ?? 0;
   return (
     <>
@@ -295,12 +337,8 @@ export default function InboxTable({
             }}
           >
             <TextField
-              label={mails ? "Search mails" : "Search for review"}
-              placeholder={
-                mails
-                  ? "Subject, email, or message"
-                  : "Name, subject, or message"
-              }
+              label="Search for review"
+              placeholder="Name, email, subject, message, or notes"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               sx={{ flex: "1 1 280px" }}
@@ -334,20 +372,10 @@ export default function InboxTable({
           >
             <Typography color="text.secondary" sx={{ mr: 1 }}>
               {items
-                ? count +
-                  " " +
-                  (mails
-                    ? count === 1
-                      ? "message"
-                      : "messages"
-                    : count === 1
-                      ? "inquiry"
-                      : "inquiries")
+                ? count + (count === 1 ? " message" : " messages")
                 : error
                   ? title + " unavailable"
-                  : mails
-                    ? "Loading messages..."
-                    : "Loading inquiries..."}
+                  : "Loading messages..."}
             </Typography>
             {query.period !== "all" && (
               <Chip
@@ -414,30 +442,33 @@ export default function InboxTable({
                 <TableRow>
                   <TableCell
                     sx={{
-                      width: mails ? "22%" : "18%",
-                      "@container (max-width: 560px)": { width: "33%" },
+                      width: "16%",
+                      "@container (max-width:560px)": { width: "28%" },
                     }}
                   >
-                    {mails ? "Subject" : "Name"}
+                    Name
                   </TableCell>
-                  {mails ? (
-                    <TableCell sx={column(485, "21%")}>Email</TableCell>
-                  ) : (
-                    <TableCell
-                      sx={{
-                        width: 130,
-                        "@container (max-width: 569px)": { width: 46 },
-                      }}
-                    >
-                      Source
-                    </TableCell>
-                  )}
-                  {!mails && (
-                    <TableCell sx={column(1030, "16%")}>Subject</TableCell>
-                  )}
+                  <TableCell
+                    sx={{
+                      width: 126,
+                      "@container (max-width:569px)": { width: 46 },
+                    }}
+                  >
+                    Source
+                  </TableCell>
+                  <TableCell sx={column(1210, "14%")}>Subject</TableCell>
                   <TableCell>Message</TableCell>
-                  <TableCell sx={column(770, 122)}>Received</TableCell>
-                  <TableCell sx={column(570, 100)}>Status</TableCell>
+                  <TableCell sx={column(850, 83)}>Type</TableCell>
+                  <TableCell sx={column(1050, 120)}>Received</TableCell>
+                  <TableCell sx={column(600, 104)}>Status</TableCell>
+                  <TableCell
+                    sx={{
+                      width: "16%",
+                      "@container (max-width:600px)": { width: "27%" },
+                    }}
+                  >
+                    Notes
+                  </TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -464,7 +495,7 @@ export default function InboxTable({
                       {statuses[status]}
                     </Typography>
                   );
-                  const heading = mails ? item.subject || item.name : item.name;
+                  const heading = item.name;
                   return (
                     <TableRow
                       hover
@@ -472,7 +503,10 @@ export default function InboxTable({
                       tabIndex={0}
                       onClick={() => open(item.id)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
+                        if (
+                          e.currentTarget === e.target &&
+                          (e.key === "Enter" || e.key === " ")
+                        ) {
                           e.preventDefault();
                           open(item.id);
                         }
@@ -489,41 +523,39 @@ export default function InboxTable({
                       <TableCell title={heading} sx={{ fontWeight: 600 }}>
                         {heading}
                       </TableCell>
-                      {mails ? (
-                        <TableCell sx={column(485)} title={item.sender}>
-                          {item.sender}
-                        </TableCell>
-                      ) : (
-                        <TableCell>
-                          <Source item={item} mailbox={mailbox} />
-                        </TableCell>
-                      )}
-                      {!mails && (
-                        <TableCell sx={column(1030)} title={item.subject}>
-                          {item.subject || "--"}
-                        </TableCell>
-                      )}
-                      <TableCell>{item.message}</TableCell>
-                      <TableCell sx={column(770)}>
+                      <TableCell>
+                        <Source item={item} mailbox={mailbox} pages={pages} />
+                      </TableCell>
+                      <TableCell sx={column(1210)} title={item.subject}>
+                        {item.subject && item.subject !== heading
+                          ? item.subject
+                          : "--"}
+                      </TableCell>
+                      <TableCell title={item.message}>{item.message}</TableCell>
+                      <TableCell sx={column(880)}>
+                        {item.category === "candidate"
+                          ? "Recruit"
+                          : item.category === "client"
+                            ? "Client"
+                            : "General"}
+                      </TableCell>
+                      <TableCell sx={column(1050)}>
                         <Box component="span" sx={{ fontSize: 14 }}>
                           {date.format(at)}
                         </Box>
                       </TableCell>
-                      <TableCell sx={column(570)}>{statusLabel}</TableCell>
+                      <TableCell sx={column(600)}>{statusLabel}</TableCell>
+                      <RecordNotes {...noteProps(item)} />
                     </TableRow>
                   );
                 })}
                 {!items.length && (
                   <EmptyTableRow
-                    columns={mails ? 5 : 6}
+                    columns={8}
                     message={
                       filtered
-                        ? mails
-                          ? "No messages match your search or filters."
-                          : "No inquiries match your search or filters."
-                        : mails
-                          ? "No portfolio messages yet"
-                          : "No inquiries yet"
+                        ? "No messages match your search or filters."
+                        : "No messages yet"
                     }
                     action={null}
                   />
@@ -540,7 +572,6 @@ export default function InboxTable({
       </Paper>
       {showFilters && (
         <FilterDialog
-          mails={mails}
           filters={query}
           close={() => setShowFilters(false)}
           apply={(draft) => {

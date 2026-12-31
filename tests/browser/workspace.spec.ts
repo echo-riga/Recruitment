@@ -260,7 +260,7 @@ test("simple navigation, four stats, paginated table, candidate view and edit", 
   ).toBeVisible();
   await expect(page.locator("main section")).toHaveCount(4);
   await expect(page.getByRole("table")).toHaveCount(0);
-  await expect(page.getByRole("navigation").getByRole("button")).toHaveCount(6);
+  await expect(page.getByRole("navigation").getByRole("button")).toHaveCount(5);
   await page
     .getByRole("navigation")
     .getByRole("button", { name: "Recruits", exact: true })
@@ -515,4 +515,53 @@ test("database API denies unsigned read, write, and delete requests", async ({
       })
     ).status(),
   ).toBe(403);
+});
+
+test("Client and recruit sources default to Manual and survive reload", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const [section, noun, source] of [
+    ["Clients", "client", "Referral"],
+    ["Recruits", "candidate", "Walk-in"],
+  ]) {
+    const navigate = () =>
+      page
+        .getByRole("navigation")
+        .getByRole("button", { name: section, exact: true })
+        .click();
+    await navigate();
+    await page
+      .getByRole("button", { name: "Add " + noun })
+      .first()
+      .click();
+    const form = page.getByRole("dialog");
+    const field = form.getByRole("combobox", { name: "Source" });
+    await expect(field).toHaveText("Manual");
+    await field.click();
+    await expect(page.getByRole("option")).toHaveText([
+      "Manual",
+      "Gmail",
+      "Facebook Hire",
+      "Facebook Inquire",
+      "Website",
+      "Referral",
+      "Walk-in",
+    ]);
+    await page.getByRole("option", { name: source }).click();
+    if (noun === "client") await form.getByLabel(/^Name/).fill("Aaa Demo");
+    else {
+      await form.getByLabel("First name").fill("Aaa");
+      await form.getByLabel("Last name").fill("Demo");
+    }
+    await form.getByRole("button", { name: "Save " + noun }).click();
+    await expect(form).toHaveCount(0);
+    await page.reload();
+    await navigate();
+    const row = page.getByRole("row").filter({ hasText: "Aaa Demo" });
+    await expect(row).toContainText(source);
+    await row.locator("td").first().click();
+    await expect(form).toContainText(source);
+    await page.reload();
+  }
 });

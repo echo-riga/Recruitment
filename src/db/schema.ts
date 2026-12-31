@@ -9,7 +9,7 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { Activity } from "@/lib/model";
+import type { Candidate, Activity } from "@/lib/model";
 import type { AutomationSettings } from "@/lib/agency";
 import type { Thread, Reply } from "@/lib/messenger";
 import type { Contact } from "@/lib/quote-contact";
@@ -91,6 +91,10 @@ export const recruitInquiries = pgTable(
       .default("general"),
     contact: jsonb("contact").$type<
       Contact & {
+        application?: Candidate;
+        cvPath?: string;
+        reviewNotes?: string;
+        addedTo?: "candidate" | "client";
         notification?: "pending" | "sent" | "unconfirmed";
       }
     >(),

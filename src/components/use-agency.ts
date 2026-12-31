@@ -146,7 +146,9 @@ export function useAgency(
         await updateRecordNotes("client", row, notes),
       );
       setClients((prev) =>
-        prev.map((item) => (item.id === saved.id ? saved : item)),
+        prev.map((item) =>
+          item.id === saved.id ? { ...item, ...saved } : item,
+        ),
       );
       setNotice("Notes saved.");
     }, "Saving notes...");

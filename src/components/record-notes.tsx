@@ -16,6 +16,7 @@ import {
 import { Pencil } from "lucide-react";
 
 type Props = {
+  inline?: boolean;
   name: string;
   notes: string;
   busy: boolean;
@@ -24,6 +25,7 @@ type Props = {
   save: (notes: string) => Promise<boolean>;
 };
 export default function RecordNotes({
+  inline = false,
   name,
   notes,
   busy,
@@ -43,8 +45,9 @@ export default function RecordNotes({
       clearError();
     }
   };
+  const Wrapper = inline ? Box : TableCell;
   return (
-    <TableCell onClick={(e) => e.stopPropagation()}>
+    <Wrapper onClick={(e) => e.stopPropagation()}>
       <ButtonBase
         aria-label={"Edit notes for " + name}
         disabled={busy}
@@ -148,6 +151,6 @@ export default function RecordNotes({
           </DialogActions>
         </Dialog>
       )}
-    </TableCell>
+    </Wrapper>
   );
 }

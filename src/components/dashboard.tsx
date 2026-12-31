@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   Alert,
   Box,
@@ -21,8 +21,6 @@ import {
   ContactRound,
   Users,
   Mail,
-  Globe,
-  BookUser,
   X,
   ChevronRight,
   ChartColumn,
@@ -38,13 +36,16 @@ import {
   type Destination,
   type Origin,
   type Summary,
-  type Account,
 } from "@/lib/dashboard";
-import { requestJson } from "@/lib/request";
+import { useSourceAccounts, sourceIcons } from "./record-source";
 import { useContacts, Identity } from "./contacts";
 type Open = (page: Destination, status: string, period: Period) => void;
 type Stat = [label: string, value: number, status: string, period?: Period];
-const palette = { Clients: "#08796a", Recruits: "#3959a0", Mails: "#b52236" };
+const palette = {
+  Clients: "#08796a",
+  Recruits: "#3959a0",
+  "Website Messages": "#b52236",
+};
 function Section({
   title,
   target,
@@ -58,7 +59,11 @@ function Section({
   open: Open;
   period: Period;
 }) {
-  const Icon = { Clients: ContactRound, Recruits: Users, Mails: Mail }[target];
+  const Icon = {
+    Clients: ContactRound,
+    Recruits: Users,
+    "Website Messages": Mail,
+  }[target];
   const color = palette[target];
   return (
     <Paper
@@ -75,7 +80,9 @@ function Section({
           {title}
         </Typography>
         <Typography sx={{ ml: "auto", fontSize: 14, color: "text.secondary" }}>
-          {target === "Mails" ? "By date received" : "By last update"}
+          {target === "Website Messages"
+            ? "By date received"
+            : "By last update"}
         </Typography>
       </Stack>
       <Box
@@ -191,6 +198,8 @@ const colors = {
   gmail: "#bf3447",
   website: "#00796b",
   directory: "#646e80",
+  referral: "#08796a",
+  walkin: "#795591",
   facebook: "#415985",
 };
 function Sources({
@@ -205,23 +214,7 @@ function Sources({
   profile: (id: string) => void;
 }) {
   const [chosen, choose] = useState<Origin>();
-  const { data: accounts } = useContacts<Partial<Record<Origin, Account>>>(
-    live ? "view=avatars" : null,
-  );
-  const [gmail, setGmail] = useState<Account>();
-  useEffect(() => {
-    if (!live) return;
-    let active = true;
-    void requestJson<Account>("/api/recruits?view=mailbox").then(
-      (a) => {
-        if (active) setGmail(a);
-      },
-      () => {},
-    );
-    return () => {
-      active = false;
-    };
-  }, [live]);
+  const accounts = useSourceAccounts(live, live);
   const total = Object.values(counts).reduce((n, v) => n + v, 0);
   return (
     <Paper
@@ -242,12 +235,15 @@ function Sources({
         </Typography>
       </Stack>
       {(Object.keys(origins) as Origin[])
-        .filter((k) => k !== "facebook" || counts[k])
+        .filter(
+          (k) => !["facebook", "walkin", "referral"].includes(k) || counts[k],
+        )
         .map((k) => {
           const n = counts[k] ?? 0,
             pct = total ? (100 * n) / total : 0,
             color = colors[k];
-          const account = k === "gmail" ? gmail : accounts?.[k];
+          const account = accounts[k];
+          const Icon = sourceIcons[k as keyof typeof sourceIcons];
           return (
             <ListItemButton
               key={k}
@@ -265,10 +261,8 @@ function Sources({
                 "&.Mui-disabled": { opacity: 1 },
               }}
             >
-              {k === "website" ? (
-                <Globe size={27} color={color} />
-              ) : k === "directory" ? (
-                <BookUser size={26} color={color} />
+              {Icon ? (
+                <Icon size={26} color={color} />
               ) : (
                 <Avatar
                   src={account?.photo}
@@ -444,8 +438,8 @@ export default function Dashboard({
       {(!live || data) && (
         <>
           <Section
-            title="Emails"
-            target="Mails"
+            title="Website Messages"
+            target="Website Messages"
             period={period}
             open={open}
             stats={[

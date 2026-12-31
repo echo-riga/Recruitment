@@ -34,6 +34,12 @@ test("For Review handles reviews, links and deletions without a Recruits bell", 
       channel: "gmail",
       name: "Ana Cruz",
       message: "Application in progress",
+      prefill: {
+        name: "Ana Cruz",
+        email: "ana@example.org",
+        address: "Pasig",
+        phone: "00000000000",
+      },
       missing: ["Birth date", "Course"],
       fields: [["Email", "ana@example.org"]],
       reviewed: false,
@@ -157,6 +163,12 @@ test("For Review handles reviews, links and deletions without a Recruits bell", 
     dialog.getByText("Still needed: Birth date, Course"),
   ).toBeVisible();
   await expect(dialog.getByText("ana@example.org")).toBeVisible();
+  await dialog.getByRole("button", { name: "Add to Recruits" }).click();
+  const form = page.getByRole("dialog", { name: "Add to Recruits" });
+  await expect(form.getByLabel("Residence")).toHaveValue("Pasig");
+  await expect(form.getByLabel("Full name")).toHaveValue("Ana Cruz");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog.getByText("Mark as reviewed")).toBeVisible();
   await mark(3);
   await open(/Ana Cruz.*PRUShield/);
   const messenger = dialog.getByRole("link", {

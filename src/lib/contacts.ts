@@ -3,6 +3,10 @@ export const sources = {
   gmail: "Gmail",
   facebook: "Messenger",
   directory: "Manual",
+  hire: "Facebook Hire",
+  inquire: "Facebook Inquire",
+  referral: "Referral",
+  walkin: "Walk-in",
 } as const;
 export const roles = {
   candidate: "Candidate",

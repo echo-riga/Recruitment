@@ -1,4 +1,4 @@
-import { saveReview } from "@/lib/review-queue";
+import { saveReview, latestSubmission } from "@/lib/review-queue";
 import { createHash } from "node:crypto";
 import { Client } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-serverless";
@@ -16,7 +16,7 @@ import {
   latestText,
   mailSchema,
 } from "@/lib/gmail";
-import { candidateDetails } from "@/lib/messenger";
+
 import { candidateSchema } from "@/lib/model";
 import { applicationReceipt } from "@/lib/recruitment-intake";
 import { setTtl } from "@vercel/blob";
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
           manual: row.state.stage === "paused" && !row.state.handoff,
         };
       const out = await handleMail(row?.state, mail, async () => {
-        if (!row?.candidateId) return;
+        if (!row?.candidateId) return latestSubmission(tx, id);
         const [record] = await tx
           .select({ candidate: candidates, cv: resumes.pathname })
           .from(candidates)
@@ -90,24 +90,7 @@ export async function POST(req: Request) {
       if (out.upload) return { upload: true };
       if (!row && !out.reply && !out.manual && !out.inquiry) return {};
       if (out.candidate) {
-        const email = out.candidate.email.toLowerCase();
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${email}))`);
-        const [existing] = await tx
-          .select({ id: candidates.id })
-          .from(candidates)
-          .where(sql`lower(${candidates.email}) = ${email}`)
-          .limit(1);
-        if (existing) {
-          out.state = {
-            ...out.state,
-            stage: "paused",
-            draft: candidateDetails(out.candidate),
-            cvPath: out.cvPath,
-          };
-          out.manual = true;
-          out.reply = applicationReceipt(out.candidate, false);
-          delete out.candidate;
-        } else if (out.cvPath) {
+        if (out.cvPath) {
           const kept = await setTtl(out.cvPath, { ttlDays: null }).catch(
             () => null,
           );
@@ -119,14 +102,6 @@ export async function POST(req: Request) {
                 "\n\nWe couldn't save the attached CV. You can send it to the advisor when they get in touch.",
             };
           }
-        }
-        if (out.candidate) {
-          await tx.insert(candidates).values(out.candidate);
-          if (out.cvPath)
-            await tx.insert(resumes).values({
-              candidateId: out.candidate.id,
-              pathname: out.cvPath,
-            });
         }
       }
       if (out.reply)
@@ -150,7 +125,9 @@ export async function POST(req: Request) {
           out.state.stage === "complete" ||
           out.state.stage === "paused" ||
           out.state.hasSubmission
-            ? (out.candidate?.id ?? row?.candidateId ?? null)
+            ? out.candidate
+              ? null
+              : (row?.candidateId ?? null)
             : null,
         recent: [mail.mid, ...(row?.recent ?? [])].slice(0, 128),
         pending: out.reply ? { mid: mail.mid, reply: out.reply } : null,

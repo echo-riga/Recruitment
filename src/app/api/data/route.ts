@@ -1,18 +1,30 @@
+import {
+  initialSource,
+  recordOrigins,
+  recordOrigin,
+} from "@/lib/contact-queries";
 import { NextRequest, NextResponse } from "next/server";
 import { authenticated, sameOrigin } from "@/lib/auth";
 import { getDb } from "@/db";
-import { candidates, activities, resumes } from "@/db/schema";
+import { candidates, activities, resumes, contactRecords } from "@/db/schema";
 import { resumeExtension } from "@/lib/resume";
 import { candidateSchema, reviewImport, type Activity } from "@/lib/model";
 import { z } from "zod";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, getTableColumns, sql } from "drizzle-orm";
 export async function GET() {
   if (!(await authenticated()))
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   try {
     const db = getDb();
     const [records, history, files] = await Promise.all([
-      db.select().from(candidates),
+      db
+        .select({ ...getTableColumns(candidates), source: recordOrigin })
+        .from(candidates)
+        .leftJoin(contactRecords, eq(contactRecords.id, candidates.id))
+        .leftJoin(
+          recordOrigins(),
+          sql`original.profile_id=${contactRecords.profileId}`,
+        ),
       db
         .select()
         .from(activities)
@@ -129,15 +141,19 @@ export async function POST(req: NextRequest) {
     }
     // Deduplicate repeated rows before a single atomic database batch.
     const unique = [...new Map(records.map((c) => [c.id, c])).values()];
-    const queries = unique.map((c) =>
+    const queries = unique.map(({ source: _source, ...c }) =>
       db
         .insert(candidates)
         .values(c)
         .onConflictDoUpdate({ target: candidates.id, set: c }),
     );
+    const source = body.type === "save" ? body.candidate.source : undefined;
     await db.batch([
       db.insert(activities).values({ id: activity.id, data: activity }),
       ...queries,
+      ...(source && source !== "directory" && source !== "facebook"
+        ? [db.execute(initialSource(unique[0].id, source))]
+        : []),
     ]);
     return NextResponse.json({ ok: true });
   } catch (error) {

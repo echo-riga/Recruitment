@@ -5,13 +5,15 @@ export const periods = {
   year: "This year",
 } as const;
 export type Period = keyof typeof periods;
-export type Destination = "Clients" | "Recruits" | "Mails";
+export type Destination = "Clients" | "Recruits" | "Website Messages";
 export const origins = {
   hire: "Facebook Hire",
   inquire: "Facebook Inquire",
   gmail: "Gmail",
   website: "Website",
   directory: "Manual",
+  referral: "Referral",
+  walkin: "Walk-in",
   facebook: "Other Facebook",
 } as const;
 export type Origin = keyof typeof origins;

@@ -1,11 +1,16 @@
+import {
+  initialSource,
+  recordOrigins,
+  recordOrigin,
+} from "@/lib/contact-queries";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { eq, getTableColumns, sql } from "drizzle-orm";
 import { authenticated, gmailConfigured, sameOrigin } from "@/lib/auth";
 import { configured } from "@/lib/facebook-pages";
 import { pollConfigured } from "@/lib/gmail-poll";
 import { getDb } from "@/db";
-import { clients, appSettings } from "@/db/schema";
+import { clients, appSettings, contactRecords } from "@/db/schema";
 import {
   clientSchema,
   automationSchema,
@@ -18,7 +23,15 @@ export async function GET() {
   try {
     const db = getDb();
     const [records, settings] = await Promise.all([
-      db.select().from(clients).orderBy(clients.name),
+      db
+        .select({ ...getTableColumns(clients), source: recordOrigin })
+        .from(clients)
+        .leftJoin(contactRecords, eq(contactRecords.id, clients.id))
+        .leftJoin(
+          recordOrigins(),
+          sql`original.profile_id=${contactRecords.profileId}`,
+        )
+        .orderBy(clients.name),
       db.select().from(appSettings).where(eq(appSettings.id, "automation")),
     ]);
     return NextResponse.json(
@@ -77,7 +90,14 @@ export async function POST(req: NextRequest) {
       );
       if (queries.length) await db.batch([queries[0], ...queries.slice(1)]);
       return NextResponse.json({
-        clients: await db.select().from(clients),
+        clients: await db
+          .select({ ...getTableColumns(clients), source: recordOrigin })
+          .from(clients)
+          .leftJoin(contactRecords, eq(contactRecords.id, clients.id))
+          .leftJoin(
+            recordOrigins(),
+            sql`original.profile_id=${contactRecords.profileId}`,
+          ),
         added: review.filter((p) => p.action === "Add").length,
         updated: review.filter((p) => p.action === "Update").length,
         skipped: review.filter(
@@ -86,11 +106,17 @@ export async function POST(req: NextRequest) {
       });
     }
     if (body.type === "save-client") {
-      const client = { ...body.client, updatedAt: new Date().toISOString() };
-      await db
+      const { source, ...client } = {
+        ...body.client,
+        updatedAt: new Date().toISOString(),
+      };
+      const write = db
         .insert(clients)
         .values(client)
         .onConflictDoUpdate({ target: clients.id, set: client });
+      if (source && source !== "directory" && source !== "facebook")
+        await db.batch([write, db.execute(initialSource(client.id, source))]);
+      else await write;
     } else if (body.type === "delete-client")
       await db.delete(clients).where(eq(clients.id, body.id));
     else

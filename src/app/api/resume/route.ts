@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server";
 import { del, get, issueSignedToken, presignUrl, put } from "@vercel/blob";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { validResume } from "@/lib/validate-resume";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { candidates, resumes } from "@/db/schema";
+import { candidates, resumes, recruitInquiries } from "@/db/schema";
 import { authenticated, sameOrigin } from "@/lib/auth";
 import { maxResumeBytes, resumeTypes, resumeExtension } from "@/lib/resume";
 
@@ -27,11 +27,19 @@ async function handle(req: NextRequest) {
   if (!id || !z.string().uuid().safeParse(id).success)
     return error("Invalid candidate", 400);
   const db = getDb();
-  const [row] = await db
-    .select({ path: resumes.pathname })
-    .from(candidates)
-    .leftJoin(resumes, eq(candidates.id, resumes.candidateId))
-    .where(eq(candidates.id, id));
+  const [row] =
+    req.method === "GET" && req.nextUrl.searchParams.has("review")
+      ? await db
+          .select({
+            path: sql<string | null>`${recruitInquiries.contact}->>'cvPath'`,
+          })
+          .from(recruitInquiries)
+          .where(eq(recruitInquiries.id, id))
+      : await db
+          .select({ path: resumes.pathname })
+          .from(candidates)
+          .leftJoin(resumes, eq(candidates.id, resumes.candidateId))
+          .where(eq(candidates.id, id));
   if (!row) return error("Candidate not found", 404);
   const previous = row.path;
   if (req.method === "GET") {

@@ -1,3 +1,4 @@
+import { recordSource } from "./record-source";
 import { z } from "zod";
 export const clientStatuses = [
   "New",
@@ -8,6 +9,7 @@ export const clientStatuses = [
 ] as const;
 export const clientSchema = z.object({
   id: z.string().uuid(),
+  source: recordSource.optional(),
   name: z.string().trim().min(1, "Name is required").max(200),
   email: z.union([z.string().trim().email(), z.literal("")]),
   phone: z.string().trim().max(40),

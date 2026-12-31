@@ -1,4 +1,5 @@
 "use client";
+import { RecordSource, useRecordAccounts, SourceField } from "./record-source";
 import RecordNotes from "./record-notes";
 import { periods, updatedSince, type Period } from "@/lib/dashboard";
 import {
@@ -144,6 +145,7 @@ export default function ClientsPage({
       Add client
     </Button>
   );
+  const sourceAccounts = useRecordAccounts(rows);
   const current = Math.min(
     page,
     Math.max(0, Math.ceil(rows.length / pageSize) - 1),
@@ -313,7 +315,7 @@ export default function ClientsPage({
                 </TableCell>
                 <TableCell sx={column(540, 132)}>Phone</TableCell>
                 <TableCell sx={column(680, "22%")}>Email</TableCell>
-                <TableCell sx={column(970, "18%")}>Address</TableCell>
+                <TableCell sx={column(1200, "18%")}>Address</TableCell>
                 <TableCell
                   sx={{
                     width: 145,
@@ -322,6 +324,7 @@ export default function ClientsPage({
                 >
                   Status
                 </TableCell>
+                <TableCell sx={column(920, 122)}>Source</TableCell>
                 <TableCell>Notes</TableCell>
               </TableRow>
             </TableHead>
@@ -361,10 +364,16 @@ export default function ClientsPage({
                     <TableCell sx={column(680)} title={c.email}>
                       {c.email || "--"}
                     </TableCell>
-                    <TableCell sx={column(970)} title={c.address}>
+                    <TableCell sx={column(1200)} title={c.address}>
                       {c.address || "--"}
                     </TableCell>
                     <TableCell title={c.status}>{c.status}</TableCell>
+                    <TableCell sx={column(920)}>
+                      <RecordSource
+                        value={c.source}
+                        accounts={sourceAccounts}
+                      />
+                    </TableCell>
                     <RecordNotes
                       name={c.name}
                       notes={c.notes}
@@ -377,7 +386,7 @@ export default function ClientsPage({
                 ))}
               {!rows.length && (
                 <EmptyTableRow
-                  columns={6}
+                  columns={7}
                   message={
                     data.clients.length
                       ? activeFilters.length
@@ -710,6 +719,13 @@ function ClientDialog({
                   </Box>
                 );
               })}
+              <SourceField
+                value={draft.source}
+                disabled={data.busy}
+                onChange={
+                  isNew ? (source) => setDraft({ ...draft, source }) : undefined
+                }
+              />
             </Box>
             {(validation || data.error) && (
               <Alert severity="error" sx={{ mt: 2 }}>

@@ -14,6 +14,7 @@ import {
   Paper,
   Stack,
   Tooltip,
+  TextField,
   Chip,
   Typography,
 } from "@mui/material";
@@ -23,8 +24,14 @@ import { requestJson } from "@/lib/request";
 import { LoadingState } from "./loading-feedback";
 
 import type { Period } from "@/lib/dashboard";
+import RecordNotes from "./record-notes";
 import InboxTable, { defaultInboxQuery, type InboxQuery } from "./inbox-table";
+type Target = "candidate" | "client";
 export type Inquiry = {
+  addedTo?: Target;
+  notes?: string;
+  hasCv?: boolean;
+  prefill?: { name: string; email: string; phone: string; address: string };
   pageKind?: "facebook" | "inquiry";
   category: Category;
   subject?: string;
@@ -60,7 +67,8 @@ type Category = "candidate" | "client" | "general";
 export default function CandidateReviews({
   live,
   visible,
-  mails,
+  websiteOnly,
+  onAdded,
   initialStatus,
   initialRange,
   onMailCount,
@@ -72,7 +80,8 @@ export default function CandidateReviews({
 }: {
   live: boolean;
   visible: boolean;
-  mails: boolean;
+  websiteOnly: boolean;
+  onAdded: (kind: Target) => void;
   initialStatus: string;
   initialRange: Period;
   onMailCount: (n: number) => void;
@@ -88,6 +97,7 @@ export default function CandidateReviews({
   const [query, setQuery] = useState<InboxQuery>({
     ...defaultInboxQuery,
     status: initialStatus,
+    source: websiteOnly ? "website" : "",
     period: initialRange,
   });
   const tab = query.category || "all";
@@ -109,6 +119,7 @@ export default function CandidateReviews({
   function reset(next: View, p = 0) {
     setDeleting(undefined);
     setSelected("");
+    setTarget(undefined);
     setPage(p);
     setData(undefined);
     setError("");
@@ -128,7 +139,6 @@ export default function CandidateReviews({
       (view ?? "count") +
       "&page=" +
       page +
-      (mails ? "&folder=mails" : "") +
       (view === "waiting" ? "&tab=" + tab + "&" + filterString : "");
     void requestJson<Data>(url).then(
       (result) => {
@@ -162,7 +172,7 @@ export default function CandidateReviews({
     refresh,
     onCount,
     onMailCount,
-    mails,
+
     filterString,
     inline,
   ]);
@@ -223,7 +233,7 @@ export default function CandidateReviews({
         body: JSON.stringify({ id, version, action }),
       });
       // Reflect the successful change while the refreshed list loads profiles.
-      if (!mails && !reviewed && counts?.[category] && count) {
+      if (!reviewed && counts?.[category] && count) {
         setCounts({ ...counts, [category]: counts[category] - 1 });
         setCount(count - 1);
         onCount(count - 1);
@@ -247,8 +257,53 @@ export default function CandidateReviews({
       setPending(false);
     }
   }
+  const [target, setTarget] = useState<Target>();
+  const [feedback, setFeedback] = useState("");
+  const [noteError, setNoteError] = useState("");
+  function noteProps(item: Inquiry) {
+    return {
+      name: item.name,
+      notes: item.notes ?? "",
+      busy: pending,
+      error: noteError,
+      clearError: () => setNoteError(""),
+      save: async (notes: string) => {
+        setPending(true);
+        try {
+          await requestJson("/api/recruits", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: item.id,
+              version: item.version,
+              action: "notes",
+              notes,
+              previous: item.notes ?? "",
+            }),
+          });
+          setData(
+            (d) =>
+              d && {
+                ...d,
+                items: d.items?.map((r) =>
+                  r.id === item.id ? { ...r, notes } : r,
+                ),
+              },
+          );
+          setRefresh((n) => n + 1);
+          return true;
+        } catch (e) {
+          setNoteError((e as Error).message);
+          return false;
+        } finally {
+          setPending(false);
+        }
+      },
+    };
+  }
   if (!visible) return null;
   const messages = data?.items?.filter((item) => item.id === selected);
+  const mail = messages?.[0]?.channel === "website";
   const panel = (
     <>
       <DialogContent key={tab + filterString} dividers sx={{ p: 0 }}>
@@ -289,7 +344,7 @@ export default function CandidateReviews({
                         },
                       }}
                     >
-                      {mails ? (
+                      {item.channel === "website" ? (
                         <MailDetails item={item} />
                       ) : (
                         <>
@@ -344,7 +399,7 @@ export default function CandidateReviews({
                                 </Typography>
                                 {inline && (
                                   <>
-                                    {!mails && item.category !== "general" && (
+                                    {item.category !== "general" && (
                                       <Chip
                                         label={categoryLabels[item.category]}
                                         size="small"
@@ -492,6 +547,20 @@ export default function CandidateReviews({
                           )}
                         </>
                       )}{" "}
+                      <Box sx={{ px: 3, pb: 2 }}>
+                        <Typography sx={{ fontWeight: 600 }}>Notes</Typography>
+                        <RecordNotes inline {...noteProps(item)} />
+                        {item.hasCv && (
+                          <Button
+                            component="a"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            href={"/api/resume?review=1&id=" + item.id}
+                          >
+                            {"View r\u00e9sum\u00e9"}
+                          </Button>
+                        )}
+                      </Box>
                       {item.destination && (
                         <DestinationLink
                           item={item}
@@ -515,6 +584,37 @@ export default function CandidateReviews({
                           },
                         }}
                       >
+                        {item.addedTo ? (
+                          <Chip
+                            label={
+                              item.addedTo === "candidate"
+                                ? "Added to Recruits"
+                                : "Added to Clients"
+                            }
+                          />
+                        ) : (
+                          (["client", "candidate"] as const)
+                            .filter(
+                              (kind) =>
+                                item.category === "general" ||
+                                item.category === kind,
+                            )
+                            .map((kind) => (
+                              <Button
+                                key={kind}
+                                disabled={pending}
+                                variant="contained"
+                                onClick={() => {
+                                  setError("");
+                                  setTarget(kind);
+                                }}
+                              >
+                                {kind === "client"
+                                  ? "Add to Clients"
+                                  : "Add to Recruits"}
+                              </Button>
+                            ))
+                        )}
                         <Button
                           variant="outlined"
                           onClick={() => onProfile(item.id)}
@@ -534,7 +634,7 @@ export default function CandidateReviews({
                           <IconButton
                             color="error"
                             aria-label={
-                              mails
+                              item.channel === "website"
                                 ? "Delete mail " + (item.subject || item.name)
                                 : "Delete review entry for " + item.name
                             }
@@ -576,8 +676,56 @@ export default function CandidateReviews({
     <>
       {inline ? (
         <>
+          {feedback && (
+            <Alert severity="success" onClose={() => setFeedback("")}>
+              {feedback}
+            </Alert>
+          )}
+          {target && messages?.[0] && (
+            <TransferDialog
+              item={messages[0]}
+              target={target}
+              busy={pending}
+              error={error}
+              cancel={() => {
+                setTarget(undefined);
+                setError("");
+              }}
+              save={async (fields) => {
+                const item = messages[0];
+                setPending(true);
+                setError("");
+                try {
+                  await requestJson("/api/recruits", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: target,
+                      id: item.id,
+                      version: item.version,
+                      previous: item.notes ?? "",
+                      ...fields,
+                    }),
+                  });
+                  onAdded(target);
+                  setFeedback(
+                    target === "client"
+                      ? "Added to Clients and marked as reviewed."
+                      : "Added to Recruits and marked as reviewed.",
+                  );
+                  setTarget(undefined);
+                  setSelected("");
+                  setRefresh((n) => n + 1);
+                } catch (e) {
+                  setError((e as Error).message);
+                } finally {
+                  setPending(false);
+                }
+              }}
+            />
+          )}
           <InboxTable
-            mails={mails}
+            noteProps={noteProps}
             query={query}
             change={(next) => {
               setQuery(next);
@@ -602,9 +750,9 @@ export default function CandidateReviews({
             }}
           >
             <DialogTitle id="inquiry-title">
-              {mails ? "Mail details" : "Review details"}
+              {mail ? "Mail details" : "Review details"}
               <IconButton
-                aria-label={mails ? "Close mail" : "Close review"}
+                aria-label={mail ? "Close mail" : "Close review"}
                 disabled={pending}
                 onClick={() => setSelected("")}
                 sx={{ position: "absolute", top: 12, right: 12 }}
@@ -660,9 +808,9 @@ export default function CandidateReviews({
           {deleting?.category === "general" && deleting.channel !== "website"
             ? "grouped inquiries"
             : "entry"}{" "}
-          for <strong>{deleting?.name}</strong> from{" "}
-          {mails ? "Mails" : "For Review"}? This cannot be undone. Candidate and
-          client records and the original conversation will stay intact.
+          for <strong>{deleting?.name}</strong> from For Review? This cannot be
+          undone. Candidate and client records and the original conversation
+          will stay intact.
         </DialogContent>
         <DialogActions>
           <Button
@@ -942,5 +1090,93 @@ function Drafts({ drafts }: { drafts: Draft[] }) {
         );
       })}
     </Stack>
+  );
+}
+
+function TransferDialog({
+  item,
+  target,
+  busy,
+  error,
+  cancel,
+  save,
+}: {
+  item: Inquiry;
+  target: Target;
+  busy: boolean;
+  error: string;
+  cancel: () => void;
+  save: (fields: Record<string, string>) => void;
+}) {
+  const recruit = target === "candidate";
+  const title = recruit ? "Add to Recruits" : "Add to Clients";
+  return (
+    <Dialog
+      open
+      fullWidth
+      maxWidth="xs"
+      onClose={busy ? undefined : cancel}
+      aria-labelledby="add-title"
+    >
+      <Box
+        component="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(
+            Object.fromEntries(new FormData(e.currentTarget)) as Record<
+              string,
+              string
+            >,
+          );
+        }}
+      >
+        <DialogTitle id="add-title">{title}</DialogTitle>
+        <DialogContent dividers>
+          <Stack sx={{ gap: 2, pt: 1 }}>
+            {error && <Alert severity="error">{error}</Alert>}
+            <TextField
+              required
+              label="Full name"
+              name="name"
+              defaultValue={item.prefill?.name ?? item.name}
+              helperText={
+                recruit ? "Enter both first and last name." : undefined
+              }
+              slotProps={{
+                htmlInput: { pattern: recruit ? ".*\\S\\s+\\S.*" : undefined },
+              }}
+            />
+            <TextField
+              label="Email"
+              name="email"
+              type="email"
+              defaultValue={item.prefill?.email ?? ""}
+            />
+            <TextField
+              label="Phone"
+              name="phone"
+              defaultValue={item.prefill?.phone ?? ""}
+            />
+            <TextField
+              label={recruit ? "Residence" : "Address"}
+              name="address"
+              defaultValue={item.prefill?.address ?? ""}
+            />
+            <Typography variant="body2">
+              Saving copies the details and notes, keeps the original source and
+              marks this message as reviewed.
+            </Typography>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={cancel}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={busy} variant="contained">
+            {title}
+          </Button>
+        </DialogActions>
+      </Box>
+    </Dialog>
   );
 }

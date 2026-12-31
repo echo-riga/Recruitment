@@ -1,4 +1,5 @@
 "use client";
+import { SourceField } from "./record-source";
 import { useState, type FormEvent } from "react";
 import {
   Alert,
@@ -286,6 +287,13 @@ export default function CandidateDialog({
                     ))}
                 </>
               )}
+              <SourceField
+                value={draft.source}
+                disabled={busy}
+                onChange={
+                  isNew ? (source) => setDraft({ ...draft, source }) : undefined
+                }
+              />
             </Box>
             {(validation || error) && (
               <Alert severity="error" sx={{ mt: 3 }} role="alert">

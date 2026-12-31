@@ -56,7 +56,7 @@ test("Ten compact rows fit on desktop and tablet with fixed pagination", async (
                   category: "client",
                   sender: c.email,
                   receivedAt: c.updatedAt,
-                  channel: p.has("folder") ? "website" : "facebook",
+                  channel: c.name.endsWith("2") ? "website" : "facebook",
                   pageKind: "inquiry",
                   subject: "A long subject ".repeat(5),
                   message: "Message body ".repeat(10),
@@ -66,7 +66,7 @@ test("Ten compact rows fit on desktop and tablet with fixed pagination", async (
   });
   await page.goto("/");
   await expect(page.getByText("Manual", { exact: true })).toBeVisible();
-  for (const name of ["Recruits", "Clients", "For Review", "Mails"]) {
+  for (const name of ["Recruits", "Clients", "For Review"]) {
     await page
       .getByRole("navigation")
       .getByRole("button", { name, exact: true })
@@ -85,7 +85,7 @@ test("Ten compact rows fit on desktop and tablet with fixed pagination", async (
       [1280, 720],
     ]) {
       await page.setViewportSize({ width, height });
-      if (name === "Mails" || name === "For Review") {
+      if (name === "For Review") {
         const columns = await page
           .getByRole("columnheader")
           .evaluateAll((cells) =>
@@ -93,11 +93,8 @@ test("Ten compact rows fit on desktop and tablet with fixed pagination", async (
               cells.map((cell) => [cell.textContent, cell.clientWidth]),
             ),
           );
-        if (name === "Mails") {
-          expect(columns).not.toHaveProperty("Source");
-          expect(columns.Email).toBeGreaterThan(0);
-          expect(columns.Subject).toBeGreaterThan(0);
-        } else {
+        {
+          expect(columns.Notes).toBeGreaterThan(0);
           expect(columns.Source).toBeGreaterThan(0);
           expect(columns.Source).toBeLessThanOrEqual(130);
         }

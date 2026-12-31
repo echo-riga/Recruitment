@@ -1,4 +1,6 @@
 import { demoPages, pageCredentials } from "./facebook-pages";
+import { contactRecords } from "@/db/schema";
+import type { Origin } from "./dashboard";
 import { sql } from "drizzle-orm";
 
 // Omit note bodies, messages, résumés and application details from list queries.
@@ -60,3 +62,15 @@ union all select r.id::text, r.recorded_at,'directory',null,null,null,
  where c.id is not null or l.id is not null
 union all select id::text,created_at,null,null,null,null,'Staff note',body from contact_notes where profile_id=${id}
 order by at desc,id`;
+
+// Resolve the same first-contact source used by the dashboard, including linked Page threads.
+export function recordOrigins() {
+  return sql`(${originalContacts(null)}) as original`;
+}
+export const recordOrigin = sql<Origin>`coalesce(original.origin, 'directory')`;
+// The insert trigger stamps new directory links with this transaction's now().
+// An edit or import must never rewrite a previously recorded source.
+export function initialSource(id: string, source: Origin) {
+  return sql`update ${contactRecords} set source=${source}
+    where id=${id} and source='directory' and recorded_at=now()`;
+}

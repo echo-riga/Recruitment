@@ -1,4 +1,4 @@
-import { saveReview } from "@/lib/review-queue";
+import { saveReview, latestSubmission } from "@/lib/review-queue";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { setTtl } from "@vercel/blob";
@@ -313,16 +313,17 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
     if (
       !event.manual &&
       state.stage === "complete" &&
-      row?.candidateId &&
       !result.reply &&
       !result.inquiry &&
       /^review my details[.!]?$/i.test(event.text.trim())
     ) {
-      const [record] = await tx
-        .select({ candidate: candidates, cv: resumes.pathname })
-        .from(candidates)
-        .leftJoin(resumes, eq(resumes.candidateId, candidates.id))
-        .where(eq(candidates.id, row.candidateId));
+      const [record] = row?.candidateId
+        ? await tx
+            .select({ candidate: candidates, cv: resumes.pathname })
+            .from(candidates)
+            .leftJoin(resumes, eq(resumes.candidateId, candidates.id))
+            .where(eq(candidates.id, row.candidateId))
+        : [await latestSubmission(tx, id)];
       if (record)
         result.reply = applicationReceipt(
           candidateSchema.parse(record.candidate),
@@ -345,14 +346,6 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
         };
       }
     }
-    if (result.candidate) {
-      await tx.insert(candidates).values(result.candidate);
-      if (result.cvPath)
-        await tx.insert(resumes).values({
-          candidateId: result.candidate.id,
-          pathname: result.cvPath,
-        });
-    }
     await saveReview(tx, state, result, {
       threadId: id,
       messageId: mid,
@@ -367,7 +360,9 @@ export async function processEvent(db: NeonDatabase, event: Incoming) {
         result.state.stage === "complete" ||
         result.state.stage === "paused" ||
         result.state.handoff
-          ? (result.candidate?.id ?? row?.candidateId ?? null)
+          ? result.candidate
+            ? null
+            : (row?.candidateId ?? null)
           : null,
       // Pending replies can be replaced before delivery. Only the send
       // transaction below commits the introduction marker.

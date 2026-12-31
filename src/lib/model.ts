@@ -1,3 +1,4 @@
+import { recordSource } from "./record-source";
 import { z } from "zod";
 // Use the agency's calendar day on both Vercel and the applicant's device.
 const manilaDate = new Intl.DateTimeFormat("sv-SE", {
@@ -8,6 +9,7 @@ const manilaDate = new Intl.DateTimeFormat("sv-SE", {
 });
 export const candidateSchema = z.object({
   id: z.string().uuid(),
+  source: recordSource.optional(),
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
   email: z.union([z.string().email(), z.literal("")]),

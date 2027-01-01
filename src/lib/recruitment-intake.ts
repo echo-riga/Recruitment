@@ -1,3 +1,9 @@
+import {
+  hireAnswer,
+  hirePrompt,
+  hireFields,
+  receipt as facebookReceipt,
+} from "./facebook-forms";
 import { aiConfigured } from "./cloudflare-ai";
 import { routeConversation } from "./messenger-routing";
 import {
@@ -59,13 +65,12 @@ function form(
   dateQuestion?: string,
   messenger = false,
 ) {
+  if (messenger) return hirePrompt(d, first, cvLimit, dateQuestion);
   const missing = missingFields(d);
   return (
-    (first && messenger
-      ? "Thank you for your interest in joining our team! To begin your application, kindly provide the following details:\n\n"
-      : first
-        ? "Hi! Thanks for your interest in becoming a financial advisor. Could you share the details below so an advisor can review your application?\n\n"
-        : "Thanks for sending your details. Could you also share the following?\n\n") +
+    (first
+      ? "Hi! Thanks for your interest in becoming a financial advisor. Could you share the details below so an advisor can review your application?\n\n"
+      : "Thanks for sending your details. Could you also share the following?\n\n") +
     missing
       .map(
         (k) =>
@@ -73,16 +78,9 @@ function form(
           (k === "birthDate" && dateQuestion
             ? dateQuestion
             : applicationFields[k] +
-              (k === "employment"
-                ? messenger
-                  ? " (if employed)"
-                  : " (if you're working)"
-                : "")),
+              (k === "employment" ? " (if you're working)" : "")),
       )
       .join("\n") +
-    (first && messenger
-      ? "\n\nAn advisor will review your application and guide you through the next steps."
-      : "") +
     (first && cvLimit
       ? "\n\nOptional CV: attach one PDF or DOCX up to " + cvLimit + " MB."
       : "") +
@@ -100,6 +98,15 @@ export type IntakeResult = Result & {
   cvPath?: string;
 };
 export function applicationReceipt(candidate: Candidate, hasCv: boolean) {
+  if (candidate.university)
+    return {
+      text: facebookReceipt(
+        candidate.firstName,
+        hireFields(candidate),
+        "application",
+        hasCv,
+      ),
+    };
   return {
     text:
       `Thanks, ${candidate.firstName}! Here's what we received:\n\n` +
@@ -217,7 +224,15 @@ export async function handleIntake(
           cvPath: state.cvPath,
           aiConsent: state.aiConsent,
         },
-        reply: { text: form(state.draft) },
+        reply: {
+          text: form(
+            state.draft,
+            false,
+            undefined,
+            undefined,
+            message.messenger,
+          ),
+        },
       };
     }
     result.state = {
@@ -454,10 +469,20 @@ async function processIntake(
   }
   if (text.includes("?") && !text.includes(":")) return handoff();
   const base = state.draft ?? (state.stage === "consent" ? prefilled : {});
-  const expected = missingFields(base)[0];
-  const local = extract(text, base, expected, state.stage === "review", {
-    clarifyNumericDate: true,
-  });
+  const answer = message.messenger ? hireAnswer(text, base) : undefined;
+  const expected =
+    message.messenger && !base.degree && base.birthDate && base.lastName
+      ? "degree"
+      : missingFields(base)[0];
+  const local = extract(
+    answer?.text ?? text,
+    answer?.details ?? base,
+    expected,
+    state.stage === "review",
+    {
+      clarifyNumericDate: true,
+    },
+  );
   if (state.stage === "consent") {
     const submittedDetails = Object.entries(local.details).some(
       ([field, value]) =>
@@ -502,10 +527,11 @@ async function processIntake(
     state.aiConsent &&
     useAI &&
     text &&
-    missingFields(draft).length &&
+    (missingFields(draft).length || (message.messenger && !draft.university)) &&
+    !answer?.ordered &&
     (!local.ordered || local.details.notes)
   ) {
-    const ai = await extractWithAI(text, expected);
+    const ai = await extractWithAI(text, expected, message.messenger);
     for (const key of Object.keys(ai ?? {}) as (keyof Details)[]) {
       if (draft[key] === base[key]) Object.assign(draft, { [key]: ai?.[key] });
     }
@@ -542,10 +568,14 @@ async function processIntake(
         : "I couldn't save your attachment with the application.\n\n";
   }
   const next: Thread = { ...state, stage: "intake", draft, cvPath };
-  if (missingFields(draft).length)
+  if (missingFields(draft).length || (message.messenger && !draft.university))
     return {
       state: next,
-      reply: { text: feedback + form(draft, false, undefined, dateQuestion) },
+      reply: {
+        text:
+          feedback +
+          form(draft, false, undefined, dateQuestion, message.messenger),
+      },
     };
   const saved = saveApplication(next);
   const receipt = applicationReceipt(saved.candidate, !!cvPath);

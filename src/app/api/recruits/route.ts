@@ -1,3 +1,4 @@
+import { hireFields, inquiryFields, missingLabels } from "@/lib/facebook-forms";
 import { del } from "@vercel/blob";
 import { reviewAction, transferReview } from "@/lib/review-actions";
 import { periods, startOfPeriod } from "@/lib/dashboard";
@@ -276,30 +277,46 @@ export async function GET(req: Request) {
           profile?.name ||
           row.sender ||
           "Name pending";
-        const missing = website
-          ? undefined
-          : category === "candidate"
-            ? missingFields(person).map((key) => applicationFields[key])
-            : category === "client"
-              ? missingContact(contact).map((key) => contactFields[key])
-              : undefined;
+        const facebookFields =
+          row.channel !== "facebook"
+            ? undefined
+            : category === "candidate" &&
+                (person.university ||
+                  (row.draft && !row.contact?.application && !row.candidate))
+              ? hireFields(person)
+              : category === "client" && contact.plan
+                ? inquiryFields(contact)
+                : undefined;
+        const missing = facebookFields
+          ? missingLabels(facebookFields)
+          : website
+            ? undefined
+            : category === "candidate"
+              ? missingFields(person).map((key) => applicationFields[key])
+              : category === "client"
+                ? missingContact(contact).map((key) => contactFields[key])
+                : undefined;
         // The portfolio's legacy payload uses name for the displayed subject.
         const subject = website
           ? row.subject.trim() || contact.name || "(No subject)"
           : row.subject;
-        const fields = website
-          ? [["Phone number", contact.phone]]
-          : category === "candidate"
-            ? Object.entries(applicationFields).map(([key, label]) => [
-                label,
-                key === "firstName" ? applicant : person[key as keyof Details],
-              ])
-            : category === "client"
-              ? Object.entries(contactFields).map(([key, label]) => [
+        const fields = facebookFields
+          ? Object.entries(facebookFields)
+          : website
+            ? [["Phone number", contact.phone]]
+            : category === "candidate"
+              ? Object.entries(applicationFields).map(([key, label]) => [
                   label,
-                  contact[key as keyof typeof contact],
+                  key === "firstName"
+                    ? applicant
+                    : person[key as keyof Details],
                 ])
-              : [];
+              : category === "client"
+                ? Object.entries(contactFields).map(([key, label]) => [
+                    label,
+                    contact[key as keyof typeof contact],
+                  ])
+                : [];
         return {
           notes: contact.reviewNotes ?? "",
           addedTo:
@@ -314,7 +331,13 @@ export async function GET(req: Request) {
                   degree: person.degree,
                   age: person.age,
                   employment: person.employment,
-                  notes: person.notes,
+                  notes: [
+                    person.university &&
+                      "University/College: " + person.university,
+                    person.notes,
+                  ]
+                    .filter(Boolean)
+                    .join("\n"),
                 }
               : {}),
             name: contact.name || applicant || profile?.name || "",

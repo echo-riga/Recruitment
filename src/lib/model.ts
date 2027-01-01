@@ -26,6 +26,7 @@ export const candidateSchema = z.object({
       "Invalid birth date",
     ),
   age: z.number().int().min(18).max(100).nullable(),
+  university: z.string().max(200).optional(),
   degree: z.string().max(200),
   residence: z.string().max(200),
   employment: z.string().max(200),

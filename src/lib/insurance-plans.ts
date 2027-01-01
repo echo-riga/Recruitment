@@ -289,3 +289,34 @@ export function planInfo(input: string, previous?: string, direct = false) {
     };
   }
 }
+
+export const planTopics = [
+  "Traditional plans",
+  "Investment-linked or VUL plans",
+  "Insurance with payouts",
+];
+
+export function facebookCatalog(topic?: string) {
+  const sections = groups.flatMap(({ title, plans }) => {
+    const subset = plans.filter((plan) =>
+      topic === planTopics[0]
+        ? !plan.linked
+        : topic === planTopics[1]
+          ? plan.linked
+          : topic === planTopics[2]
+            ? title === "Income and savings"
+            : true,
+    );
+    return subset.length
+      ? [title + "\n" + subset.map((p) => "• " + p.name).join("\n")]
+      : [];
+  });
+  return [
+    topic || "Yes, we offer several Pru Life UK plans.",
+    ...sections,
+    "Others: Please specify __________",
+    "You may also explore our available plans here:",
+    "https://agnesmatienzo.vercel.app/#plans",
+    "Which plan would you like to know more about?",
+  ].join("\n\n");
+}

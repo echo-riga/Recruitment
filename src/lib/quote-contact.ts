@@ -3,7 +3,7 @@ import type { Client } from "./agency";
 
 export type Contact = Partial<
   Pick<Client, "name" | "phone" | "email" | "address">
->;
+> & { plan?: string; birthDate?: string; occupation?: string };
 export type QuoteContact = { id: string; question: string; details: Contact };
 export const contactFields = {
   name: "Full name",
@@ -12,7 +12,7 @@ export const contactFields = {
   address: "Address",
 } as const;
 export function missingContact(details: Contact) {
-  return (Object.keys(contactFields) as (keyof Contact)[]).filter(
+  return (Object.keys(contactFields) as (keyof typeof contactFields)[]).filter(
     (key) => !details[key],
   );
 }

@@ -6,6 +6,7 @@ export type Details = Partial<
     | "lastName"
     | "birthDate"
     | "age"
+    | "university"
     | "degree"
     | "email"
     | "phone"
@@ -81,7 +82,7 @@ const months =
 // Read full dates before splitting on commas or looking for phone numbers.
 const datePattern =
   /\b(?:(?:my )?(?:date of birth|birth\s*date|birthday|bday|dob|i was born|born)(?: ko)?(?: is| on| ay)?[\s:=-]+)?(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|[a-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?[a-z]{3,9}\.?,?\s+\d{4})\b/gi;
-function birthDate(value: string) {
+export function birthDate(value: string) {
   const parts = value
     .toLowerCase()
     .replace(/\./g, " ")

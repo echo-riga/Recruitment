@@ -1,28 +1,45 @@
 import { browse, planInfo } from "./insurance-plans";
 import type { Thread } from "./messenger";
-import { contactFields, missingContact, readContact } from "./quote-contact";
+import { birthDate } from "./messenger-extract";
+import { readContact, type Contact } from "./quote-contact";
 import type { IntakeResult } from "./recruitment-intake";
+import {
+  inquiryFields,
+  missingLabels,
+  receipt,
+  requestFields,
+} from "./facebook-forms";
 
-export function startPlanForm(): IntakeResult {
+export function startPlanForm(planDraft: Contact = {}): IntakeResult {
   return {
-    state: { stage: "client", planDraft: {} },
+    state: { stage: "client", planDraft },
     reply: {
-      text: `Thank you for your interest! To help you get started, kindly provide the following details:
-
-• Preferred insurance plan
-• Full name
-• Phone number
-• Email address
-• Address
-
-An advisor will review your information and guide you through the next steps.
-
-By sharing your details, you agree that we can use them to respond to your inquiry.`,
+      text:
+        requestFields(
+          inquiryFields(planDraft),
+          "Thank you for your interest! To help you get started, kindly provide the following details:",
+        ) +
+        "\n\nAn advisor will review your information and guide you through the next steps." +
+        "\n\nBy sending your details, you agree that we can use them to respond to your insurance inquiry and follow up with you.",
     },
   };
 }
 
-// Keep contact lines out of plan descriptions and AI routing.
+function readBirthday(value: string) {
+  const compact = value.match(/^(\d{2})[/-]?(\d{2})[/-]?(\d{2}|\d{4})$/);
+  if (!compact) return birthDate(value);
+  const [, month, day, year] = compact;
+  const yyyy =
+    year.length === 4
+      ? year
+      : (Number(year) <= new Date().getFullYear() % 100 ? "20" : "19") + year;
+  return birthDate([yyyy, month, day].join("-"));
+}
+
+const label =
+  /^(?:(?:preferred )?(?:insurance )?plan(?: name)?|(?:full )?name|birth\s*date(?: \(mmddyy\))?|dob|occupation|job|location(?:\s*\/\s*residence)?|residence|address|(?:mobile|phone)(?: number)?|email(?: address)?)\s*[:=]\s*/i;
+
+// Keep form values out of conversational routing, including partial replies.
 export function readPlanForm(
   state: Thread,
   text: string,
@@ -35,71 +52,95 @@ export function readPlanForm(
   )
     return;
   const lines = text
-    .replace(
-      /[,;]\s*(?=(?:(?:preferred )?(?:insurance )?plan(?: name)?|full name|name|phone(?: number)?|mobile|email(?: address)?|address)\s*[:=])/gi,
-      "\n",
-    )
+    .replace(/[,;]\s*(?=[a-z /()]{2,35}[:=])/gi, "\n")
     .split(/\r?\n/)
     .map((line) => line.trim().replace(/^[•*-]\s*/, ""))
     .filter(Boolean);
-  const label = /^(?:preferred )?(?:insurance )?plan(?: name)?\s*[:=]\s*/i;
-  const index = lines.findIndex((line) => label.test(line));
-  const first = lines[0] ?? "";
-  const info = /[:=@]|\d{7}/.test(first)
-    ? undefined
-    : planInfo(first, undefined, true);
   if (
-    index < 0 &&
     lines.length === 1 &&
-    (/[?？]/.test(first) ||
-      /\b(?:explain|how|what|cost|price|magkano|benefits?|details|tell me|available)\b/i.test(
-        first,
+    !label.test(text) &&
+    (/[?？]/.test(text) ||
+      /\b(?:explain|how|what|cost|price|magkano|benefits?|details|tell me|available|apply|application|quote)\b/i.test(
+        text,
       ) ||
-      info?.options)
+      planInfo(text, undefined, true)?.options)
   )
     return;
-  let plan = state.clientPlan;
-  if (
-    index >= 0 ||
-    info?.selected ||
-    info?.unlisted ||
-    (lines.length >= 5 && !/[:=@\d]/.test(first))
-  ) {
-    const name = lines
-      .splice(Math.max(index, 0), 1)[0]
-      .replace(label, "")
-      .trim();
-    if (name && name.length <= 150 && !/[@?]|\d{7}/.test(name)) plan = name;
+
+  const details = { ...state.planDraft };
+  if (!details.plan && state.clientPlan && state.inquiryKind !== "general")
+    details.plan = state.selectedPlan ?? state.clientPlan;
+  const missing = missingLabels(inquiryFields(details));
+  const ordered =
+    lines.length === missing.length && !lines.some((line) => label.test(line));
+  let recognized = false;
+  for (const [i, line] of lines.entries()) {
+    const prefix = line.match(label)?.[0];
+    const key = (prefix || (ordered ? missing[i] : "")).toLowerCase();
+    const value = line.slice(prefix?.length ?? 0).trim();
+    if (!value) continue;
+    if (prefix) recognized = true;
+    const product =
+      !prefix && !/[:=@]|\d{7}/.test(value)
+        ? planInfo(value, undefined, true)?.selected
+        : undefined;
+    if (/plan/.test(key) || product) {
+      if (value.length <= 150 && !/[@?]|\d{7}/.test(value)) {
+        details.plan = product || value;
+        recognized = true;
+      }
+      continue;
+    }
+    if (
+      /birth|dob/.test(key) ||
+      /^\d{6}$|^\d{1,4}[/-]\d{1,2}[/-]\d{2,4}$|^[a-z]{3,9} \d{1,2},? \d{4}$/i.test(
+        value,
+      )
+    ) {
+      details.birthDate = readBirthday(value);
+      recognized = true;
+      continue;
+    }
+    if (
+      /occupation|job/.test(key) ||
+      (!key &&
+        details.name &&
+        details.birthDate &&
+        !details.occupation &&
+        !/[@\d]/.test(value))
+    ) {
+      if (value.length <= 150 && /\p{L}/u.test(value) && !value.includes("@")) {
+        details.occupation = value;
+        recognized = true;
+      }
+      continue;
+    }
+    const address =
+      (/address|location|residence/.test(key) && !key.startsWith("email")) ||
+      (!key &&
+        details.occupation &&
+        !details.address &&
+        !/[@]|\d{7}/.test(value));
+    const contact = readContact(address ? "Address: " + value : line, details);
+    if (contact) {
+      Object.assign(details, contact);
+      recognized = true;
+    }
   }
-  const details = readContact(lines.join("\n"), state.planDraft);
-  if (!details && plan === state.clientPlan && index < 0) return;
-  const planDraft = details ?? state.planDraft;
-  const missing = missingContact(planDraft).map((key) => contactFields[key]);
-  const next: Thread = {
-    stage: "client",
-    planDraft,
-    clientPlan: plan,
-    selectedPlan: plan ? planInfo(plan, undefined, true)?.selected : undefined,
-  };
-  if (!plan)
+  if (!recognized && !ordered) return;
+  const fields = inquiryFields(details);
+  if (missingLabels(fields).length || !details.name || !details.plan)
     return {
-      state: next,
-      reply: {
-        text: "Which insurance plan would you like to inquire about? If you’re unsure, I can walk you through the available options.",
-      },
+      state: { stage: "client", planDraft: details },
+      reply: { text: requestFields(fields) },
     };
-  const remaining = missing.length
-    ? "Could you also share the following?\n• " + missing.join("\n• ") + "\n\n"
-    : "";
   return {
-    state: next,
+    state: { stage: "menu", handoff: true, selectedPlan: details.plan },
+    inquiry: true,
+    inquiryMessage: details.plan,
+    quoteUpdate: { id: crypto.randomUUID(), question: details.plan, details },
     reply: {
-      text:
-        remaining +
-        "Would you like me to send your inquiry about " +
-        plan +
-        " to an advisor?",
-      options: ["Yes, send it", "No thanks"],
+      text: receipt(details.name.split(/\s+/)[0], fields, "insurance inquiry"),
     },
   };
 }

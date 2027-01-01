@@ -13,7 +13,7 @@ import {
   startPlanForm,
   wantsPlanHelp,
 } from "./facebook-plan-form";
-import { contactPrompt, missingContact } from "./quote-contact";
+import { facebookCatalog, planTopics } from "./insurance-plans";
 
 type SessionEvent = {
   text: string;
@@ -117,15 +117,17 @@ async function routePageMessage(
   const redirect = (): IntakeResult => {
     const other = pageCredentials(recruitment ? "inquiry" : "facebook");
     const topic = recruitment
-      ? "insurance quotes and plans"
-      : "financial advisor applications";
+      ? "insurance inquiries and quotes"
+      : "financial advisor applications and career opportunities";
     return {
       state,
       reply: {
         text: other
           ? "For " +
             topic +
-            ", please message our other Page at https://m.me/" +
+            ", please message our " +
+            (recruitment ? "insurance" : "recruitment") +
+            " Page through the link below.\n\nhttps://m.me/" +
             other.id
           : "For " +
             topic +
@@ -187,25 +189,72 @@ async function routePageMessage(
     )
       return redirect();
   }
+  const topic =
+    planTopics.find((name) => name.toLowerCase() === cmd) ??
+    (/^(?:vul|investment-linked|investment-linked or vul|vul plans)$/.test(cmd)
+      ? planTopics[1]
+      : /^(?:payouts|plans with payouts)$/.test(cmd)
+        ? planTopics[2]
+        : undefined);
+  const broad = cmd
+    .replace(/\bpru\s*life(?: uk)?\b/g, "")
+    .replace(/[,?!]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:hi|hello|good day) /, "")
+    .replace(
+      /^(?:(?:what|which)(?: are)?|is there|are there|do you have|can i see|list of|show me|may|meron|ano|anong) /,
+      "",
+    );
+  const catalogRequest =
+    /^(?:(?:po|bang|ba|kayong|ang|mga|the|your|any|all|of|available|insurance) )*plans?(?: (?:available|po|ba|do you offer|do you have|you offer|you have|sa|ng|for|in|from))*$/.test(
+      broad,
+    );
+  if (
+    !advisor &&
+    (topic ||
+      catalogRequest ||
+      (wantsPlanHelp(text) && (!recruitment || /plans/i.test(text))))
+  ) {
+    if (recruitment) return redirect();
+    return {
+      state: { stage: "client", planDraft: state.planDraft },
+      reply: {
+        text: facebookCatalog(topic),
+        options: ["Get a plan", advisorLabel],
+      },
+    };
+  }
   if (!recruitment && !advisor) {
     if (
       selected === actions[1] ||
       cmd === "how can i inquire about insurance plans"
     )
       return {
-        state: { stage: "client" },
+        state: { stage: "client", planDraft: state.planDraft },
         reply: {
-          text: "I’d be happy to help you explore our insurance plans. What would you like to learn more about?\n\n• Available insurance plans\n• Benefits and coverage\n• Premiums and payment options\n• Eligibility and requirements\n\nIf you already have a specific plan in mind, feel free to ask me about it.",
+          text: "I’d be happy to help you explore our insurance plans. What would you like to learn more about?\n\n• Traditional plans\n• Investment-linked or VUL plans\n• Insurance with payouts\n\nIf you already have a specific plan in mind, feel free to ask me about it.",
           options: [
+            "Traditional plans",
+            "VUL plans",
+            "Plans with payouts",
             "View plans",
-            "Benefits & coverage",
-            "Premiums & payments",
-            "Eligibility",
             advisorLabel,
           ],
         },
       };
-    if (selected === actions[0]) return startPlanForm();
+    if (
+      selected === actions[0] ||
+      /^(?:i want to |i would like to |can i )?(?:get|buy|avail)(?: of)? (?:an? )?(?:insurance )?plan$/.test(
+        cmd,
+      )
+    )
+      return startPlanForm(
+        state.planDraft ??
+          (state.stage === "client" && state.selectedPlan
+            ? { plan: state.selectedPlan }
+            : {}),
+      );
     if (
       state.stage === "client" &&
       /^(?:available insurance plans|benefits (?:and|&) coverage|premiums (?:and payment options|& payments)|eligibility(?: and requirements)?)$/i.test(
@@ -231,14 +280,26 @@ async function routePageMessage(
         text,
       )
     )
-      return startPlanForm();
+      return startPlanForm({
+        ...state.planDraft,
+        plan:
+          cmd === "change plan"
+            ? undefined
+            : (state.selectedPlan ?? state.planDraft?.plan),
+      });
+    if (
+      state.planDraft &&
+      state.clientPlan &&
+      !state.inquiryKind &&
+      /^(?:yes|yes, send it|send it|confirm)$/.test(cmd)
+    )
+      return startPlanForm({
+        ...state.planDraft,
+        plan: state.selectedPlan ?? state.clientPlan,
+      });
     if (state.planDraft) {
-      const help = wantsPlanHelp(text);
-      if (help) text = help;
-      else {
-        const form = readPlanForm(state, text);
-        if (form) return form;
-      }
+      const form = readPlanForm(state, text);
+      if (form) return form;
     }
   }
   // Old conversations may still have a quotation from before the split.
@@ -266,19 +327,24 @@ async function routePageMessage(
     if (oldQuote && result.state === current) return { state };
     return result;
   }
-  if (!recruitment && state.planDraft) {
-    if (result.state.stage === "client")
+  if (!recruitment) {
+    if (result.quoteUpdate && !state.quoteContact)
+      return startPlanForm(state.planDraft ?? { plan: state.selectedPlan });
+    if (reply.text.startsWith("Yes, we offer several Pru Life UK plans."))
+      reply.text = facebookCatalog();
+    if (result.state.stage === "client" && state.planDraft)
       result.state.planDraft = state.planDraft;
-    if (result.quoteUpdate) {
-      result.quoteUpdate.details = state.planDraft;
-      const incomplete = missingContact(state.planDraft).length > 0;
-      result.state.quoteContact = incomplete ? result.quoteUpdate : undefined;
-      result.reply = {
-        text: incomplete
-          ? contactPrompt(state.planDraft, true)
-          : "Thank you! I’ve sent your plan inquiry and contact details to an advisor for follow-up.",
-      };
-      return result;
+    if (
+      result.state.clientPlan &&
+      result.state.inquiryKind !== "general" &&
+      reply.options?.includes("Yes, send it")
+    ) {
+      result.state.clientPlan = undefined;
+      reply.text = reply.text.replace(
+        /\n\n(?:Would you like me to ask an advisor for a quote|Gusto mo bang humingi ng quote sa advisor)\?$/,
+        "",
+      );
+      reply.options = ["Get a plan", "View plans", advisorLabel];
     }
   }
   const choices = reply.options ?? [];
@@ -306,8 +372,12 @@ async function routePageMessage(
       choices.includes(applyLabel))
   )
     return redirect();
-  if (result.inquiry && advisor) {
-    result.inquiryMessage = "I want to talk to an advisor";
+  if (
+    result.inquiry &&
+    !result.quoteUpdate &&
+    (advisor || (!state.handoff && !result.inquiryMessage))
+  ) {
+    if (advisor) result.inquiryMessage = "I want to talk to an advisor";
     result.reply = {
       text: "Certainly! I’ve forwarded your request to an advisor who will assist you personally. Feel free to leave your questions here while you wait.",
     };
